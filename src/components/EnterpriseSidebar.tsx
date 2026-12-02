@@ -1,0 +1,519 @@
+import React, { useState } from 'react';
+import {
+  Activity,
+  BarChart3,
+  BatteryCharging,
+  Bell,
+  Box,
+  Building2,
+  Calculator,
+  CalendarClock,
+  CheckSquare,
+  ChevronLeft,
+  ChevronRight,
+  Cpu,
+  CreditCard,
+  DatabaseBackup,
+  Download,
+  FileSearch,
+  HardDrive,
+  Headphones,
+  KeyRound,
+  LayoutDashboard,
+  ListChecks,
+  MapPin,
+  MessageSquare,
+  Network,
+  Package,
+  Phone,
+  PlusCircle,
+  PowerOff,
+  QrCode,
+  Radio,
+  Receipt,
+  RefreshCw,
+  Route,
+  Router,
+  Search,
+  Send,
+  Server,
+  Settings,
+  Share2,
+  ShieldCheck,
+  Tags,
+  Ticket,
+  TrendingUp,
+  UserCheck,
+  UserMinus,
+  UserPlus,
+  Users,
+  Wallet,
+  Wifi,
+  X,
+} from 'lucide-react';
+import { PortalRole, StaffPermission } from '../types';
+
+export type EnterpriseNavKey =
+  | 'dashboard'
+  | 'callcenter-desk'
+  | 'topology'
+  | 'national-backbone'
+  | 'corporate-tunnels'
+  | 'wholesale-isp'
+  | 'btrc-ipdr'
+  | 'pop-power-predictive'
+  | 'finance-erp'
+  | 'optical'
+  | 'login-msg'
+  | 'online-users'
+  | 'users-interface'
+  | 'reseller-list'
+  | 'reseller-payments'
+  | 'add-customer'
+  | 'list-customers'
+  | 'search-customer'
+  | 'customer-payments'
+  | 'packages'
+  | 'pop'
+  | 'box'
+  | 'sq-location'
+  | 'session-log'
+  | 'billing-cycle'
+  | 'due-report'
+  | 'reconnect-report'
+  | 'cust-summ'
+  | 'disconnect-analysis'
+  | 'new-customer-list'
+  | 'new-customer-count'
+  | 'inactive-customer-count'
+  | 'pop-inactive'
+  | 'tickets-all'
+  | 'tickets-my'
+  | 'ticket-create'
+  | 'ticket-summary'
+  | 'ticket-topics'
+  | 'sales-query'
+  | 'sms-send'
+  | 'sms-report'
+  | 'staff-roles'
+  | 'audit-logs'
+  | 'todo-list'
+  | 'schedule-actions'
+  | 'payment-search'
+  | 'hardware-settings'
+  | 'alert-bot'
+  | 'backup-restore'
+  | 'onu-discovery'
+  | 'inventory'
+  | 'change-pass'
+  | 'authenticator-app'
+  | 'rustdesk-bdix'
+  | 'client-overview'
+  | 'client-speedtest'
+  | 'client-invoices'
+  | 'marketing-routes'
+  | 'marketing-leads'
+  | 'marketing-sms'
+  | 'marketing-analytics';
+
+interface NavItem {
+  key: EnterpriseNavKey;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  roles: PortalRole[];
+  requiredPermission?: StaffPermission;
+  leaderOnlyForMarketing?: boolean;
+  badge?: string;
+}
+
+interface NavGroup {
+  id: string;
+  title: string;
+  items: NavItem[];
+}
+
+export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
+  {
+    id: 'top',
+    title: 'TOP / NOC OVERVIEW',
+    items: [
+      { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['system', 'admin', 'noc', 'engineer', 'reseller'] },
+      { key: 'callcenter-desk', label: 'Call Center Desk', icon: Headphones, roles: ['callcenter'] },
+      { key: 'topology', label: '3D Network & Fiber Map', icon: Network, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'optical', label: 'OLT & ONU Optical Monitor', icon: Radio, roles: ['system', 'admin', 'noc', 'engineer'], requiredPermission: 'view_olt_dbm' },
+      { key: 'onu-discovery', label: 'Auto ONU Discovery', icon: Cpu, roles: ['system', 'admin', 'noc', 'engineer'], requiredPermission: 'view_olt_dbm' },
+      { key: 'login-msg', label: 'Login Msg', icon: Bell, roles: ['system'] },
+      { key: 'online-users', label: 'Online Users (All)', icon: Wifi, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'users-interface', label: 'Users by Interface', icon: Router, roles: ['system', 'admin', 'noc'] },
+    ],
+  },
+  {
+    id: 'nisp-core',
+    title: 'NISP CORE & CARRIER',
+    items: [
+      { key: 'national-backbone', label: 'National Backbone & NTTN', icon: Network, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'corporate-tunnels', label: 'Corporate Data Tunnels', icon: Building2, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'wholesale-isp', label: 'Wholesale & Partner ISPs', icon: Share2, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'btrc-ipdr', label: 'BTRC Compliance & IPDR', icon: ShieldCheck, roles: ['system', 'admin', 'noc'] },
+      { key: 'pop-power-predictive', label: 'POP Power & Predictive dBm', icon: BatteryCharging, roles: ['system', 'admin', 'noc', 'engineer'], requiredPermission: 'view_olt_dbm' },
+    ],
+  },
+  {
+    id: 'marketing-crm',
+    title: 'POP MARKETING & SALES',
+    items: [
+      { key: 'marketing-routes', label: 'GPS Check-In & Routes', icon: Route, roles: ['system', 'admin', 'marketing'] },
+      { key: 'marketing-leads', label: 'Leads & CSV Upload', icon: Phone, roles: ['system', 'admin', 'marketing'] },
+      { key: 'marketing-sms', label: 'Month-End Bulk SMS', icon: Send, roles: ['system', 'admin', 'marketing'], requiredPermission: 'mkt_send_bulk_sms' },
+      { key: 'marketing-analytics', label: 'Funnel & Leaderboard', icon: TrendingUp, roles: ['system', 'admin', 'marketing'] },
+    ],
+  },
+  {
+    id: 'sdt',
+    title: 'SDT / ZONE & MAC',
+    items: [
+      { key: 'reseller-list', label: 'MAC Resellers & Wallets', icon: Wallet, roles: ['system', 'reseller'] },
+      { key: 'reseller-payments', label: 'Customer Payments (Zone)', icon: CreditCard, roles: ['system', 'reseller'] },
+    ],
+  },
+  {
+    id: 'home',
+    title: 'HOME / SOHO',
+    items: [
+      { key: 'add-customer', label: 'Add Customer', icon: UserPlus, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller'], requiredPermission: 'create_customer' },
+      { key: 'list-customers', label: 'List Customers', icon: Users, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller'] },
+      { key: 'search-customer', label: 'Search Customer', icon: Search, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller'] },
+      { key: 'customer-payments', label: 'Customer Payments', icon: Receipt, roles: ['system', 'admin', 'noc', 'callcenter'], requiredPermission: 'view_billing' },
+      { key: 'packages', label: 'Packages', icon: Package, roles: ['system', 'admin'] },
+      { key: 'pop', label: 'POP', icon: Server, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'box', label: 'Box', icon: Box, roles: ['system', 'admin', 'noc', 'engineer'], requiredPermission: 'edit_splitter_map' },
+      { key: 'sq-location', label: 'SQ Location', icon: MapPin, roles: ['system', 'admin', 'noc', 'engineer'], requiredPermission: 'edit_splitter_map' },
+      { key: 'session-log', label: 'Session Log', icon: Activity, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'billing-cycle', label: 'Billing Cycle', icon: RefreshCw, roles: ['system', 'admin'] },
+      { key: 'due-report', label: 'Due Report', icon: CreditCard, roles: ['system', 'admin', 'noc', 'callcenter', 'reseller'], requiredPermission: 'view_billing' },
+      { key: 'reconnect-report', label: 'Reconnect Report', icon: UserCheck, roles: ['system', 'admin', 'noc'] },
+      { key: 'cust-summ', label: 'Cust Summ', icon: BarChart3, roles: ['system', 'admin'] },
+      { key: 'disconnect-analysis', label: 'Disconnect Analysis', icon: PowerOff, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'new-customer-list', label: 'New Customer List', icon: ListChecks, roles: ['system', 'admin'] },
+      { key: 'new-customer-count', label: 'New Customer Count', icon: PlusCircle, roles: ['system', 'admin'] },
+      { key: 'inactive-customer-count', label: 'Inactive Customer Count', icon: UserMinus, roles: ['system', 'admin'] },
+      { key: 'pop-inactive', label: 'POP Inactive', icon: Server, roles: ['system', 'admin'] },
+      { key: 'inventory', label: 'Fiber & Hardware Stock', icon: HardDrive, roles: ['system', 'admin', 'engineer'] },
+    ],
+  },
+  {
+    id: 'tickets',
+    title: 'TICKETS',
+    items: [
+      { key: 'tickets-all', label: 'List All Tickets', icon: Ticket, roles: ['system', 'admin', 'noc', 'callcenter'], requiredPermission: 'manage_tickets' },
+      { key: 'tickets-my', label: 'List MY Ticket', icon: CheckSquare, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter'], requiredPermission: 'manage_tickets' },
+      { key: 'ticket-create', label: 'Create Ticket', icon: PlusCircle, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller', 'client'], requiredPermission: 'manage_tickets' },
+      { key: 'ticket-summary', label: 'Ticket Summary', icon: BarChart3, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter'], requiredPermission: 'manage_tickets' },
+      { key: 'ticket-topics', label: 'Ticket Topics', icon: Tags, roles: ['system', 'admin'] },
+      { key: 'sales-query', label: 'Sales Query', icon: UserPlus, roles: ['system', 'admin'] },
+    ],
+  },
+  {
+    id: 'sms',
+    title: 'SMS',
+    items: [
+      { key: 'sms-send', label: 'Send SMS', icon: Send, roles: ['system', 'admin', 'reseller'] },
+      { key: 'sms-report', label: 'SMS Report', icon: MessageSquare, roles: ['system', 'admin', 'reseller'] },
+    ],
+  },
+  {
+    id: 'users',
+    title: 'USERS & RBAC',
+    items: [
+      { key: 'staff-roles', label: 'Staff & RBAC Manager', icon: ShieldCheck, roles: ['system', 'admin', 'marketing'], leaderOnlyForMarketing: true },
+      { key: 'audit-logs', label: 'User Activity & Audit Log', icon: Activity, roles: ['system', 'admin'] },
+      { key: 'todo-list', label: 'To DO List', icon: ListChecks, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'schedule-actions', label: 'Schedule Actions', icon: CalendarClock, roles: ['system', 'admin'] },
+    ],
+  },
+  {
+    id: 'reports',
+    title: 'REPORTS & FINANCE ERP',
+    items: [
+      { key: 'finance-erp', label: 'ISP Finance ERP & Mushak 6.3', icon: Calculator, roles: ['system', 'admin'] },
+      { key: 'payment-search', label: 'Payment Search', icon: FileSearch, roles: ['system', 'admin', 'callcenter', 'reseller'], requiredPermission: 'view_billing' },
+    ],
+  },
+  {
+    id: 'client-portal',
+    title: 'SELFCARE PORTAL',
+    items: [
+      { key: 'client-overview', label: 'My Connection & Pay', icon: LayoutDashboard, roles: ['client'] },
+      { key: 'client-speedtest', label: 'Speed Check & Optical dBm', icon: Activity, roles: ['client'] },
+      { key: 'client-invoices', label: 'Invoices & Ledger', icon: Receipt, roles: ['client'] },
+    ],
+  },
+  {
+    id: 'settings',
+    title: 'SETTINGS',
+    items: [
+      { key: 'hardware-settings', label: 'Server & Hardware Integration', icon: Settings, roles: ['system', 'admin'] },
+      { key: 'alert-bot', label: 'Telegram / WhatsApp Alerts', icon: MessageSquare, roles: ['system', 'admin'] },
+      { key: 'backup-restore', label: '1-Click Backup & Restore', icon: DatabaseBackup, roles: ['system'] },
+      { key: 'change-pass', label: 'Change Pass', icon: KeyRound, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller', 'marketing', 'client'] },
+      { key: 'authenticator-app', label: 'Authenticator App', icon: QrCode, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller'] },
+      { key: 'rustdesk-bdix', label: 'Download RustDesk (BDIX)', icon: Download, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller', 'marketing', 'client'] },
+    ],
+  },
+];
+
+interface EnterpriseSidebarProps {
+  activeRole: PortalRole;
+  activeNav: EnterpriseNavKey;
+  onSelectNav: (key: EnterpriseNavKey) => void;
+  companyName: string;
+  brandLogoUrl?: string;
+  brandMonogram?: string;
+  brandColor?: string;
+  brandDomain?: string;
+  actorName: string;
+  employeeCode?: string;
+  marketingLevel?: 'officer' | 'leader';
+  permissions?: StaffPermission[];
+  mobileOpen: boolean;
+  onCloseMobile: () => void;
+  openTicketsCount?: number;
+  dueCount?: number;
+}
+
+export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
+  activeRole,
+  activeNav,
+  onSelectNav,
+  companyName,
+  brandLogoUrl,
+  brandMonogram,
+  brandColor = '#06b6d4',
+  brandDomain,
+  actorName,
+  employeeCode,
+  marketingLevel,
+  permissions,
+  mobileOpen,
+  onCloseMobile,
+  openTicketsCount = 0,
+  dueCount = 0,
+}) => {
+  const [collapsed, setCollapsed] = useState(false);
+
+  const shouldEnforcePerms =
+    Array.isArray(permissions) &&
+    (activeRole === 'noc' ||
+      activeRole === 'engineer' ||
+      activeRole === 'callcenter' ||
+      (activeRole === 'marketing' && marketingLevel !== 'leader'));
+
+  const resolveItemLabel = (item: NavItem): string => {
+    if (item.key === 'staff-roles') {
+      if (activeRole === 'system') return 'Executive & Dept Head Manager';
+      if (activeRole === 'admin') return 'Technical & Support Staff';
+      if (activeRole === 'marketing') return 'Marketing Team Manager';
+    }
+    return item.label;
+  };
+
+  const visibleGroups = ENTERPRISE_NAV_GROUPS.map((grp) => ({
+    ...grp,
+    items: grp.items.filter((item) => {
+      if (!item.roles.includes(activeRole)) return false;
+      if (item.leaderOnlyForMarketing && activeRole === 'marketing' && marketingLevel !== 'leader') {
+        return false;
+      }
+      if (shouldEnforcePerms && item.requiredPermission && !permissions!.includes(item.requiredPermission)) {
+        return false;
+      }
+      return true;
+    }),
+  })).filter((grp) => grp.items.length > 0);
+
+  const monogram =
+    brandMonogram ||
+    companyName
+      .split(/\s+/)
+      .filter(Boolean)
+      .slice(0, 2)
+      .map((w) => w[0])
+      .join('')
+      .toUpperCase() ||
+    'IS';
+
+  const roleCaption =
+    activeRole === 'system'
+      ? 'Head of Operations'
+      : activeRole === 'admin'
+        ? 'System Engineer'
+        : activeRole === 'noc'
+          ? 'NOC Operator Desk'
+          : activeRole === 'engineer'
+            ? 'POP / Field Engineer'
+            : activeRole === 'callcenter'
+              ? 'Call Center Desk'
+              : activeRole === 'reseller'
+                ? 'Zone Reseller'
+                : activeRole === 'marketing'
+                  ? marketingLevel === 'leader'
+                    ? 'Marketing Team Leader'
+                    : 'Field Marketing Exec'
+                  : 'Client Selfcare';
+
+  const content = (
+    <div className="flex h-full flex-col bg-[#080d18] border-r border-slate-800/80">
+      {/* Brand header */}
+      <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 px-3.5 py-3.5">
+        {!collapsed && (
+          <div className="flex min-w-0 items-center gap-2.5">
+            {brandLogoUrl ? (
+              <img
+                src={brandLogoUrl}
+                alt={companyName}
+                className="h-8 w-8 shrink-0 rounded-lg border border-slate-700 object-cover"
+              />
+            ) : (
+              <div
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-bold text-white"
+                style={{ backgroundColor: brandColor }}
+              >
+                {monogram}
+              </div>
+            )}
+            <div className="min-w-0">
+              <div className="truncate font-display text-sm font-bold tracking-tight text-slate-100">
+                {companyName}
+              </div>
+              <div
+                className="truncate font-mono text-[10px] uppercase tracking-wider"
+                style={{ color: brandColor }}
+              >
+                {roleCaption}
+              </div>
+            </div>
+          </div>
+        )}
+        <button
+          type="button"
+          onClick={() => setCollapsed((v) => !v)}
+          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          className="hidden rounded-lg border border-slate-800 bg-[#0d1526] p-1.5 text-slate-400 hover:text-slate-100 lg:inline-flex"
+        >
+          {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
+        </button>
+        <button
+          type="button"
+          onClick={onCloseMobile}
+          className="rounded-lg border border-slate-800 bg-[#0d1526] p-1.5 text-slate-400 hover:text-slate-100 lg:hidden"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      {/* Scrollable Navigation */}
+      <nav className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
+        {visibleGroups.map((group) => (
+          <div key={group.id}>
+            {!collapsed && (
+              <div className="mb-1.5 px-2.5 text-[10px] font-bold tracking-widest text-slate-500">
+                {group.title}
+              </div>
+            )}
+            <div className="space-y-0.5">
+              {group.items.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeNav === item.key;
+                const displayLabel = resolveItemLabel(item);
+                const dynamicCount =
+                  item.key === 'tickets-all' || item.key === 'tickets-my'
+                    ? openTicketsCount
+                    : item.key === 'due-report'
+                      ? dueCount
+                      : 0;
+                return (
+                  <button
+                    key={item.key}
+                    type="button"
+                    onClick={() => {
+                      onSelectNav(item.key);
+                      onCloseMobile();
+                    }}
+                    title={collapsed ? displayLabel : undefined}
+                    style={
+                      isActive
+                        ? {
+                            backgroundColor: `${brandColor}20`,
+                            color: brandColor,
+                          }
+                        : undefined
+                    }
+                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors ${
+                      isActive
+                        ? 'font-semibold'
+                        : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-100'
+                    }`}
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <Icon
+                        className={`h-4 w-4 shrink-0 ${isActive ? 'text-current' : 'text-slate-500'}`}
+                      />
+                      {!collapsed && <span className="truncate">{displayLabel}</span>}
+                    </span>
+                    {!collapsed && dynamicCount > 0 && (
+                      <span className="font-mono text-[10px] font-bold text-amber-400 tabular-nums">
+                        {dynamicCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+      </nav>
+
+      {/* Bottom Identity Footer */}
+      {!collapsed && (
+        <div className="border-t border-slate-800/80 px-3.5 py-3 text-[11px] text-slate-400">
+          <div className="flex items-center gap-1.5">
+            {employeeCode && (
+              <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-cyan-300">
+                {employeeCode}
+              </span>
+            )}
+            <span className="truncate font-semibold text-slate-200">{actorName}</span>
+          </div>
+          <div className="mt-0.5 truncate font-mono text-[10px] text-slate-500">
+            {brandDomain || '4GB-8GB Self-Hosted Node'}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+
+  return (
+    <>
+      {/* Desktop Sticky Sidebar */}
+      <aside
+        className={`no-print hidden shrink-0 lg:block transition-all duration-200 ${
+          collapsed ? 'w-[64px]' : 'w-[250px]'
+        }`}
+      >
+        <div className="sticky top-0 h-screen">{content}</div>
+      </aside>
+
+      {/* Mobile Drawer Overlay */}
+      {mobileOpen && (
+        <div className="no-print fixed inset-0 z-50 flex lg:hidden">
+          <div
+            className="fixed inset-0 bg-slate-950/80"
+            onClick={onCloseMobile}
+            aria-hidden="true"
+          />
+          <aside className="relative z-10 h-full w-[264px] max-w-[85vw]">{content}</aside>
+        </div>
+      )}
+    </>
+  );
+};

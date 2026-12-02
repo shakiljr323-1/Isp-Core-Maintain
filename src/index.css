@@ -1,0 +1,112 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+@theme {
+  --font-display: "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+}
+
+.leaflet-container {
+  background: #070c17;
+  font-family: var(--font-sans);
+}
+
+.leaflet-control-zoom a {
+  background-color: #0d1526 !important;
+  color: #cbd5e1 !important;
+  border-color: #334155 !important;
+}
+
+.leaflet-control-zoom a:hover {
+  background-color: #1e293b !important;
+  color: #22d3ee !important;
+}
+
+.leaflet-control-attribution {
+  background: rgba(9, 13, 22, 0.78) !important;
+  color: #64748b !important;
+  font-size: 10px !important;
+}
+
+.leaflet-control-attribution a {
+  color: #94a3b8 !important;
+}
+
+.noc-leaflet-tooltip {
+  background: #0d1526 !important;
+  border: 1px solid #334155 !important;
+  color: #e2e8f0 !important;
+  border-radius: 8px !important;
+  padding: 5px 8px !important;
+  box-shadow: 0 10px 25px -8px rgba(2, 6, 23, 0.9) !important;
+}
+
+.noc-leaflet-tooltip::before {
+  border-top-color: #334155 !important;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+
+  body {
+    font-family: var(--font-sans);
+    background-color: #090d16;
+    color: #e2e8f0;
+  }
+
+  h1, h2, h3, h4, .font-display {
+    font-family: var(--font-display);
+  }
+
+  .tabular-nums {
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+.noc-card {
+  background: linear-gradient(180deg, rgba(16, 24, 40, 0.92) 0%, rgba(11, 17, 30, 0.94) 100%);
+  border: 1px solid rgba(51, 65, 85, 0.6);
+  box-shadow: 0 12px 32px -12px rgba(2, 6, 23, 0.75);
+}
+
+.noc-panel {
+  background: rgba(13, 19, 34, 0.92);
+  border: 1px solid rgba(51, 65, 85, 0.6);
+}
+
+/* Custom dark NOC scrollbar */
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+::-webkit-scrollbar-track {
+  background: #090d16;
+}
+::-webkit-scrollbar-thumb {
+  background: #1e293b;
+  border-radius: 9999px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #334155;
+}
+
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #0f172a !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only-sheet {
+    position: static !important;
+    background: #ffffff !important;
+    color: #0f172a !important;
+    border: none !important;
+    box-shadow: none !important;
+    max-width: 100% !important;
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "name": "Remix FiberCore ISP — MikroTik, OLT \u0026 Billing Portal",
+  "description": "Multi-portal ISP operations platform for MikroTik and OLT provisioning, PPPoE/Static/Corporate/Home subscriber management, ONU optical laser and fiber distance diagnostics, and bKash/Nagad online billing.",
+  "requestFramePermissions": [],
+  "majorCapabilities": [
+    "MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"
+  ]
+}
