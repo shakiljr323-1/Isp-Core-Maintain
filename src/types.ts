@@ -1071,5 +1071,35 @@ export interface MarketingSmsCampaign {
   createdAt: string;
 }
 
+export interface NodeThroughputMetric {
+  rxMbps: number;
+  txMbps: number;
+  totalMbps: number;
+  capacityMbps: number;
+  utilizationPct: number;
+  packetRateKpps: number;
+}
 
+export interface RouterThroughputMetric extends NodeThroughputMetric {
+  routerId: string;
+  routerName: string;
+  wanInterface: string;
+  cpuLoad: number;
+  activeSessions: number;
+  source: 'live_routeros' | 'staged_mikrotik_telemetry';
+}
+
+export interface MikrotikThroughputSnapshot {
+  sampledAt: string;
+  source: 'live_routeros' | 'staged_mikrotik_telemetry';
+  aggregateRxMbps: number;
+  aggregateTxMbps: number;
+  aggregateTotalMbps: number;
+  capacityMbps: number;
+  utilizationPct: number;
+  routers: Record<string, RouterThroughputMetric>;
+  olts: Record<string, NodeThroughputMetric>;
+  splitters: Record<string, NodeThroughputMetric>;
+  subscribers: Record<string, NodeThroughputMetric>;
+}
 

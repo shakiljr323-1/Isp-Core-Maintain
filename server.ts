@@ -8,6 +8,7 @@ import path from 'path';
 import {
   classifyOpticalHealth,
   isValidHardwareHost,
+  pollMikrotikThroughput,
   pollOnuLaserTelemetry,
   probeSnmpUdpPort,
   probeTcpPortDetailed,
@@ -1387,6 +1388,32 @@ async function startServer() {
     saveDatabase(db);
     res.json({ router: sanitizeRouter(router), sync: probe });
   });
+
+  // Real-time MikroTik RouterOS interface & queue throughput snapshot for 3D topology packet speed visualization
+  app.get(
+    '/api/mikrotik/throughput',
+    requireAuth(['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller']),
+    async (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      const wanIface = db.hardwareSettings?.mikrotik?.wanInterface || 'ether1';
+
+      // Scope subscribers for Zone Resellers so tenant/zone isolation stays strict
+      const visibleSubs =
+        session.role === 'reseller'
+          ? db.subscribers.filter((s) => s.resellerId === session.actorId)
+          : db.subscribers;
+
+      const snapshot = await pollMikrotikThroughput(
+        db.routers,
+        db.olts,
+        db.splitters,
+        visibleSubs,
+        wanIface
+      );
+      res.json(snapshot);
+    }
+  );
 
   // --- OLT DEVICES & OPTICAL POLLING ---
   app.post('/api/olts', requireAuth(['system']), (req, res) => {

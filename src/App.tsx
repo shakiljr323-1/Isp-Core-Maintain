@@ -1578,6 +1578,7 @@ export default function App() {
             olts={olts}
             splitters={splitters}
             subscribers={subscribers}
+            authToken={authToken}
             focusedSubscriberId={focusedSubId}
             onInspectOnu={(sub: Subscriber) => {
               setFocusedSubId(sub.id);
@@ -2016,6 +2017,7 @@ export default function App() {
           olts={olts}
           splitters={splitters}
           subscribers={subscribers}
+          authToken={authToken}
           focusedSubscriberId={focusedSubId}
           onInspectOnu={(sub: Subscriber) => {
             setFocusedSubId(sub.id);

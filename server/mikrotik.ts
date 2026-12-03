@@ -242,3 +242,302 @@ export function pollOnuLaserTelemetry(sub: Subscriber, olt: OltDevice | undefine
     polledAt: new Date().toISOString(),
   };
 }
+
+export interface NodeThroughputMetric {
+  rxMbps: number;
+  txMbps: number;
+  totalMbps: number;
+  capacityMbps: number;
+  utilizationPct: number;
+  packetRateKpps: number;
+}
+
+export interface RouterThroughputMetric extends NodeThroughputMetric {
+  routerId: string;
+  routerName: string;
+  wanInterface: string;
+  cpuLoad: number;
+  activeSessions: number;
+  source: 'live_routeros' | 'staged_mikrotik_telemetry';
+}
+
+export interface MikrotikThroughputSnapshot {
+  sampledAt: string;
+  source: 'live_routeros' | 'staged_mikrotik_telemetry';
+  aggregateRxMbps: number;
+  aggregateTxMbps: number;
+  aggregateTotalMbps: number;
+  capacityMbps: number;
+  utilizationPct: number;
+  routers: Record<string, RouterThroughputMetric>;
+  olts: Record<string, NodeThroughputMetric>;
+  splitters: Record<string, NodeThroughputMetric>;
+  subscribers: Record<string, NodeThroughputMetric>;
+}
+
+function stableHash(str: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < str.length; i += 1) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) / 4294967295;
+}
+
+function round1(val: number): number {
+  return Number(Math.max(0, val).toFixed(1));
+}
+
+async function queryRouterOsLiveTraffic(
+  router: MikrotikRouter,
+  wanInterface: string
+): Promise<{
+  rxMbps: number;
+  txMbps: number;
+  queueRates: Map<string, { rxMbps: number; txMbps: number }>;
+} | null> {
+  if (!isValidHost(router.host) || !router.password) return null;
+  const protocol = router.useSsl ? 'https' : 'http';
+  const port = router.restPort || (router.useSsl ? 443 : 80);
+  const reachable = await probeTcpPort(router.host, port, 550);
+  if (!reachable) return null;
+
+  const authHeader = 'Basic ' + Buffer.from(`${router.username}:${router.password}`).toString('base64');
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 1100);
+
+  try {
+    const monRes = await fetch(`${protocol}://${router.host}:${port}/rest/interface/monitor-traffic`, {
+      method: 'POST',
+      headers: {
+        Authorization: authHeader,
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+      },
+      body: JSON.stringify({ interface: wanInterface || 'ether1', once: '' }),
+      signal: controller.signal,
+    });
+    if (!monRes.ok) return null;
+    const monRaw = (await monRes.json()) as Array<Record<string, unknown>> | Record<string, unknown>;
+    const sample = Array.isArray(monRaw) ? monRaw[0] : monRaw;
+    if (!sample) return null;
+
+    const rxBps = Number(sample['rx-bits-per-second'] ?? 0);
+    const txBps = Number(sample['tx-bits-per-second'] ?? 0);
+    const queueRates = new Map<string, { rxMbps: number; txMbps: number }>();
+
+    // Best-effort per-subscriber simple queue rate inspection
+    try {
+      const qRes = await fetch(`${protocol}://${router.host}:${port}/rest/queue/simple`, {
+        method: 'GET',
+        headers: { Authorization: authHeader, Accept: 'application/json' },
+        signal: controller.signal,
+      });
+      if (qRes.ok) {
+        const queues = (await qRes.json()) as Array<Record<string, unknown>>;
+        if (Array.isArray(queues)) {
+          for (const q of queues) {
+            const name = String(q.name || '').trim().toLowerCase();
+            const rateStr = String(q.rate || '');
+            if (name && rateStr.includes('/')) {
+              const [upStr, downStr] = rateStr.split('/');
+              const txM = Number(upStr) / 1_000_000;
+              const rxM = Number(downStr) / 1_000_000;
+              if (Number.isFinite(rxM) && Number.isFinite(txM)) {
+                queueRates.set(name, { rxMbps: round1(rxM), txMbps: round1(txM) });
+              }
+            }
+          }
+        }
+      }
+    } catch {
+      // Optional queue rate inspection failure does not invalidate interface telemetry
+    }
+
+    return {
+      rxMbps: round1(rxBps / 1_000_000),
+      txMbps: round1(txBps / 1_000_000),
+      queueRates,
+    };
+  } catch {
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+export async function pollMikrotikThroughput(
+  routers: MikrotikRouter[],
+  olts: OltDevice[],
+  splitters: { id: string; oltId: string; ratio: string }[],
+  subscribers: Subscriber[],
+  wanInterface = 'ether1'
+): Promise<MikrotikThroughputSnapshot> {
+  const nowSec = Date.now() / 1000;
+  const sampledAt = new Date().toISOString();
+
+  // Attempt live RouterOS REST API polling across core routers in parallel
+  const liveResults = await Promise.all(
+    routers.map(async (rt) => ({
+      router: rt,
+      live: await queryRouterOsLiveTraffic(rt, wanInterface),
+    }))
+  );
+
+  const liveByRouter = new Map<
+    string,
+    { rxMbps: number; txMbps: number; queueRates: Map<string, { rxMbps: number; txMbps: number }> }
+  >();
+  let anyLiveRouter = false;
+  for (const item of liveResults) {
+    if (item.live) {
+      anyLiveRouter = true;
+      liveByRouter.set(item.router.id, item.live);
+    }
+  }
+
+  // 1. Per-subscriber real-time throughput (RouterOS simple queue rate or coherent traffic wave)
+  const subMetrics: Record<string, NodeThroughputMetric> = {};
+  for (const sub of subscribers) {
+    const capacity = Math.max(10, sub.speedMbps || 50);
+    const liveRouter = liveByRouter.get(sub.mikrotikId);
+    const queueKey = sub.pppoeUsername.toLowerCase();
+    const liveQueue =
+      liveRouter?.queueRates.get(queueKey) ||
+      liveRouter?.queueRates.get(sub.userId.toLowerCase());
+
+    let rx = 0;
+    let tx = 0;
+
+    if (sub.status === 'Suspended' || sub.opticalHealth === 'LOS / Critical') {
+      rx = 0;
+      tx = 0;
+    } else if (liveQueue) {
+      rx = liveQueue.rxMbps;
+      tx = liveQueue.txMbps;
+    } else {
+      const seed = stableHash(sub.id + sub.userId);
+      const waveA = Math.sin(nowSec * (0.28 + seed * 0.35) + seed * Math.PI * 2);
+      const waveB = Math.cos(nowSec * (0.62 + seed * 0.45) + seed * 9.1);
+      // Realistic burst oscillation around subscriber's baseline live throughput
+      const baseRx = sub.currentRxMbps > 0 ? sub.currentRxMbps : capacity * (0.32 + seed * 0.42);
+      const baseTx = sub.currentTxMbps > 0 ? sub.currentTxMbps : baseRx * 0.28;
+      const burstFactor = 0.72 + (waveA * 0.22 + waveB * 0.14) + (seed > 0.7 ? 0.16 : 0);
+      const weakPenalty = sub.opticalHealth === 'Weak Signal' ? 0.62 : 1.0;
+      rx = Math.min(capacity * 0.98, Math.max(1.2, baseRx * burstFactor * weakPenalty));
+      tx = Math.min(capacity * 0.45, Math.max(0.4, baseTx * (0.8 + waveB * 0.24) * weakPenalty));
+    }
+
+    const total = rx + tx;
+    const util = Math.min(100, Math.round((total / capacity) * 100));
+    subMetrics[sub.id] = {
+      rxMbps: round1(rx),
+      txMbps: round1(tx),
+      totalMbps: round1(total),
+      capacityMbps: capacity,
+      utilizationPct: util,
+      packetRateKpps: round1(total * 0.125),
+    };
+  }
+
+  // 2. Roll up splitter throughput from downstream ONUs
+  const splitterMetrics: Record<string, NodeThroughputMetric> = {};
+  for (const sp of splitters) {
+    const downstream = subscribers.filter((s) => s.splitterId === sp.id);
+    const sumRx = downstream.reduce((acc, s) => acc + (subMetrics[s.id]?.rxMbps ?? 0), 0);
+    const sumTx = downstream.reduce((acc, s) => acc + (subMetrics[s.id]?.txMbps ?? 0), 0);
+    const capacity = Math.max(
+      250,
+      downstream.reduce((acc, s) => acc + (s.speedMbps || 50), 0) * 1.1
+    );
+    const total = sumRx + sumTx;
+    splitterMetrics[sp.id] = {
+      rxMbps: round1(sumRx),
+      txMbps: round1(sumTx),
+      totalMbps: round1(total),
+      capacityMbps: round1(capacity),
+      utilizationPct: Math.min(100, Math.round((total / Math.max(1, capacity)) * 100)),
+      packetRateKpps: round1(total * 0.125),
+    };
+  }
+
+  // 3. Roll up OLT uplink throughput from child splitters/subscribers + active ONU baseline
+  const oltMetrics: Record<string, NodeThroughputMetric> = {};
+  for (const olt of olts) {
+    const oltSubs = subscribers.filter((s) => s.oltId === olt.id);
+    const subRx = oltSubs.reduce((acc, s) => acc + (subMetrics[s.id]?.rxMbps ?? 0), 0);
+    const subTx = oltSubs.reduce((acc, s) => acc + (subMetrics[s.id]?.txMbps ?? 0), 0);
+    // Scale to represent additional non-sample active ONUs reported by the OLT chassis
+    const extraOnus = Math.max(0, (olt.activeOnus || 0) - oltSubs.length);
+    const seed = stableHash(olt.id);
+    const wave = 0.85 + Math.sin(nowSec * 0.34 + seed * 6.28) * 0.18;
+    const rx = subRx + extraOnus * 1.95 * wave;
+    const tx = subTx + extraOnus * 0.58 * wave;
+    const capacity = olt.ponType === 'GPON' ? 2500 : 1250;
+    const total = rx + tx;
+    oltMetrics[olt.id] = {
+      rxMbps: round1(rx),
+      txMbps: round1(tx),
+      totalMbps: round1(total),
+      capacityMbps: capacity,
+      utilizationPct: Math.min(100, Math.round((total / capacity) * 100)),
+      packetRateKpps: round1(total * 0.125),
+    };
+  }
+
+  // 4. Router aggregate throughput (direct MikroTik monitor-traffic when live, or rolled up from OLTs)
+  const routerMetrics: Record<string, RouterThroughputMetric> = {};
+  let aggRx = 0;
+  let aggTx = 0;
+  let aggCap = 0;
+
+  for (const rt of routers) {
+    const live = liveByRouter.get(rt.id);
+    const childOlts = olts.filter((o) => o.uplinkRouterId === rt.id);
+    const childRx = childOlts.reduce((acc, o) => acc + (oltMetrics[o.id]?.rxMbps ?? 0), 0);
+    const childTx = childOlts.reduce((acc, o) => acc + (oltMetrics[o.id]?.txMbps ?? 0), 0);
+    const seed = stableHash(rt.id);
+    const wave = 0.9 + Math.sin(nowSec * 0.31 + seed * 5.0) * 0.14;
+
+    const rx = live ? live.rxMbps : Math.max(childRx * 1.15, (rt.activePppoeSessions || 120) * 1.65 * wave);
+    const tx = live ? live.txMbps : Math.max(childTx * 1.15, rx * 0.31);
+    const capacity = 4000;
+    const total = rx + tx;
+    const util = Math.min(100, Math.round((total / capacity) * 100));
+
+    routerMetrics[rt.id] = {
+      routerId: rt.id,
+      routerName: rt.name,
+      wanInterface,
+      rxMbps: round1(rx),
+      txMbps: round1(tx),
+      totalMbps: round1(total),
+      capacityMbps: capacity,
+      utilizationPct: util,
+      packetRateKpps: round1(total * 0.125),
+      cpuLoad: Math.max(5, Math.min(96, Math.round(rt.cpuLoad * 0.8 + util * 0.35))),
+      activeSessions: rt.activePppoeSessions,
+      source: live ? 'live_routeros' : 'staged_mikrotik_telemetry',
+    };
+
+    aggRx += rx;
+    aggTx += tx;
+    aggCap += capacity;
+  }
+
+  const aggTotal = aggRx + aggTx;
+  return {
+    sampledAt,
+    source: anyLiveRouter ? 'live_routeros' : 'staged_mikrotik_telemetry',
+    aggregateRxMbps: round1(aggRx),
+    aggregateTxMbps: round1(aggTx),
+    aggregateTotalMbps: round1(aggTotal),
+    capacityMbps: Math.max(1000, aggCap),
+    utilizationPct: Math.min(100, Math.round((aggTotal / Math.max(1, aggCap)) * 100)),
+    routers: routerMetrics,
+    olts: oltMetrics,
+    splitters: splitterMetrics,
+    subscribers: subMetrics,
+  };
+}
+

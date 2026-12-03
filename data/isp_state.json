@@ -900,7 +900,22 @@
       "walletBalance": 48500,
       "active": true,
       "passwordHash": "121258f62889e616083b747fa04d1bda:8b22ab3e22a8b77ad96a9008671f8083a332e7a634ea1dad65f178bc71a5bb5f2ad241668e495cc2e70211e5ab3d0ee56291bf6fa8361c17f370374baea13c64",
-      "createdAt": "2025-01-10T09:00:00.000Z"
+      "createdAt": "2025-01-10T09:00:00.000Z",
+      "employeeCode": "SYS-01",
+      "staffTier": "system-engineer",
+      "permissions": [
+        "view_olt_dbm",
+        "reboot_onu",
+        "create_customer",
+        "edit_splitter_map",
+        "toggle_pppoe",
+        "view_billing",
+        "manage_tickets"
+      ],
+      "popId": "pop-mirpur-01",
+      "createdById": "system-master",
+      "createdByCode": "HEAD-01",
+      "createdByName": "Head of Operations"
     },
     {
       "id": "stf-engr-01",
@@ -912,7 +927,21 @@
       "walletBalance": 4200,
       "active": true,
       "passwordHash": "121258f62889e616083b747fa04d1bda:8b22ab3e22a8b77ad96a9008671f8083a332e7a634ea1dad65f178bc71a5bb5f2ad241668e495cc2e70211e5ab3d0ee56291bf6fa8361c17f370374baea13c64",
-      "createdAt": "2025-01-15T09:00:00.000Z"
+      "createdAt": "2025-01-15T09:00:00.000Z",
+      "employeeCode": "ENG-04",
+      "staffTier": "field-engineer",
+      "permissions": [
+        "view_olt_dbm",
+        "reboot_onu",
+        "create_customer",
+        "edit_splitter_map",
+        "manage_tickets"
+      ],
+      "popId": "pop-mirpur-01",
+      "createdById": "stf-admin-01",
+      "createdByCode": "SYS-01",
+      "createdByName": "Engr. Rafiqul Islam (System Engineer)",
+      "supervisorId": "stf-admin-01"
     },
     {
       "id": "stf-engr-02",
@@ -924,7 +953,19 @@
       "walletBalance": 3800,
       "active": true,
       "passwordHash": "121258f62889e616083b747fa04d1bda:8b22ab3e22a8b77ad96a9008671f8083a332e7a634ea1dad65f178bc71a5bb5f2ad241668e495cc2e70211e5ab3d0ee56291bf6fa8361c17f370374baea13c64",
-      "createdAt": "2025-02-01T09:00:00.000Z"
+      "createdAt": "2025-02-01T09:00:00.000Z",
+      "employeeCode": "ENG-05",
+      "staffTier": "field-engineer",
+      "permissions": [
+        "view_olt_dbm",
+        "edit_splitter_map",
+        "manage_tickets"
+      ],
+      "popId": "pop-uttara-01",
+      "createdById": "stf-admin-01",
+      "createdByCode": "SYS-01",
+      "createdByName": "Engr. Rafiqul Islam (System Engineer)",
+      "supervisorId": "stf-admin-01"
     },
     {
       "id": "stf-res-01",
@@ -945,7 +986,17 @@
       "vlanId": 2010,
       "vlanStatus": "Active",
       "bandwidthPoolMbps": 1200,
-      "currentUsageMbps": 840
+      "currentUsageMbps": 840,
+      "employeeCode": "RES-01",
+      "staffTier": "reseller",
+      "permissions": [
+        "create_customer",
+        "view_billing",
+        "manage_tickets"
+      ],
+      "createdById": "system-master",
+      "createdByCode": "HEAD-01",
+      "createdByName": "Head of Operations"
     },
     {
       "id": "stf-res-02",
@@ -966,7 +1017,17 @@
       "vlanId": 2042,
       "vlanStatus": "Active",
       "bandwidthPoolMbps": 800,
-      "currentUsageMbps": 535
+      "currentUsageMbps": 535,
+      "employeeCode": "RES-02",
+      "staffTier": "reseller",
+      "permissions": [
+        "create_customer",
+        "view_billing",
+        "manage_tickets"
+      ],
+      "createdById": "system-master",
+      "createdByCode": "HEAD-01",
+      "createdByName": "Head of Operations"
     },
     {
       "id": "stf-res-03",
@@ -987,7 +1048,17 @@
       "bandwidthPoolMbps": 2000,
       "currentUsageMbps": 1490,
       "passwordHash": "4a399240104ae2501fbdd9a77d0b363c:923be6edda672cdaeac9192b8fd7c08c211499e64d898ade193dd2123f5dabf5a31b8f95d8ab777c0d2242e23d29209d278ce574452f223fde35ab41da836030",
-      "createdAt": "2025-05-12T09:00:00.000Z"
+      "createdAt": "2025-05-12T09:00:00.000Z",
+      "employeeCode": "RES-03",
+      "staffTier": "reseller",
+      "permissions": [
+        "create_customer",
+        "view_billing",
+        "manage_tickets"
+      ],
+      "createdById": "system-master",
+      "createdByCode": "HEAD-01",
+      "createdByName": "Head of Operations"
     },
     {
       "id": "stf-res-04",
@@ -1008,7 +1079,17 @@
       "bandwidthPoolMbps": 1000,
       "currentUsageMbps": 690,
       "passwordHash": "4a399240104ae2501fbdd9a77d0b363c:923be6edda672cdaeac9192b8fd7c08c211499e64d898ade193dd2123f5dabf5a31b8f95d8ab777c0d2242e23d29209d278ce574452f223fde35ab41da836030",
-      "createdAt": "2025-06-18T09:00:00.000Z"
+      "createdAt": "2025-06-18T09:00:00.000Z",
+      "employeeCode": "RES-04",
+      "staffTier": "reseller",
+      "permissions": [
+        "create_customer",
+        "view_billing",
+        "manage_tickets"
+      ],
+      "createdById": "system-master",
+      "createdByCode": "HEAD-01",
+      "createdByName": "Head of Operations"
     },
     {
       "id": "stf-mkt-leader-01",
@@ -1023,7 +1104,18 @@
       "popId": "pop-mirpur-01",
       "cityPop": "Dhaka — Central Marketing HQ",
       "passwordHash": "da54cb78c2ef3b56976fbf0b89b91429:e78faf77577fa141653b642c65cc77754432bf9490f2e76d5d928d4fa46f51513d1ba6f1c932be33b2e479afad252c1d0f78d4eaaa3ae807556c0ecf51db05ab",
-      "createdAt": "2025-07-01T09:00:00.000Z"
+      "createdAt": "2025-07-01T09:00:00.000Z",
+      "employeeCode": "MKT-TL-01",
+      "staffTier": "marketing-leader",
+      "permissions": [
+        "mkt_add_leads",
+        "mkt_upload_csv",
+        "mkt_edit_remarks",
+        "mkt_send_bulk_sms"
+      ],
+      "createdById": "system-master",
+      "createdByCode": "HEAD-01",
+      "createdByName": "Head of Operations"
     },
     {
       "id": "stf-mkt-01",
@@ -1038,7 +1130,18 @@
       "popId": "pop-mirpur-01",
       "cityPop": "Dhaka — Mirpur-10 Core",
       "passwordHash": "da54cb78c2ef3b56976fbf0b89b91429:e78faf77577fa141653b642c65cc77754432bf9490f2e76d5d928d4fa46f51513d1ba6f1c932be33b2e479afad252c1d0f78d4eaaa3ae807556c0ecf51db05ab",
-      "createdAt": "2025-07-12T09:00:00.000Z"
+      "createdAt": "2025-07-12T09:00:00.000Z",
+      "employeeCode": "MKT-01",
+      "staffTier": "marketing-executive",
+      "permissions": [
+        "mkt_add_leads",
+        "mkt_upload_csv",
+        "mkt_edit_remarks"
+      ],
+      "createdById": "stf-mkt-leader-01",
+      "createdByCode": "MKT-TL-01",
+      "createdByName": "Tanvir Ahmed (Marketing Team Leader)",
+      "supervisorId": "stf-mkt-leader-01"
     },
     {
       "id": "stf-mkt-02",
@@ -1053,7 +1156,115 @@
       "popId": "pop-uttara-01",
       "cityPop": "Dhaka — Uttara Sector-7",
       "passwordHash": "da54cb78c2ef3b56976fbf0b89b91429:e78faf77577fa141653b642c65cc77754432bf9490f2e76d5d928d4fa46f51513d1ba6f1c932be33b2e479afad252c1d0f78d4eaaa3ae807556c0ecf51db05ab",
-      "createdAt": "2025-08-03T09:00:00.000Z"
+      "createdAt": "2025-08-03T09:00:00.000Z",
+      "employeeCode": "MKT-02",
+      "staffTier": "marketing-executive",
+      "permissions": [
+        "mkt_add_leads",
+        "mkt_edit_remarks"
+      ],
+      "createdById": "stf-mkt-leader-01",
+      "createdByCode": "MKT-TL-01",
+      "createdByName": "Tanvir Ahmed (Marketing Team Leader)",
+      "supervisorId": "stf-mkt-leader-01"
+    },
+    {
+      "id": "stf-noc-01",
+      "employeeCode": "NOC-01",
+      "username": "noc_tanvir",
+      "fullName": "Tanvir Hasan (Senior NOC Operator)",
+      "role": "noc",
+      "staffTier": "noc-operator",
+      "permissions": [
+        "view_olt_dbm",
+        "reboot_onu",
+        "edit_splitter_map",
+        "toggle_pppoe",
+        "manage_tickets"
+      ],
+      "zone": "Dhaka Core NOC (Mirpur / Gulshan)",
+      "popId": "pop-mirpur-01",
+      "phone": "01711000191",
+      "walletBalance": 0,
+      "active": true,
+      "createdById": "stf-admin-01",
+      "createdByCode": "SYS-01",
+      "createdByName": "Engr. Rafiqul Islam (System Engineer)",
+      "supervisorId": "stf-admin-01",
+      "passwordHash": "99a1b851169bd9761d069007a56c2650:bf0a4bcc9c59099fd2294d405ed1bd901b1f5cbfd35c6ef36c791d40baf19d2054377707e29106ebea5433c0dbbe7e4a9afb4c9a37caae13b73f987cb1b998e4",
+      "createdAt": "2025-01-12T09:00:00.000Z"
+    },
+    {
+      "id": "stf-noc-02",
+      "employeeCode": "NOC-02",
+      "username": "noc_shafiq",
+      "fullName": "Shafiqul Alam (Night Shift NOC Operator)",
+      "role": "noc",
+      "staffTier": "noc-operator",
+      "permissions": [
+        "view_olt_dbm",
+        "reboot_onu",
+        "manage_tickets"
+      ],
+      "zone": "Uttara / Gazipur Backbone NOC",
+      "popId": "pop-uttara-01",
+      "phone": "01711000192",
+      "walletBalance": 0,
+      "active": true,
+      "createdById": "stf-admin-01",
+      "createdByCode": "SYS-01",
+      "createdByName": "Engr. Rafiqul Islam (System Engineer)",
+      "supervisorId": "stf-admin-01",
+      "passwordHash": "99a1b851169bd9761d069007a56c2650:bf0a4bcc9c59099fd2294d405ed1bd901b1f5cbfd35c6ef36c791d40baf19d2054377707e29106ebea5433c0dbbe7e4a9afb4c9a37caae13b73f987cb1b998e4",
+      "createdAt": "2025-02-14T09:00:00.000Z"
+    },
+    {
+      "id": "stf-cc-01",
+      "employeeCode": "CC-01",
+      "username": "cc_farhana",
+      "fullName": "Farhana Akter (Call Center Support Agent)",
+      "role": "callcenter",
+      "staffTier": "call-center",
+      "permissions": [
+        "view_olt_dbm",
+        "view_billing",
+        "manage_tickets"
+      ],
+      "zone": "Dhaka Central Hotline Desk",
+      "popId": "pop-mirpur-01",
+      "phone": "01611000441",
+      "walletBalance": 0,
+      "active": true,
+      "createdById": "stf-admin-01",
+      "createdByCode": "SYS-01",
+      "createdByName": "Engr. Rafiqul Islam (System Engineer)",
+      "supervisorId": "stf-admin-01",
+      "passwordHash": "99a1b851169bd9761d069007a56c2650:bf0a4bcc9c59099fd2294d405ed1bd901b1f5cbfd35c6ef36c791d40baf19d2054377707e29106ebea5433c0dbbe7e4a9afb4c9a37caae13b73f987cb1b998e4",
+      "createdAt": "2025-03-04T09:00:00.000Z"
+    },
+    {
+      "id": "stf-cc-02",
+      "employeeCode": "CC-02",
+      "username": "cc_hasan",
+      "fullName": "Mahmudul Hasan (Call Center Billing & Unblock)",
+      "role": "callcenter",
+      "staffTier": "call-center",
+      "permissions": [
+        "view_billing",
+        "manage_tickets",
+        "toggle_pppoe"
+      ],
+      "zone": "Dhaka Central Hotline Desk",
+      "popId": "pop-gulshan-01",
+      "phone": "01611000442",
+      "walletBalance": 0,
+      "active": true,
+      "createdById": "stf-admin-01",
+      "createdByCode": "SYS-01",
+      "createdByName": "Engr. Rafiqul Islam (System Engineer)",
+      "supervisorId": "stf-admin-01",
+      "passwordHash": "99a1b851169bd9761d069007a56c2650:bf0a4bcc9c59099fd2294d405ed1bd901b1f5cbfd35c6ef36c791d40baf19d2054377707e29106ebea5433c0dbbe7e4a9afb4c9a37caae13b73f987cb1b998e4",
+      "createdAt": "2025-04-11T09:00:00.000Z"
     }
   ],
   "transactions": [
@@ -4457,6 +4668,138 @@
       "sentBy": "Head of Operations (Master)",
       "sentByRole": "system",
       "createdAt": "2026-12-02T04:15:00.000Z"
+    }
+  ],
+  "auditLogs": [
+    {
+      "id": "aud-1796301949528-pph2",
+      "actorId": "stf-admin-01",
+      "actorCode": "SYS-01",
+      "actorName": "Rafiqul Islam (Billing Admin)",
+      "actorRole": "admin",
+      "category": "Auth",
+      "action": "Staff Login",
+      "target": "/system-engr",
+      "summary": "Rafiqul Islam (Billing Admin) (ID: SYS-01) signed in -> routed to /system-engr",
+      "popZone": "All Dhaka POPs",
+      "createdAt": "2026-12-03T12:45:49.528Z"
+    },
+    {
+      "id": "aud-1796301949467-ot49",
+      "actorId": "sub-1001",
+      "actorCode": "FC-1001",
+      "actorName": "Tanvir Ahmed Chowdhury",
+      "actorRole": "client",
+      "category": "Auth",
+      "action": "Client Login",
+      "target": "/client",
+      "summary": "Client Tanvir Ahmed Chowdhury (ID: FC-1001) signed into /client portal",
+      "popZone": "Flat 4B, House 22, Block C, Mirpur 10",
+      "createdAt": "2026-12-03T12:45:49.467Z"
+    },
+    {
+      "id": "aud-01",
+      "actorId": "stf-engr-01",
+      "actorCode": "ENG-04",
+      "actorName": "Engr. Rashedul Islam",
+      "actorRole": "engineer",
+      "category": "Customer",
+      "action": "Created Customer",
+      "target": "Karim (FC-1008) at Box-02 (SPL-M10-B)",
+      "summary": "Engr. Rashedul Islam (ID: ENG-04) created client 'Karim' at Box-02 (SPL-M10-B)",
+      "popZone": "Mirpur / Pallabi / Kazipara",
+      "createdAt": "2026-12-02T10:42:00.000Z"
+    },
+    {
+      "id": "aud-02",
+      "actorId": "stf-noc-02",
+      "actorCode": "NOC-02",
+      "actorName": "Shafiqul Alam",
+      "actorRole": "noc",
+      "category": "Optical / OLT",
+      "action": "Rebooted ONU",
+      "target": "MAC E0:67:B3:71:3C:55 (FC-1008)",
+      "summary": "Shafiqul Alam (ID: NOC-02) rebooted ONU MAC E0:67:B3:71:3C:55 on VSOL GPON 0/5",
+      "popZone": "Uttara / Gazipur Backbone NOC",
+      "createdAt": "2026-12-02T10:18:00.000Z"
+    },
+    {
+      "id": "aud-03",
+      "actorId": "stf-admin-01",
+      "actorCode": "SYS-01",
+      "actorName": "Engr. Rafiqul Islam",
+      "actorRole": "admin",
+      "category": "Staff RBAC",
+      "action": "Updated Permissions",
+      "target": "Farhana Akter (CC-01)",
+      "summary": "Engr. Rafiqul Islam (ID: SYS-01) granted View OLT dBm & View Billing permissions to CC-01",
+      "popZone": "All Dhaka POPs",
+      "createdAt": "2026-12-02T09:50:00.000Z"
+    },
+    {
+      "id": "aud-04",
+      "actorId": "stf-cc-02",
+      "actorCode": "CC-02",
+      "actorName": "Mahmudul Hasan",
+      "actorRole": "callcenter",
+      "category": "Network / PPPoE",
+      "action": "Reconnected PPPoE",
+      "target": "FC-1004 (alo_sohel1004)",
+      "summary": "Mahmudul Hasan (ID: CC-02) reconnected PPPoE line FC-1004 after bKash confirmation",
+      "popZone": "Dhaka Central Hotline Desk",
+      "createdAt": "2026-12-02T09:15:00.000Z"
+    },
+    {
+      "id": "aud-05",
+      "actorId": "stf-mkt-leader-01",
+      "actorCode": "MKT-TL-01",
+      "actorName": "Tanvir Ahmed",
+      "actorRole": "marketing",
+      "category": "Marketing",
+      "action": "Launched Bulk SMS",
+      "target": "Mirpur-10 Core POP (38 prospects)",
+      "summary": "Tanvir Ahmed (ID: MKT-TL-01) sent Month-End 50% Off Bulk SMS to 38 unconverted leads",
+      "popZone": "All Dhaka POPs",
+      "createdAt": "2026-12-02T08:40:00.000Z"
+    },
+    {
+      "id": "aud-06",
+      "actorId": "stf-noc-01",
+      "actorCode": "NOC-01",
+      "actorName": "Tanvir Hasan",
+      "actorRole": "noc",
+      "category": "Optical / OLT",
+      "action": "Updated Splitter GIS",
+      "target": "SPL-M10-A (1:16 Pole #14)",
+      "summary": "Tanvir Hasan (ID: NOC-01) calibrated GPS coordinates for Splitter Box SPL-M10-A",
+      "popZone": "Dhaka Core NOC",
+      "createdAt": "2026-12-02T08:05:00.000Z"
+    },
+    {
+      "id": "aud-07",
+      "actorId": "system-master",
+      "actorCode": "HEAD-01",
+      "actorName": "Head of Operations",
+      "actorRole": "system",
+      "category": "Staff RBAC",
+      "action": "Provisioned Dept Head",
+      "target": "Tanvir Ahmed (MKT-TL-01)",
+      "summary": "Head of Operations (ID: HEAD-01) created Marketing Team Leader account MKT-TL-01",
+      "popZone": "Headquarters",
+      "createdAt": "2026-12-01T16:20:00.000Z"
+    },
+    {
+      "id": "aud-08",
+      "actorId": "stf-cc-01",
+      "actorCode": "CC-01",
+      "actorName": "Farhana Akter",
+      "actorRole": "callcenter",
+      "category": "Ticket",
+      "action": "Logged Support Ticket",
+      "target": "TKT-9041 (FC-1003 LOS / Fiber Cut)",
+      "summary": "Farhana Akter (ID: CC-01) created priority LOS ticket TKT-9041 for FC-1003 and dispatched ENG-04",
+      "popZone": "Dhaka Central Hotline Desk",
+      "createdAt": "2026-12-01T14:55:00.000Z"
     }
   ]
 }

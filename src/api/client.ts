@@ -26,6 +26,7 @@ import {
   MarketingSmsCampaign,
   MasterOwnerOverview,
   MikrotikRouter,
+  MikrotikThroughputSnapshot,
   MushakInvoice,
   NetflowCategoryStat,
   OltDevice,
@@ -1143,6 +1144,9 @@ export const ispApi = {
       { method: 'POST', body: JSON.stringify(payload) },
       token
     ),
+
+  getMikrotikThroughput: (token: string) =>
+    apiFetch<MikrotikThroughputSnapshot>('/api/mikrotik/throughput', {}, token),
 };
 
 // --- SOFTWARE COMPANY OWNER PORTAL (/master-owner) API ---
@@ -1291,7 +1295,5 @@ export const masterOwnerApi = {
       token
     ),
 };
-
-
 
 
