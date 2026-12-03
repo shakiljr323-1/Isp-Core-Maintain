@@ -1,13 +1,15 @@
 export type ConnectionType = 'PPPoE' | 'Static' | 'Corporate' | 'Home';
 export type PortalRole = 'system' | 'admin' | 'noc' | 'engineer' | 'callcenter' | 'reseller' | 'marketing' | 'client';
 export type StaffTier =
+  | 'head-ops'
   | 'system-engineer'
   | 'marketing-leader'
   | 'noc-operator'
   | 'field-engineer'
   | 'call-center'
   | 'marketing-executive'
-  | 'reseller';
+  | 'reseller'
+  | 'client';
 export type StaffPermission =
   | 'view_olt_dbm'
   | 'reboot_onu'
@@ -258,9 +260,10 @@ export interface StaffAccount {
   employeeCode: string;
   username: string;
   fullName: string;
-  role: 'admin' | 'noc' | 'engineer' | 'callcenter' | 'reseller' | 'marketing';
+  role: PortalRole;
   staffTier?: StaffTier;
   marketingLevel?: 'officer' | 'leader';
+  subscriberUserId?: string;
   permissions?: StaffPermission[];
   zone: string;
   phone: string;

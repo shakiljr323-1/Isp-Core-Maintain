@@ -222,6 +222,7 @@ export const ALL_STAFF_PERMISSIONS: StaffPermission[] = [
 ];
 
 export const DEFAULT_PERMISSIONS_BY_TIER: Record<StaffTier, StaffPermission[]> = {
+  'head-ops': [...ALL_STAFF_PERMISSIONS],
   'system-engineer': [...TECH_PERMISSIONS],
   'marketing-leader': [...MARKETING_PERMISSIONS],
   'noc-operator': ['view_olt_dbm', 'reboot_onu', 'edit_splitter_map', 'toggle_pppoe', 'manage_tickets'],
@@ -229,6 +230,7 @@ export const DEFAULT_PERMISSIONS_BY_TIER: Record<StaffTier, StaffPermission[]> =
   'call-center': ['view_olt_dbm', 'view_billing', 'manage_tickets'],
   'marketing-executive': ['mkt_add_leads', 'mkt_upload_csv', 'mkt_edit_remarks'],
   reseller: ['create_customer', 'view_billing', 'manage_tickets'],
+  client: [],
 };
 
 export interface SessionPayload {

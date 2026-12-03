@@ -2,10 +2,10 @@ import { PortalRole } from '../types';
 
 export const PORTAL_PATHS: Record<PortalRole, string> = {
   system: '/head',
-  admin: '/system',
+  admin: '/system-engr',
   noc: '/noc',
-  engineer: '/engr',
-  callcenter: '/callcenter',
+  engineer: '/engineer',
+  callcenter: '/call-center',
   reseller: '/reseller',
   marketing: '/marketing',
   client: '/client',
@@ -29,26 +29,26 @@ export const PORTAL_META: Record<
   admin: {
     title: 'System Engineer Operations',
     shortLabel: 'System Engr',
-    subtitle: 'Technical Staff RBAC, Core MikroTik/OLT Config, 3D GIS Map & Live Audit Trail',
-    path: '/system',
+    subtitle: 'User Credential Management, Core MikroTik/OLT Config, 3D GIS Map & Live Audit Trail',
+    path: '/system-engr',
   },
   noc: {
     title: 'NOC Operator Desk',
-    shortLabel: 'NOC Ops',
+    shortLabel: 'NOC',
     subtitle: '24/7 Optical dBm Monitoring, ONU Reboot, PPPoE Control & Core Alerting',
     path: '/noc',
   },
   engineer: {
     title: 'POP & Field Engineer',
-    shortLabel: 'Field Engr',
+    shortLabel: 'Engineer',
     subtitle: 'Customer GPS Provisioning, Splitter Box Map, dBm/Fiber Lookup & Tickets',
-    path: '/engr',
+    path: '/engineer',
   },
   callcenter: {
     title: 'Call Center & Helpdesk',
     shortLabel: 'Call Center',
     subtitle: 'Caller Lookup, Optical Quick-Check, Billing Inquiry & Support Tickets',
-    path: '/callcenter',
+    path: '/call-center',
   },
   reseller: {
     title: 'SDT / Zone Sub-Reseller',
@@ -75,12 +75,18 @@ export function isMasterOwnerPath(pathname: string): boolean {
   return clean === '/master-owner';
 }
 
+export function isLoginRootPath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/' || clean === '/login';
+}
+
 export function parsePortalFromPath(pathname: string): PortalRole {
   const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
-  if (clean === '/' || clean === '/head') {
+  if (clean === '/' || clean === '/head' || clean === '/head-ops') {
     return 'system';
   }
   if (
+    clean === '/system-engr' ||
     clean === '/system' ||
     clean === '/admin' ||
     clean === '/portal/admin' ||
@@ -91,10 +97,15 @@ export function parsePortalFromPath(pathname: string): PortalRole {
   if (clean === '/noc' || clean === '/portal/noc') {
     return 'noc';
   }
-  if (clean === '/engr' || clean === '/engineer' || clean === '/portal/engineer') {
+  if (clean === '/engineer' || clean === '/engr' || clean === '/portal/engineer') {
     return 'engineer';
   }
-  if (clean === '/callcenter' || clean === '/support' || clean === '/portal/callcenter') {
+  if (
+    clean === '/call-center' ||
+    clean === '/callcenter' ||
+    clean === '/support' ||
+    clean === '/portal/callcenter'
+  ) {
     return 'callcenter';
   }
   if (clean === '/reseller' || clean === '/sdt' || clean === '/portal/reseller') {
@@ -139,6 +150,14 @@ export function pushPortalUrl(role: PortalRole | null, userId?: string): void {
   const current = `${window.location.pathname}${window.location.search}`;
   if (current !== target) {
     window.history.pushState({ portal: role, userId }, '', target);
+  }
+}
+
+export function replacePortalUrl(role: PortalRole | null, userId?: string): void {
+  const target = buildPortalPath(role, userId);
+  const current = `${window.location.pathname}${window.location.search}`;
+  if (current !== target) {
+    window.history.replaceState({ portal: role, userId }, '', target);
   }
 }
 

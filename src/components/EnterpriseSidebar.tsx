@@ -310,8 +310,7 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
 
   const resolveItemLabel = (item: NavItem): string => {
     if (item.key === 'staff-roles') {
-      if (activeRole === 'system') return 'Executive & Dept Head Manager';
-      if (activeRole === 'admin') return 'Technical & Support Staff';
+      if (activeRole === 'system' || activeRole === 'admin') return 'User Management (8 Roles)';
       if (activeRole === 'marketing') return 'Marketing Team Manager';
     }
     return item.label;

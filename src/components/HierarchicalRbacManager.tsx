@@ -106,6 +106,19 @@ export const MARKETING_PERMISSION_DEFS: PermissionDef[] = [
 ];
 
 const DEFAULT_PERMS_BY_TIER: Record<StaffTier, StaffPermission[]> = {
+  'head-ops': [
+    'view_olt_dbm',
+    'reboot_onu',
+    'create_customer',
+    'edit_splitter_map',
+    'toggle_pppoe',
+    'view_billing',
+    'manage_tickets',
+    'mkt_add_leads',
+    'mkt_upload_csv',
+    'mkt_edit_remarks',
+    'mkt_send_bulk_sms',
+  ],
   'system-engineer': [
     'view_olt_dbm',
     'reboot_onu',
@@ -126,16 +139,19 @@ const DEFAULT_PERMS_BY_TIER: Record<StaffTier, StaffPermission[]> = {
   'call-center': ['view_olt_dbm', 'view_billing', 'manage_tickets'],
   'marketing-executive': ['mkt_add_leads', 'mkt_upload_csv', 'mkt_edit_remarks'],
   reseller: ['create_customer', 'view_billing'],
+  client: [],
 };
 
 const TIER_META: Record<StaffTier, { label: string; route: string; prefix: string }> = {
-  'system-engineer': { label: 'System Engineer', route: '/system', prefix: 'SYS' },
-  'marketing-leader': { label: 'Marketing Team Leader', route: '/marketing', prefix: 'MKT-TL' },
+  'head-ops': { label: 'Head of Ops', route: '/head', prefix: 'HEAD' },
+  'system-engineer': { label: 'System Engineer', route: '/system-engr', prefix: 'SYS' },
   'noc-operator': { label: 'NOC Operator', route: '/noc', prefix: 'NOC' },
-  'field-engineer': { label: 'POP / Field Engineer', route: '/engr', prefix: 'ENG' },
-  'call-center': { label: 'Call Center Agent', route: '/callcenter', prefix: 'CC' },
-  'marketing-executive': { label: 'Marketing Executive', route: '/marketing', prefix: 'MKT' },
-  reseller: { label: 'Zone MAC Reseller', route: '/reseller', prefix: 'RES' },
+  'field-engineer': { label: 'Field Engineer', route: '/engineer', prefix: 'ENG' },
+  'call-center': { label: 'Call Center', route: '/call-center', prefix: 'CC' },
+  reseller: { label: 'Reseller', route: '/reseller', prefix: 'RES' },
+  'marketing-leader': { label: 'Marketing Lead', route: '/marketing', prefix: 'MKT-TL' },
+  'marketing-executive': { label: 'Marketing Exec', route: '/marketing', prefix: 'MKT' },
+  client: { label: 'Client Portal', route: '/client', prefix: 'CLI' },
 };
 
 const AUDIT_CATEGORIES: Array<'ALL' | AuditLogEntry['category']> = [
@@ -152,10 +168,12 @@ const AUDIT_CATEGORIES: Array<'ALL' | AuditLogEntry['category']> = [
 
 function inferStaffTier(s: StaffAccount): StaffTier {
   if (s.staffTier) return s.staffTier;
+  if (s.role === 'system') return 'head-ops';
   if (s.role === 'admin') return 'system-engineer';
   if (s.role === 'noc') return 'noc-operator';
   if (s.role === 'engineer') return 'field-engineer';
   if (s.role === 'callcenter') return 'call-center';
+  if (s.role === 'client') return 'client';
   if (s.role === 'marketing') {
     return s.marketingLevel === 'leader' ? 'marketing-leader' : 'marketing-executive';
   }
@@ -210,45 +228,56 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
     }
   }, [mode, canSeeAudit]);
 
-  // Determine allowed creation tiers based on strict 3-tier hierarchy
+  // Super Admins (Head Ops & System Engr) manage all 8 roles; Marketing Team Leader manages Field Marketing Executives
   const allowedTiers: StaffTier[] = useMemo(() => {
-    if (activeRole === 'system') return ['system-engineer', 'marketing-leader'];
-    if (activeRole === 'admin') return ['noc-operator', 'field-engineer', 'call-center'];
+    if (activeRole === 'system' || activeRole === 'admin') {
+      return [
+        'head-ops',
+        'system-engineer',
+        'noc-operator',
+        'field-engineer',
+        'call-center',
+        'reseller',
+        'marketing-leader',
+        'marketing-executive',
+        'client',
+      ];
+    }
     if (activeRole === 'marketing' && marketingLevel === 'leader') return ['marketing-executive'];
     return [];
   }, [activeRole, marketingLevel]);
 
+  const isSuperAdminView = activeRole === 'system' || activeRole === 'admin';
+
   const managerTitle =
     activeRole === 'system'
-      ? 'Executive & Department Head Manager'
+      ? 'User Credential & 8-Role RBAC Manager'
       : activeRole === 'admin'
-        ? 'Technical & Support Staff Manager'
+        ? 'User Credential & 8-Role RBAC Manager'
         : 'Marketing Team Member Manager';
 
   const managerSubtitle =
-    activeRole === 'system'
-      ? 'Tier 1 Authority — Create, edit, reset passwords, or suspend System Engineers (/system) and Marketing Team Leaders (/marketing).'
-      : activeRole === 'admin'
-        ? 'Tier 2 Authority — Create individual User IDs & granular module permissions for NOC Operators (/noc), POP/Field Engineers (/engr), and Call Center Agents (/callcenter).'
-        : 'Tier 3 Authority — Create individual User IDs, assign Target POP zones, and control marketing permissions for Field Marketing Executives (/marketing).';
+    isSuperAdminView
+      ? 'Super Admin Authority — Create User IDs, set or reset passwords, assign any of the 8 portal roles, and activate or deactivate accounts.'
+      : 'Team Leader Authority — Create individual User IDs, assign Target POP zones, and control marketing permissions for Field Marketing Executives (/marketing).';
 
-  const permissionDefsForRole: PermissionDef[] =
-    activeRole === 'admin'
-      ? TECH_PERMISSION_DEFS
-      : activeRole === 'marketing'
-        ? MARKETING_PERMISSION_DEFS
-        : [];
+  const getPermissionDefsForTier = (tier: StaffTier): PermissionDef[] => {
+    if (tier === 'client') return [];
+    if (tier === 'marketing-leader' || tier === 'marketing-executive') return MARKETING_PERMISSION_DEFS;
+    if (tier === 'head-ops') return [...TECH_PERMISSION_DEFS, ...MARKETING_PERMISSION_DEFS];
+    return TECH_PERMISSION_DEFS;
+  };
 
   const staffList = data.staff || [];
   const popList = data.popStations || [];
 
-  // Filter managed staff strictly to this tier's scope
+  // Filter managed staff strictly to this actor's scope
   const managedStaff = useMemo(() => {
     return staffList.filter((s) => allowedTiers.includes(inferStaffTier(s)));
   }, [staffList, allowedTiers]);
 
   // Create form state
-  const [newTier, setNewTier] = useState<StaffTier>(allowedTiers[0] || 'noc-operator');
+  const [newTier, setNewTier] = useState<StaffTier>(allowedTiers[1] || allowedTiers[0] || 'noc-operator');
   React.useEffect(() => {
     if (allowedTiers.length > 0 && !allowedTiers.includes(newTier)) {
       setNewTier(allowedTiers[0]);
@@ -256,7 +285,7 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
   }, [allowedTiers, newTier]);
 
   const [employeeCode, setEmployeeCode] = useState(() =>
-    nextCodeForTier(staffList, allowedTiers[0] || 'noc-operator')
+    nextCodeForTier(staffList, allowedTiers[1] || allowedTiers[0] || 'noc-operator')
   );
   const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
@@ -265,18 +294,22 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
   const [zone, setZone] = useState(popList[0]?.zone || 'Dhaka Core');
   const [password, setPassword] = useState('isp2026');
   const [selectedPerms, setSelectedPerms] = useState<StaffPermission[]>(
-    DEFAULT_PERMS_BY_TIER[allowedTiers[0] || 'noc-operator']
+    DEFAULT_PERMS_BY_TIER[allowedTiers[1] || allowedTiers[0] || 'noc-operator']
   );
   const [busy, setBusy] = useState(false);
   const [staffSearch, setStaffSearch] = useState('');
 
   // Edit drawer / modal state
   const [editingStaff, setEditingStaff] = useState<StaffAccount | null>(null);
+  const [editTier, setEditTier] = useState<StaffTier>('noc-operator');
   const [editFullName, setEditFullName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editPopId, setEditPopId] = useState('');
   const [editZone, setEditZone] = useState('');
   const [editPerms, setEditPerms] = useState<StaffPermission[]>([]);
+
+  const permissionDefsForCreate = getPermissionDefsForTier(newTier);
+  const permissionDefsForEdit = getPermissionDefsForTier(editTier);
 
   // Password reset modal state
   const [resetTarget, setResetTarget] = useState<StaffAccount | null>(null);
@@ -321,6 +354,7 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
     }
 
     const tierRoleMap: Record<StaffTier, StaffAccount['role']> = {
+      'head-ops': 'system',
       'system-engineer': 'admin',
       'marketing-leader': 'marketing',
       'noc-operator': 'noc',
@@ -328,9 +362,9 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
       'call-center': 'callcenter',
       'marketing-executive': 'marketing',
       reseller: 'reseller',
+      client: 'client',
     };
-    const finalPerms =
-      activeRole === 'system' ? DEFAULT_PERMS_BY_TIER[newTier] : selectedPerms;
+    const finalPerms = selectedPerms;
 
     if (!token && onPreviewMutate) {
       const pop = popList.find((p) => p.id === popId);
@@ -416,12 +450,14 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
   }
 
   function openEditModal(account: StaffAccount) {
+    const inferred = inferStaffTier(account);
     setEditingStaff(account);
+    setEditTier(inferred);
     setEditFullName(account.fullName);
     setEditPhone(account.phone);
     setEditPopId(account.popId || popList[0]?.id || 'POP-DHAKA-CORE');
     setEditZone(account.zone);
-    setEditPerms(account.permissions || DEFAULT_PERMS_BY_TIER[inferStaffTier(account)]);
+    setEditPerms(account.permissions || DEFAULT_PERMS_BY_TIER[inferred]);
   }
 
   async function handleSaveEdit(e: React.FormEvent) {
@@ -434,16 +470,17 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
           s.id === editingStaff.id
             ? {
                 ...s,
+                staffTier: isSuperAdminView ? editTier : s.staffTier,
                 fullName: editFullName.trim(),
                 phone: editPhone.trim(),
                 popId: editPopId,
                 zone: editZone.trim(),
-                permissions: activeRole === 'system' ? s.permissions : editPerms,
+                permissions: editPerms,
               }
             : s
         ),
       }));
-      onNotify(`Updated ${editFullName.trim()} permissions & zone in preview.`);
+      onNotify(`Updated ${editFullName.trim()} role, permissions & zone in preview.`);
       setEditingStaff(null);
       return;
     }
@@ -451,11 +488,12 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
     setBusy(true);
     try {
       await ispApi.updateStaff(token, editingStaff.id, {
+        staffTier: isSuperAdminView ? editTier : undefined,
         fullName: editFullName.trim(),
         phone: editPhone.trim(),
         popId: editPopId,
         zone: editZone.trim(),
-        permissions: activeRole === 'system' ? undefined : editPerms,
+        permissions: editPerms,
       });
       onNotify(`Updated ${editFullName.trim()} (${editingStaff.employeeCode || editingStaff.username}).`);
       setEditingStaff(null);
@@ -679,12 +717,12 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
               </span>
             </div>
 
-            {/* Allowed Role Selector */}
+            {/* Allowed Role Selector (All 8 Portals for Super Admins) */}
             <div>
               <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Authorized Role Tier
+                Assign Portal Role
               </label>
-              <div className={`mt-1.5 grid gap-2 ${allowedTiers.length === 3 ? 'grid-cols-3' : allowedTiers.length === 2 ? 'grid-cols-2' : 'grid-cols-1'}`}>
+              <div className={`mt-1.5 grid gap-2 ${allowedTiers.length >= 4 ? 'grid-cols-3' : allowedTiers.length === 2 ? 'grid-cols-2' : 'grid-cols-1'}`}>
                 {allowedTiers.map((tier) => {
                   const meta = TIER_META[tier];
                   const selected = newTier === tier;
@@ -699,7 +737,7 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
                           : 'border-slate-800 bg-[#080d18] text-slate-400 hover:border-slate-700 hover:text-slate-200'
                       }`}
                     >
-                      <div className="text-xs font-bold leading-tight">{meta.label}</div>
+                      <div className="truncate text-xs font-bold leading-tight">{meta.label}</div>
                       <div className="mt-0.5 font-mono text-[10px] opacity-75">{meta.route}</div>
                     </button>
                   );
@@ -795,8 +833,8 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
               </div>
             </div>
 
-            {/* Granular Permission Matrix (Checkboxes) for Tier 2 (System Engr) & Tier 3 (Marketing Leader) */}
-            {permissionDefsForRole.length > 0 && (
+            {/* Granular Permission Matrix (Checkboxes) */}
+            {permissionDefsForCreate.length > 0 && (
               <div className="rounded-lg border border-slate-800 bg-[#080d18] p-3.5">
                 <div className="mb-2 flex items-center justify-between">
                   <span className="text-[11px] font-bold uppercase tracking-wider text-slate-300">
@@ -805,7 +843,7 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
                   <div className="flex items-center gap-2 text-[10px]">
                     <button
                       type="button"
-                      onClick={() => setSelectedPerms(permissionDefsForRole.map((p) => p.key))}
+                      onClick={() => setSelectedPerms(permissionDefsForCreate.map((p) => p.key))}
                       className="font-semibold text-cyan-400 hover:underline"
                     >
                       Select All
@@ -821,7 +859,7 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
                   </div>
                 </div>
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                  {permissionDefsForRole.map((perm) => {
+                  {permissionDefsForCreate.map((perm) => {
                     const checked = selectedPerms.includes(perm.key);
                     return (
                       <label
@@ -942,7 +980,11 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
                             className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-cyan-500/50 hover:text-cyan-300 whitespace-nowrap"
                           >
                             <Edit3 className="h-3 w-3" />
-                            <span>{permissionDefsForRole.length > 0 ? 'Permissions & Edit' : 'Edit'}</span>
+                            <span>
+                              {getPermissionDefsForTier(inferStaffTier(s)).length > 0
+                                ? 'Role & Permissions'
+                                : 'Edit'}
+                            </span>
                           </button>
                           <button
                             type="button"
@@ -1195,13 +1237,36 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
               </div>
             </div>
 
-            {permissionDefsForRole.length > 0 && (
+            {isSuperAdminView && (
+              <div>
+                <label className="block text-[11px] font-semibold text-slate-300">
+                  Assigned Portal Role (8 Roles)
+                </label>
+                <select
+                  value={editTier}
+                  onChange={(e) => {
+                    const next = e.target.value as StaffTier;
+                    setEditTier(next);
+                    setEditPerms(DEFAULT_PERMS_BY_TIER[next]);
+                  }}
+                  className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d18] px-3 py-2 text-xs text-slate-100"
+                >
+                  {allowedTiers.map((tier) => (
+                    <option key={tier} value={tier}>
+                      {TIER_META[tier].label} ({TIER_META[tier].route})
+                    </option>
+                  ))}
+                </select>
+              </div>
+            )}
+
+            {permissionDefsForEdit.length > 0 && (
               <div className="rounded-lg border border-slate-800 bg-[#080d18] p-3.5">
                 <div className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-300">
                   Live Permission Checkboxes
                 </div>
                 <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
-                  {permissionDefsForRole.map((perm) => {
+                  {permissionDefsForEdit.map((perm) => {
                     const checked = editPerms.includes(perm.key);
                     return (
                       <label

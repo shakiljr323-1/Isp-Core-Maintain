@@ -34,6 +34,7 @@ import { HierarchicalRbacManager } from './components/HierarchicalRbacManager';
 import { InvoiceModal } from './components/InvoiceModal';
 import { IspFinanceErpModule } from './components/IspFinanceErpModule';
 import { LiveBandwidthChart } from './components/LiveBandwidthChart';
+import { LoginPage3D } from './components/LoginPage3D';
 import { MarketingCrmModule, MarketingSubTab } from './components/MarketingCrmModule';
 import { MasterOwnerPortal } from './components/MasterOwnerPortal';
 import { NationalBackboneConsole } from './components/NationalBackboneConsole';
@@ -74,6 +75,7 @@ import {
   WorkspaceData,
 } from './types';
 import {
+  isLoginRootPath,
   isMasterOwnerPath,
   isSecretSettingsPath,
   parsePortalFromPath,
@@ -81,6 +83,7 @@ import {
   PORTAL_META,
   pushCustomPath,
   pushPortalUrl,
+  replacePortalUrl,
 } from './utils/portalRouting';
 
 function defaultNavForRole(role: PortalRole, secretSettings = false): EnterpriseNavKey {
@@ -110,7 +113,7 @@ export default function App() {
 
   // Auth tokens kept strictly in React memory
   const [session, setSession] = useState<AuthSession | null>(null);
-  const [masterToken, setMasterToken] = useState<string | null>(null);
+  const [superAdminToken, setSuperAdminToken] = useState<string | null>(null);
   const [masterOwnerSession, setMasterOwnerSession] = useState<MasterOwnerSession | null>(null);
   const [activeTenantBrand, setActiveTenantBrand] = useState<TenantBrandPublic | null>(null);
   const [activeDemoTrial, setActiveDemoTrial] = useState<{
@@ -307,23 +310,68 @@ export default function App() {
     }
   }, [activeTenantBrand?.primaryColor]);
 
-  // Browser back/forward synchronization
+  const isSuperAdmin = Boolean(
+    superAdminToken || session?.role === 'system' || session?.role === 'admin'
+  );
+
+  // Strict Route Protection (URL Guard) & Browser back/forward synchronization
   useEffect(() => {
-    const handlePop = () => {
+    const enforceRouteGuard = (fromPopState = false) => {
       const pathname = window.location.pathname;
       if (isMasterOwnerPath(pathname)) {
         setIsMasterOwnerRoute(true);
         return;
       }
       setIsMasterOwnerRoute(false);
+
+      // 1. Unauthenticated users visiting any protected route -> redirect to 3D Login Page at /
+      if (!session) {
+        if (!isLoginRootPath(pathname)) {
+          window.history.replaceState({}, '', '/');
+        }
+        return;
+      }
+
       const isSecret = isSecretSettingsPath(pathname, secretAdminPath);
-      const nextRole = isSecret ? 'admin' : parsePortalFromPath(pathname);
-      setActiveRole(nextRole);
-      setActiveNav(defaultNavForRole(nextRole, isSecret));
+      const requestedRole = isSecret ? 'admin' : parsePortalFromPath(pathname);
+
+      // 2. Restricted single-portal roles -> block manual URL navigation to any other portal
+      if (!isSuperAdmin) {
+        if (isLoginRootPath(pathname) || requestedRole !== session.role) {
+          replacePortalUrl(session.role, session.userId);
+          setActiveRole(session.role);
+          if (activeRole !== session.role) {
+            setActiveNav(defaultNavForRole(session.role));
+          }
+          if (!isLoginRootPath(pathname)) {
+            showNotice(
+              `Access restricted: Your account is locked to ${PORTAL_META[session.role].title} (${PORTAL_META[session.role].path}).`
+            );
+          }
+        }
+        return;
+      }
+
+      // 3. Super Admins (Head Ops & System Engr) navigating via browser history
+      if (fromPopState) {
+        if (isLoginRootPath(pathname)) {
+          replacePortalUrl(activeRole, session.userId);
+          return;
+        }
+        if (requestedRole !== activeRole) {
+          void handleSwitchPortal(requestedRole);
+        } else if (isSecret) {
+          setActiveNav('hardware-settings');
+        }
+      }
     };
+
+    enforceRouteGuard(false);
+    const handlePop = () => enforceRouteGuard(true);
     window.addEventListener('popstate', handlePop);
     return () => window.removeEventListener('popstate', handlePop);
-  }, [secretAdminPath]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [session, isSuperAdmin, activeRole, secretAdminPath]);
 
   const handleRefresh = useCallback(() => {
     if (session) {
@@ -340,11 +388,14 @@ export default function App() {
     try {
       const auth = await ispApi.staffLogin(userId, password, totpCode);
       setSession(auth);
-      if (auth.role === 'system') {
-        setMasterToken(auth.token);
+      if (auth.role === 'system' || auth.role === 'admin') {
+        setSuperAdminToken(auth.token);
+      } else {
+        setSuperAdminToken(null);
       }
       setActiveRole(auth.role);
       setActiveNav(defaultNavForRole(auth.role));
+      if (auth.userId) setPreviewUserId(auth.userId);
       pushPortalUrl(auth.role, auth.userId);
       setAuthModalOpen(false);
       await loadWorkspace(auth);
@@ -367,8 +418,10 @@ export default function App() {
     try {
       const auth = await ispApi.login('client', subscriberId, pin);
       setSession(auth);
+      setSuperAdminToken(null);
       setActiveRole('client');
       setActiveNav(defaultNavForRole('client'));
+      if (auth.userId) setPreviewUserId(auth.userId);
       pushPortalUrl('client', auth.userId);
       setAuthModalOpen(false);
       await loadWorkspace(auth);
@@ -387,7 +440,7 @@ export default function App() {
     try {
       const auth = await ispApi.setupMaster(passcode);
       setSession(auth);
-      setMasterToken(auth.token);
+      setSuperAdminToken(auth.token);
       setActiveRole('system');
       setActiveNav('dashboard');
       pushPortalUrl('system');
@@ -403,40 +456,49 @@ export default function App() {
   }
 
   async function handleSwitchPortal(targetRole: PortalRole, explicitUserId?: string) {
-    // If logged in as Master or holding masterToken, perform seamless RBAC switch on backend
-    const switcherToken = session?.role === 'system' ? session.token : masterToken;
-    if (switcherToken) {
-      try {
-        const switched = await ispApi.switchPortal(switcherToken, targetRole, explicitUserId);
-        setSession(switched);
-        setActiveRole(switched.role);
-        setActiveNav(defaultNavForRole(switched.role));
-        pushPortalUrl(switched.role, switched.userId);
-        await loadWorkspace(switched);
-        showNotice(`Switched session to ${PORTAL_META[switched.role].title}.`);
-        return;
-      } catch (err) {
-        showNotice(err instanceof Error ? err.message : 'Portal switch failed');
+    // Strictly block portal switching for restricted single-portal roles
+    if (!isSuperAdmin) {
+      if (session) {
+        replacePortalUrl(session.role, session.userId);
+        showNotice(
+          `Access restricted: Only Head of Operations and System Engineers can switch portals.`
+        );
       }
+      return;
     }
 
-    // Otherwise open requested portal cleanly in Master Preview Mode (and sync URL)
-    if (session && session.role !== targetRole) {
-      setSession(null);
-      setWorkspace(null);
+    const switcherToken =
+      superAdminToken ||
+      (session?.role === 'system' || session?.role === 'admin' ? session.token : null);
+    if (!switcherToken) {
+      return;
     }
-    setActiveRole(targetRole);
-    setActiveNav(defaultNavForRole(targetRole));
-    if (explicitUserId) setPreviewUserId(explicitUserId);
-    pushPortalUrl(targetRole, targetRole === 'client' ? explicitUserId || previewUserId : undefined);
+
+    try {
+      const switched = await ispApi.switchPortal(switcherToken, targetRole, explicitUserId);
+      setSession(switched);
+      setActiveRole(switched.role);
+      setActiveNav(defaultNavForRole(switched.role));
+      if (switched.userId) setPreviewUserId(switched.userId);
+      pushPortalUrl(switched.role, switched.userId);
+      await loadWorkspace(switched);
+      showNotice(
+        `Switched view to ${PORTAL_META[switched.role].title} (${PORTAL_META[switched.role].path}).`
+      );
+    } catch (err) {
+      showNotice(err instanceof Error ? err.message : 'Portal switch failed');
+    }
   }
 
   function handleLogout() {
     setSession(null);
-    setMasterToken(null);
+    setSuperAdminToken(null);
     setWorkspace(null);
     setAuthModalOpen(false);
-    showNotice('Signed out. Switched back to Master Preview telemetry.');
+    setAuthError('');
+    setAuthRequires2fa(false);
+    setMobileMenuOpen(false);
+    pushCustomPath('/');
   }
 
   function handleOpenAuth(portal: PortalRole = activeRole) {
@@ -2080,6 +2142,22 @@ export default function App() {
     return <TenantSuspendedLockScreen tenant={resolvedTenantBrand} />;
   }
 
+  // Full-Screen 3D Optical Network Visual Login Page at / when unauthenticated
+  if (!session) {
+    return (
+      <LoginPage3D
+        needsMasterSetup={authStatus.needsMasterSetup}
+        loginBanner={portalMeta?.loginBanner || effectiveData?.loginBanner}
+        activeTenant={resolvedTenantBrand}
+        error={authError}
+        requires2fa={authRequires2fa}
+        busy={authBusy}
+        onLogin={handleStaffLogin}
+        onSetupMaster={handleSetupMaster}
+      />
+    );
+  }
+
   return (
     <div className="flex min-h-screen bg-[#090d16] text-slate-100">
       <EnterpriseSidebar
@@ -2114,6 +2192,7 @@ export default function App() {
           activeRole={activeRole}
           activeNavLabel={activeNavItem?.label || 'Dashboard'}
           session={session}
+          showPortalSwitcher={isSuperAdmin}
           previewMode={!session}
           loginBanner={portalMeta?.loginBanner || effectiveData?.loginBanner}
           activeTenant={resolvedTenantBrand}

@@ -19,6 +19,7 @@ interface TopBarPortalSwitcherProps {
   activeRole: PortalRole;
   activeNavLabel: string;
   session: AuthSession | null;
+  showPortalSwitcher: boolean;
   previewMode: boolean;
   loginBanner?: LoginBanner;
   activeTenant?: TenantBrandPublic | null;
@@ -32,10 +33,10 @@ interface TopBarPortalSwitcherProps {
 
 const SWITCH_ROLES: { role: PortalRole; label: string; route: string }[] = [
   { role: 'system', label: 'Head Ops', route: '/head' },
-  { role: 'admin', label: 'System Engr', route: '/system' },
+  { role: 'admin', label: 'System Engr', route: '/system-engr' },
   { role: 'noc', label: 'NOC', route: '/noc' },
-  { role: 'engineer', label: 'Engineer', route: '/engr' },
-  { role: 'callcenter', label: 'Call Center', route: '/callcenter' },
+  { role: 'engineer', label: 'Engineer', route: '/engineer' },
+  { role: 'callcenter', label: 'Call Center', route: '/call-center' },
   { role: 'reseller', label: 'Reseller', route: '/reseller' },
   { role: 'marketing', label: 'Marketing', route: '/marketing' },
   { role: 'client', label: 'Client', route: '/client' },
@@ -45,6 +46,7 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
   activeRole,
   activeNavLabel,
   session,
+  showPortalSwitcher,
   previewMode,
   loginBanner,
   activeTenant,
@@ -131,50 +133,54 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
             </div>
             <div className="mt-0.5 flex items-center gap-2 font-mono text-[11px] text-slate-500">
               <span>Route: {meta.path}</span>
-              <button
-                type="button"
-                onClick={handleCopyPortalLink}
-                className="inline-flex items-center gap-1 text-slate-400 hover:text-cyan-300"
-                title="Copy portal URL"
-              >
-                {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                <span>{copied ? 'Copied' : 'Copy URL'}</span>
-              </button>
+              {showPortalSwitcher && (
+                <button
+                  type="button"
+                  onClick={handleCopyPortalLink}
+                  className="inline-flex items-center gap-1 text-slate-400 hover:text-cyan-300"
+                  title="Copy portal URL"
+                >
+                  {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
+                  <span>{copied ? 'Copied' : 'Copy URL'}</span>
+                </button>
+              )}
             </div>
           </div>
         </div>
 
-        {/* Center/Right: Portal Switcher + Actions */}
+        {/* Center/Right: Super Admin Portal Switcher (HIDDEN for restricted single-portal roles) + Actions */}
         <div className="flex flex-wrap items-center gap-2">
-          <div
-            className="flex items-center rounded-lg border border-slate-800 bg-[#0d1526] p-0.5"
-            role="navigation"
-            aria-label="Portal Switcher"
-          >
-            {SWITCH_ROLES.map((item) => {
-              const active = activeRole === item.role;
-              return (
-                <button
-                  key={item.role}
-                  type="button"
-                  onClick={() => onSwitchPortal(item.role)}
-                  style={
-                    active
-                      ? { backgroundColor: `${brandColor}24`, color: brandColor }
-                      : undefined
-                  }
-                  className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                    active ? '' : 'text-slate-400 hover:text-slate-100'
-                  }`}
-                >
-                  <span>{item.label}</span>
-                  <span className="ml-1 hidden font-mono text-[10px] opacity-65 xl:inline">
-                    {item.route}
-                  </span>
-                </button>
-              );
-            })}
-          </div>
+          {showPortalSwitcher && (
+            <div
+              className="flex items-center rounded-lg border border-slate-800 bg-[#0d1526] p-0.5"
+              role="navigation"
+              aria-label="Portal Switcher"
+            >
+              {SWITCH_ROLES.map((item) => {
+                const active = activeRole === item.role;
+                return (
+                  <button
+                    key={item.role}
+                    type="button"
+                    onClick={() => onSwitchPortal(item.role)}
+                    style={
+                      active
+                        ? { backgroundColor: `${brandColor}24`, color: brandColor }
+                        : undefined
+                    }
+                    className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
+                      active ? '' : 'text-slate-400 hover:text-slate-100'
+                    }`}
+                  >
+                    <span>{item.label}</span>
+                    <span className="ml-1 hidden font-mono text-[10px] opacity-65 xl:inline">
+                      {item.route}
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           {activeRole !== 'client' && onOpenQuickSearch && (
             <button
@@ -189,14 +195,20 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
             </button>
           )}
 
-          <button
-            type="button"
-            onClick={onOpenPayBill}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-[#E2136E] px-3 py-1.5 text-xs font-bold text-white hover:opacity-95 whitespace-nowrap shrink-0"
-          >
-            <CreditCard className="h-3.5 w-3.5" />
-            <span>Pay Bill (bKash / Nagad)</span>
-          </button>
+          {(activeRole === 'client' ||
+            activeRole === 'system' ||
+            activeRole === 'admin' ||
+            activeRole === 'reseller' ||
+            activeRole === 'callcenter') && (
+            <button
+              type="button"
+              onClick={onOpenPayBill}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-[#E2136E] px-3 py-1.5 text-xs font-bold text-white hover:opacity-95 whitespace-nowrap shrink-0"
+            >
+              <CreditCard className="h-3.5 w-3.5" />
+              <span>Pay Bill (bKash / Nagad)</span>
+            </button>
+          )}
 
           {session ? (
             <div className="flex items-center gap-2">
@@ -215,7 +227,7 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
                 className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:border-rose-500/40 hover:text-rose-300 whitespace-nowrap shrink-0"
               >
                 <LogOut className="h-3.5 w-3.5" />
-                <span>Sign Out</span>
+                <span>Logout</span>
               </button>
             </div>
           ) : (
@@ -225,7 +237,7 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
               className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 whitespace-nowrap shrink-0"
             >
               <Lock className="h-3.5 w-3.5" />
-              <span>{previewMode ? 'Sign In (Preview Active)' : 'Portal Login'}</span>
+              <span>{previewMode ? 'Sign In' : 'Portal Login'}</span>
             </button>
           )}
         </div>

@@ -358,9 +358,10 @@ export const ispApi = {
       username: string;
       employeeCode?: string;
       fullName: string;
-      role?: 'admin' | 'noc' | 'engineer' | 'callcenter' | 'reseller' | 'marketing';
+      role?: PortalRole;
       staffTier?: StaffTier;
       marketingLevel?: 'officer' | 'leader';
+      subscriberUserId?: string;
       permissions?: StaffPermission[];
       password: string;
       zone: string;
@@ -383,9 +384,10 @@ export const ispApi = {
     payload: {
       fullName?: string;
       employeeCode?: string;
-      role?: 'admin' | 'noc' | 'engineer' | 'callcenter' | 'reseller' | 'marketing';
+      role?: PortalRole;
       staffTier?: StaffTier;
       marketingLevel?: 'officer' | 'leader';
+      subscriberUserId?: string;
       permissions?: StaffPermission[];
       zone?: string;
       phone?: string;

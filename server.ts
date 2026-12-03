@@ -116,13 +116,13 @@ function resolvePortalPath(role: PortalRole): string {
     case 'system':
       return '/head';
     case 'admin':
-      return '/system';
+      return '/system-engr';
     case 'noc':
       return '/noc';
     case 'engineer':
-      return '/engr';
+      return '/engineer';
     case 'callcenter':
-      return '/callcenter';
+      return '/call-center';
     case 'marketing':
       return '/marketing';
     case 'reseller':
@@ -675,58 +675,110 @@ async function startServer() {
         s.employeeCode?.toLowerCase() === lowerId ||
         s.username.toLowerCase() === lowerId
     );
-    if (!staff) {
-      res.status(401).json({ error: `No staff account found for User ID "${rawUserId}".` });
-      return;
-    }
-    if (!staff.active) {
-      res.status(403).json({
-        error: `Account ${staff.employeeCode} (${staff.fullName}) is suspended. Contact your department head.`,
+
+    if (staff) {
+      if (!staff.active) {
+        res.status(403).json({
+          error: `Account ${staff.employeeCode} (${staff.fullName}) is deactivated. Contact your administrator.`,
+        });
+        return;
+      }
+      if (!verifySecret(password, staff.passwordHash)) {
+        res.status(401).json({ error: 'Invalid password for this User ID.' });
+        return;
+      }
+
+      const perms =
+        staff.role === 'system'
+          ? [...ALL_STAFF_PERMISSIONS]
+          : staff.permissions && staff.permissions.length > 0
+            ? staff.permissions
+            : staff.staffTier
+              ? DEFAULT_PERMISSIONS_BY_TIER[staff.staffTier]
+              : [];
+
+      const linkedClientUserId =
+        staff.role === 'client'
+          ? staff.subscriberUserId || db.subscribers[0]?.userId || 'FC-1001'
+          : undefined;
+
+      const payload = {
+        role: staff.role as PortalRole,
+        actorId: staff.id,
+        actorName: staff.fullName,
+        employeeCode: staff.employeeCode,
+        staffTier: staff.staffTier,
+        userId: linkedClientUserId,
+        marketingLevel: staff.role === 'marketing' ? staff.marketingLevel || 'officer' : undefined,
+        permissions: perms,
+      };
+      const token = signSessionToken(payload);
+      const redirectPath = resolvePortalPath(staff.role);
+      recordAuditLog(db, { ...payload, exp: Date.now() }, {
+        category: 'Auth',
+        action: 'Staff Login',
+        target: redirectPath,
+        summary: `${staff.fullName} (ID: ${staff.employeeCode}) signed in -> routed to ${redirectPath}`,
+        popZone: staff.zone,
+      });
+      saveDatabase(db);
+
+      res.json({
+        token,
+        role: staff.role,
+        actorId: staff.id,
+        actorName: staff.fullName,
+        employeeCode: staff.employeeCode,
+        staffTier: staff.staffTier,
+        userId: linkedClientUserId,
+        marketingLevel: payload.marketingLevel,
+        permissions: perms,
+        redirectPath,
       });
       return;
     }
-    if (!verifySecret(password, staff.passwordHash)) {
-      res.status(401).json({ error: 'Invalid password for this Employee User ID.' });
+
+    // 3. Subscriber / Client Self-Care Login (e.g., FC-1001 + PIN)
+    const subscriber = db.subscribers.find(
+      (s) => s.userId.toLowerCase() === lowerId || s.pppoeUsername.toLowerCase() === lowerId
+    );
+    if (subscriber) {
+      if (!verifySecret(password, subscriber.pinHash)) {
+        res.status(401).json({ error: 'Invalid password/PIN for this Client User ID.' });
+        return;
+      }
+      const payload = {
+        role: 'client' as const,
+        actorId: subscriber.id,
+        actorName: subscriber.fullName,
+        employeeCode: subscriber.userId,
+        userId: subscriber.userId,
+        permissions: [] as StaffPermission[],
+      };
+      const token = signSessionToken(payload);
+      recordAuditLog(db, { ...payload, exp: Date.now() }, {
+        category: 'Auth',
+        action: 'Client Login',
+        target: '/client',
+        summary: `Client ${subscriber.fullName} (ID: ${subscriber.userId}) signed into /client portal`,
+        popZone: subscriber.address,
+      });
+      saveDatabase(db);
+
+      res.json({
+        token,
+        role: 'client',
+        actorId: subscriber.id,
+        actorName: subscriber.fullName,
+        employeeCode: subscriber.userId,
+        userId: subscriber.userId,
+        permissions: [],
+        redirectPath: '/client',
+      });
       return;
     }
 
-    const perms =
-      staff.permissions && staff.permissions.length > 0
-        ? staff.permissions
-        : staff.staffTier
-          ? DEFAULT_PERMISSIONS_BY_TIER[staff.staffTier]
-          : [];
-    const payload = {
-      role: staff.role as PortalRole,
-      actorId: staff.id,
-      actorName: staff.fullName,
-      employeeCode: staff.employeeCode,
-      staffTier: staff.staffTier,
-      marketingLevel: staff.role === 'marketing' ? staff.marketingLevel || 'officer' : undefined,
-      permissions: perms,
-    };
-    const token = signSessionToken(payload);
-    const redirectPath = resolvePortalPath(staff.role);
-    recordAuditLog(db, { ...payload, exp: Date.now() }, {
-      category: 'Auth',
-      action: 'Staff Login',
-      target: redirectPath,
-      summary: `${staff.fullName} (ID: ${staff.employeeCode}) signed in -> routed to ${redirectPath}`,
-      popZone: staff.zone,
-    });
-    saveDatabase(db);
-
-    res.json({
-      token,
-      role: staff.role,
-      actorId: staff.id,
-      actorName: staff.fullName,
-      employeeCode: staff.employeeCode,
-      staffTier: staff.staffTier,
-      marketingLevel: payload.marketingLevel,
-      permissions: perms,
-      redirectPath,
-    });
+    res.status(401).json({ error: `No account found for User ID "${rawUserId}".` });
   });
 
   app.post('/api/auth/login', (req, res) => {
@@ -1217,16 +1269,7 @@ async function startServer() {
       session.role === 'system'
         ? db.staff.map(sanitizeStaff)
         : session.role === 'admin'
-          ? db.staff
-              .filter(
-                (s) =>
-                  s.id === session.actorId ||
-                  s.role === 'admin' ||
-                  s.role === 'noc' ||
-                  s.role === 'engineer' ||
-                  s.role === 'callcenter'
-              )
-              .map(sanitizeStaff)
+          ? db.staff.map(sanitizeStaff)
           : db.staff.filter((s) => s.id === session.actorId).map(sanitizeStaff);
 
     res.json({
@@ -2232,18 +2275,24 @@ async function startServer() {
     });
   });
 
-  // --- 3-TIER HIERARCHICAL STAFF RBAC & PERMISSION MANAGEMENT ---
+  // --- SUPER ADMIN (HEAD OPS & SYSTEM ENGR) 8-ROLE USER MANAGEMENT + MARKETING LEADER SCOPED RBAC ---
+  const ALL_ADMIN_TIERS: StaffTier[] = [
+    'head-ops',
+    'system-engineer',
+    'noc-operator',
+    'field-engineer',
+    'call-center',
+    'reseller',
+    'marketing-leader',
+    'marketing-executive',
+    'client',
+  ];
+
   const resolveAllowedTiersForActor = (session: SessionPayload): StaffTier[] => {
-    if (session.role === 'system') {
-      // Tier 1: Head of Operations -> System Engineers, Marketing Team Leaders (and legacy Zone Resellers)
-      return ['system-engineer', 'marketing-leader', 'reseller'];
-    }
-    if (session.role === 'admin') {
-      // Tier 2: System Engineer -> NOC Operators, POP/Field Engineers, Call Center Agents
-      return ['noc-operator', 'field-engineer', 'call-center'];
+    if (session.role === 'system' || session.role === 'admin') {
+      return ALL_ADMIN_TIERS;
     }
     if (session.role === 'marketing' && session.marketingLevel === 'leader') {
-      // Tier 2: Marketing Team Leader -> Field Marketing Executives ONLY
       return ['marketing-executive'];
     }
     return [];
@@ -2253,6 +2302,8 @@ async function startServer() {
     tier: StaffTier
   ): { role: StaffAccount['role']; marketingLevel?: 'leader' | 'officer'; prefix: string; allowedPerms: StaffPermission[] } => {
     switch (tier) {
+      case 'head-ops':
+        return { role: 'system', prefix: 'HEAD', allowedPerms: ALL_STAFF_PERMISSIONS };
       case 'system-engineer':
         return { role: 'admin', prefix: 'SYS', allowedPerms: TECH_PERMISSIONS };
       case 'marketing-leader':
@@ -2267,26 +2318,35 @@ async function startServer() {
         return { role: 'marketing', marketingLevel: 'officer', prefix: 'MKT', allowedPerms: MARKETING_PERMISSIONS };
       case 'reseller':
         return { role: 'reseller', prefix: 'RES', allowedPerms: TECH_PERMISSIONS };
+      case 'client':
+        return { role: 'client', prefix: 'CLI', allowedPerms: [] };
     }
   };
 
   const canManageTargetStaff = (session: SessionPayload, target: StaffAccount): boolean => {
+    if (session.role === 'system' || session.role === 'admin') {
+      return true;
+    }
     const allowedTiers = resolveAllowedTiersForActor(session);
     const targetTier: StaffTier =
       target.staffTier ||
-      (target.role === 'admin'
-        ? 'system-engineer'
-        : target.role === 'noc'
-          ? 'noc-operator'
-          : target.role === 'engineer'
-            ? 'field-engineer'
-            : target.role === 'callcenter'
-              ? 'call-center'
-              : target.role === 'marketing'
-                ? target.marketingLevel === 'leader'
-                  ? 'marketing-leader'
-                  : 'marketing-executive'
-                : 'reseller');
+      (target.role === 'system'
+        ? 'head-ops'
+        : target.role === 'admin'
+          ? 'system-engineer'
+          : target.role === 'noc'
+            ? 'noc-operator'
+            : target.role === 'engineer'
+              ? 'field-engineer'
+              : target.role === 'callcenter'
+                ? 'call-center'
+                : target.role === 'marketing'
+                  ? target.marketingLevel === 'leader'
+                    ? 'marketing-leader'
+                    : 'marketing-executive'
+                  : target.role === 'client'
+                    ? 'client'
+                    : 'reseller');
     if (!allowedTiers.includes(targetTier)) return false;
     if (session.role === 'marketing' && session.marketingLevel === 'leader') {
       if (target.supervisorId && target.supervisorId !== session.actorId) return false;
@@ -2299,32 +2359,30 @@ async function startServer() {
     const session = req.session!;
     const allowedTiers = resolveAllowedTiersForActor(session);
     if (allowedTiers.length === 0) {
-      res.status(403).json({ error: 'Access denied: Your role cannot create staff accounts.' });
+      res.status(403).json({ error: 'Access denied: Your role cannot create user accounts.' });
       return;
     }
 
-    // Determine requested tier (supports explicit staffTier OR legacy role field)
+    // Determine requested tier (supports explicit staffTier OR role field across all 8 roles)
     let requestedTier = req.body?.staffTier as StaffTier | undefined;
     if (!requestedTier) {
       const r = String(req.body?.role || '').trim();
-      if (r === 'admin') requestedTier = 'system-engineer';
+      if (r === 'system' || r === 'head_ops') requestedTier = 'head-ops';
+      else if (r === 'admin' || r === 'system_engr') requestedTier = 'system-engineer';
       else if (r === 'noc') requestedTier = 'noc-operator';
       else if (r === 'engineer') requestedTier = 'field-engineer';
-      else if (r === 'callcenter') requestedTier = 'call-center';
+      else if (r === 'callcenter' || r === 'call_center') requestedTier = 'call-center';
       else if (r === 'reseller') requestedTier = 'reseller';
+      else if (r === 'client') requestedTier = 'client';
       else if (r === 'marketing') {
         requestedTier = req.body?.marketingLevel === 'leader' ? 'marketing-leader' : 'marketing-executive';
       }
     }
 
     if (!requestedTier || !allowedTiers.includes(requestedTier)) {
-      const ruleHint =
-        session.role === 'system'
-          ? 'Head of Operations (/head) can ONLY create System Engineers (/system) and Marketing Team Leaders (/marketing).'
-          : session.role === 'admin'
-            ? 'System Engineers (/system) can ONLY create NOC Operators (/noc), POP/Field Engineers (/engr), and Call Center Agents (/callcenter).'
-            : 'Marketing Team Leaders (/marketing) can ONLY create Field Marketing Executives under their supervision.';
-      res.status(403).json({ error: `3-Tier Hierarchy Violation: ${ruleHint}` });
+      res.status(403).json({
+        error: 'Role Assignment Restricted: Only Head of Operations and System Engineers can assign this role.',
+      });
       return;
     }
 
@@ -2389,6 +2447,10 @@ async function startServer() {
       role: meta.role,
       staffTier: requestedTier,
       marketingLevel: meta.marketingLevel,
+      subscriberUserId:
+        meta.role === 'client'
+          ? String(req.body?.subscriberUserId || db.subscribers[0]?.userId || 'FC-1001').trim().toUpperCase()
+          : undefined,
       permissions: finalPerms,
       zone: matchedPop ? `${matchedPop.name} (${zone})` : zone,
       phone,
@@ -2506,9 +2568,32 @@ async function startServer() {
     if (typeof req.body?.phone === 'string' && req.body.phone.trim()) {
       staffMember.phone = req.body.phone.trim();
     }
+    if (
+      (session.role === 'system' || session.role === 'admin') &&
+      typeof req.body?.staffTier === 'string' &&
+      ALL_ADMIN_TIERS.includes(req.body.staffTier as StaffTier)
+    ) {
+      const nextTier = req.body.staffTier as StaffTier;
+      const nextMeta = tierToRoleMeta(nextTier);
+      staffMember.staffTier = nextTier;
+      staffMember.role = nextMeta.role;
+      staffMember.marketingLevel = nextMeta.marketingLevel;
+      if (nextMeta.role === 'client') {
+        staffMember.subscriberUserId =
+          String(req.body?.subscriberUserId || staffMember.subscriberUserId || db.subscribers[0]?.userId || 'FC-1001')
+            .trim()
+            .toUpperCase();
+      }
+    }
     if (Array.isArray(req.body?.permissions)) {
       const allowedPool =
-        staffMember.role === 'marketing' ? MARKETING_PERMISSIONS : TECH_PERMISSIONS;
+        staffMember.role === 'system'
+          ? ALL_STAFF_PERMISSIONS
+          : staffMember.role === 'marketing'
+            ? MARKETING_PERMISSIONS
+            : staffMember.role === 'client'
+              ? []
+              : TECH_PERMISSIONS;
       staffMember.permissions = req.body.permissions.filter(
         (p: unknown): p is StaffPermission => typeof p === 'string' && allowedPool.includes(p as StaffPermission)
       );
@@ -2589,26 +2674,27 @@ async function startServer() {
     res.json({ logs: logs.slice(0, 250), total: logs.length });
   });
 
-  // System Master quick impersonation token for switching between portal views
-  app.post('/api/auth/switch-portal', requireAuth(['system']), (req, res) => {
+  // Super Admin ONLY (Head of Operations & System Engineer) portal switcher
+  app.post('/api/auth/switch-portal', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     const targetRole = req.body?.portal as PortalRole;
     const targetUserId = typeof req.body?.userId === 'string' ? req.body.userId.trim().toUpperCase() : '';
+    const caller = req.session!;
 
     if (targetRole === 'system') {
       const token = signSessionToken({
         role: 'system',
-        actorId: 'system-master',
-        actorName: 'Head of Operations (Master)',
-        employeeCode: 'HEAD-01',
+        actorId: caller.role === 'system' ? caller.actorId : 'system-master',
+        actorName: caller.role === 'system' ? caller.actorName : 'Head of Operations (Master)',
+        employeeCode: caller.role === 'system' ? caller.employeeCode || 'HEAD-01' : 'HEAD-01',
         permissions: [...ALL_STAFF_PERMISSIONS],
       });
       res.json({
         token,
         role: 'system',
-        actorId: 'system-master',
-        actorName: 'Head of Operations (Master)',
-        employeeCode: 'HEAD-01',
+        actorId: caller.role === 'system' ? caller.actorId : 'system-master',
+        actorName: caller.role === 'system' ? caller.actorName : 'Head of Operations (Master)',
+        employeeCode: caller.role === 'system' ? caller.employeeCode || 'HEAD-01' : 'HEAD-01',
         permissions: [...ALL_STAFF_PERMISSIONS],
         redirectPath: '/head',
       });
@@ -2623,6 +2709,7 @@ async function startServer() {
       targetRole === 'marketing'
     ) {
       const staff =
+        (caller.role === targetRole ? db.staff.find((s) => s.id === caller.actorId) : undefined) ||
         (targetRole === 'marketing'
           ? db.staff.find((s) => s.role === 'marketing' && s.marketingLevel === 'leader' && s.active)
           : undefined) ||
@@ -2662,16 +2749,25 @@ async function startServer() {
         role: 'client',
         actorId: sub.id,
         actorName: sub.fullName,
+        employeeCode: sub.userId,
         userId: sub.userId,
       });
-      res.json({ token, role: 'client', actorName: sub.fullName, userId: sub.userId });
+      res.json({
+        token,
+        role: 'client',
+        actorId: sub.id,
+        actorName: sub.fullName,
+        employeeCode: sub.userId,
+        userId: sub.userId,
+        redirectPath: '/client',
+      });
       return;
     }
     res.status(400).json({ error: 'Invalid portal role.' });
   });
 
   // --- AUTH SELF-SERVICE PASSWORD & 2FA AUTHENTICATOR ---
-  app.post('/api/auth/change-password', requireAuth(['system', 'admin', 'engineer', 'reseller', 'client']), (req: AuthenticatedRequest, res) => {
+  app.post('/api/auth/change-password', requireAuth(['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller', 'marketing', 'client']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     const session = req.session!;
     const currentPassword = String(req.body?.currentPassword || '').trim();
