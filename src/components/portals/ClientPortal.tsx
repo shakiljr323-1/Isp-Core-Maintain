@@ -1,7 +1,18 @@
 import React, { useState } from 'react';
-import { CreditCard, LifeBuoy, MapPin, Receipt, RefreshCw, Wifi } from 'lucide-react';
+import { Activity, CreditCard, Film, LayoutDashboard, LifeBuoy, MapPin, Receipt, RefreshCw, Wifi, Zap } from 'lucide-react';
 import { ispApi } from '../../api/client';
-import { BillingTransaction, Subscriber, SupportTicket, WorkspaceData } from '../../types';
+import {
+  BillingTransaction,
+  MediaAccessStatus,
+  MediaCatalogItem,
+  MediaServerConfig,
+  Subscriber,
+  SupportTicket,
+  WorkspaceData,
+} from '../../types';
+import { ClientGrowthHub } from '../ClientGrowthHub';
+import { ClientMediaHub } from '../ClientMediaHub';
+import { EnterpriseNavKey } from '../EnterpriseSidebar';
 import { OpticalMeter } from '../OpticalMeter';
 import { SpeedTestWidget } from '../SpeedTestWidget';
 import { NetworkThroughputChart } from '../TelemetryCharts';
@@ -9,15 +20,35 @@ import { NetworkThroughputChart } from '../TelemetryCharts';
 interface ClientPortalProps {
   token: string;
   data: WorkspaceData;
-  onRefresh: () => void;
+  activeNav?: EnterpriseNavKey;
+  onSelectNav?: (key: EnterpriseNavKey) => void;
+  onRefresh: () => void | Promise<void>;
   onNotify: (msg: string) => void;
   onOpenPayBill: (userId: string) => void;
   onOpenInvoice?: (sub: Subscriber, tx?: BillingTransaction | null) => void;
 }
 
+const FALLBACK_MEDIA_SERVER: MediaServerConfig = {
+  enabled: true,
+  serverName: 'AloFlix BDIX Cinema & FTP',
+  engine: 'Jellyfin',
+  serverUrl: 'https://media.alobd.net',
+  ftpUrl: 'https://ftp.alobd.net/movies',
+  status: 'Online',
+  bdixBoostMbps: 100,
+  bdixTagline: 'Up to 100 Mbps Buffer-Free Local Streaming',
+  activeStreams: 142,
+  latencyMs: 2,
+  storageTb: 96,
+  totalTitles: 4820,
+  lastCheckedAt: new Date().toISOString(),
+};
+
 export const ClientPortal: React.FC<ClientPortalProps> = ({
   token,
   data,
+  activeNav = 'client-overview',
+  onSelectNav,
   onRefresh,
   onNotify,
   onOpenPayBill,
@@ -81,8 +112,125 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     return Math.ceil((dueTime - Date.now()) / 86400000);
   })();
 
+  const mediaServer: MediaServerConfig = data.mediaServer || FALLBACK_MEDIA_SERVER;
+  const mediaCatalog: MediaCatalogItem[] = data.mediaCatalog || [];
+  const mediaAccess: MediaAccessStatus = (() => {
+    if (data.role === 'client' && data.mediaAccess && data.subscriber?.userId === sub.userId) {
+      return data.mediaAccess;
+    }
+    if (sub.status === 'Suspended') {
+      return {
+        allowed: false,
+        billingState: 'Suspended',
+        notice: 'Renew Package to Unlock FTP/Movie Server',
+        detail:
+          'Your broadband line is currently suspended. Clear your due balance to immediately unlock BDIX Movie & FTP streaming.',
+      };
+    }
+    if (sub.status === 'Due' || (sub.dueAmount > 0 && daysRemaining < 0)) {
+      return {
+        allowed: false,
+        billingState: 'Expired',
+        notice: 'Renew Package to Unlock FTP/Movie Server',
+        detail: `Your billing cycle has an unpaid invoice of ৳${sub.dueAmount.toLocaleString()}. Renew your package to unlock Movie & FTP Server access.`,
+      };
+    }
+    return {
+      allowed: true,
+      billingState: 'Active',
+      notice: '',
+      detail: 'Active broadband subscription verified. Direct BDIX Jellyfin streaming and FTP downloads unlocked.',
+    };
+  })();
+
+  const handleAsyncRefresh = async () => {
+    await Promise.resolve(onRefresh());
+  };
+
+  const clientTabs: Array<{
+    key: EnterpriseNavKey;
+    label: string;
+    icon: React.ComponentType<{ className?: string }>;
+  }> = [
+    { key: 'client-overview', label: 'My Connection & Pay', icon: LayoutDashboard },
+    { key: 'client-growth', label: 'Fix Line, Referral & Turbo', icon: Zap },
+    { key: 'client-media', label: 'Movie & FTP Server', icon: Film },
+    { key: 'client-speedtest', label: 'Speed & Optical dBm', icon: Activity },
+    { key: 'client-invoices', label: 'Invoices & Ledger', icon: Receipt },
+  ];
+
+  const renderClientTabBar = () => (
+    <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
+      <div className="flex flex-wrap items-center gap-1 rounded-lg border border-slate-800 bg-[#0b1222] p-1">
+        {clientTabs.map((tab) => {
+          const Icon = tab.icon;
+          const active = activeNav === tab.key || (tab.key === 'client-overview' && !clientTabs.some((t) => t.key === activeNav));
+          return (
+            <button
+              key={tab.key}
+              type="button"
+              onClick={() => onSelectNav?.(tab.key)}
+              className={`inline-flex items-center gap-2 whitespace-nowrap rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                active
+                  ? 'bg-cyan-500 font-semibold text-slate-950'
+                  : 'text-slate-400 hover:text-slate-100'
+              }`}
+            >
+              <Icon className="h-3.5 w-3.5 shrink-0" />
+              <span>{tab.label}</span>
+            </button>
+          );
+        })}
+      </div>
+
+      <div className="flex items-center gap-2 text-xs text-slate-400">
+        <span className="font-mono font-semibold text-slate-200">{sub.userId}</span>
+        <span aria-hidden="true">·</span>
+        <span className={sub.status === 'Active' ? 'text-emerald-400 font-medium' : 'text-rose-400 font-medium'}>
+          {sub.status}
+        </span>
+      </div>
+    </div>
+  );
+
+  if (activeNav === 'client-growth') {
+    return (
+      <div className="space-y-6">
+        {renderClientTabBar()}
+        <ClientGrowthHub
+          token={token}
+          subscriber={sub}
+          onOpenPayBill={onOpenPayBill}
+          onRefresh={handleAsyncRefresh}
+          onNotify={onNotify}
+        />
+      </div>
+    );
+  }
+
+  if (activeNav === 'client-media') {
+    return (
+      <div className="space-y-6">
+        {renderClientTabBar()}
+        <ClientMediaHub
+          token={token}
+          subscriber={sub}
+          mediaServer={mediaServer}
+          mediaCatalog={mediaCatalog}
+          mediaAccess={mediaAccess}
+          variant="full"
+          onOpenPayBill={onOpenPayBill}
+          onRefresh={handleAsyncRefresh}
+          onToast={onNotify}
+        />
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
+      {renderClientTabBar()}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="noc-card rounded-xl p-5">
           <div className="text-xs font-medium text-slate-400">Subscriber User ID</div>
@@ -131,6 +279,22 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Prominent ISP Movie & FTP Media Server Card & Latest Showcase */}
+      {activeNav !== 'client-speedtest' && activeNav !== 'client-invoices' && (
+        <ClientMediaHub
+          token={token}
+          subscriber={sub}
+          mediaServer={mediaServer}
+          mediaCatalog={mediaCatalog}
+          mediaAccess={mediaAccess}
+          variant="card"
+          onOpenPayBill={onOpenPayBill}
+          onOpenFullHub={() => onSelectNav?.('client-media')}
+          onRefresh={handleAsyncRefresh}
+          onToast={onNotify}
+        />
+      )}
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-5">

@@ -1,21 +1,29 @@
 import React, { useState } from 'react';
 import {
   Activity,
+  AlertOctagon,
   BarChart3,
   BatteryCharging,
   Bell,
+  BookOpen,
   Box,
   Building2,
+  Cable,
   Calculator,
   CalendarClock,
   CheckSquare,
   ChevronLeft,
   ChevronRight,
+  ClipboardPlus,
   Cpu,
   CreditCard,
   DatabaseBackup,
   Download,
   FileSearch,
+  FileText,
+  Film,
+  Globe,
+  GraduationCap,
   HardDrive,
   Headphones,
   KeyRound,
@@ -28,6 +36,7 @@ import {
   Phone,
   PlusCircle,
   PowerOff,
+  Presentation,
   QrCode,
   Radio,
   Receipt,
@@ -39,7 +48,10 @@ import {
   Server,
   Settings,
   Share2,
+  ShieldAlert,
   ShieldCheck,
+  Sliders,
+  Sparkles,
   Tags,
   Ticket,
   TrendingUp,
@@ -49,12 +61,23 @@ import {
   Users,
   Wallet,
   Wifi,
+  Wrench,
   X,
+  Zap,
 } from 'lucide-react';
 import { PortalRole, StaffPermission } from '../types';
 
 export type EnterpriseNavKey =
   | 'dashboard'
+  | 'multi-pop-hub'
+  | 'free-advanced-suite'
+  | 'growth-ops-suite'
+  | 'carrier-noc-suite'
+  | 'optical-toolkit'
+  | 'network-status'
+  | 'recruitment-hub'
+  | 'isp-academy'
+  | 'company-presentation'
   | 'callcenter-desk'
   | 'topology'
   | 'national-backbone'
@@ -109,8 +132,16 @@ export type EnterpriseNavKey =
   | 'authenticator-app'
   | 'rustdesk-bdix'
   | 'client-overview'
+  | 'client-growth'
+  | 'client-media'
   | 'client-speedtest'
   | 'client-invoices'
+  | 'media-server-admin'
+  | 'onboarding-order'
+  | 'pending-installs'
+  | 'sla-escalation'
+  | 'corporate-quotation'
+  | 'dark-fiber-lease'
   | 'marketing-routes'
   | 'marketing-leads'
   | 'marketing-sms'
@@ -138,11 +169,20 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
     title: 'TOP / NOC OVERVIEW',
     items: [
       { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['system', 'admin', 'noc', 'engineer', 'reseller'] },
+      { key: 'multi-pop-hub', label: 'National Multi-POP Hub', icon: Globe, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'free-advanced-suite', label: 'Free Pro NOC & Toolkit', icon: Sparkles, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'marketing'] },
+      { key: 'growth-ops-suite', label: 'Smart Ops & Feature Switches', icon: Sliders, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'carrier-noc-suite', label: 'Carrier DDoS, IPAM & Energy', icon: ShieldAlert, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'optical-toolkit', label: 'Field Optical Calculator', icon: Calculator, roles: ['engineer', 'noc', 'system', 'admin'] },
+      { key: 'isp-academy', label: 'ISP Academy & Lab Hub', icon: BookOpen, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'network-status', label: 'Live POP Status & Notices', icon: Activity, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller', 'marketing'] },
+      { key: 'pending-installs', label: 'Pending Marketing Installs', icon: Wrench, roles: ['engineer', 'noc', 'system', 'admin'] },
       { key: 'callcenter-desk', label: 'Call Center Desk', icon: Headphones, roles: ['callcenter'] },
       { key: 'topology', label: '3D Network & Fiber Map', icon: Network, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'optical', label: 'OLT & ONU Optical Monitor', icon: Radio, roles: ['system', 'admin', 'noc', 'engineer'], requiredPermission: 'view_olt_dbm' },
       { key: 'onu-discovery', label: 'Auto ONU Discovery', icon: Cpu, roles: ['system', 'admin', 'noc', 'engineer'], requiredPermission: 'view_olt_dbm' },
       { key: 'login-msg', label: 'Login Msg', icon: Bell, roles: ['system'] },
+      { key: 'company-presentation', label: 'Company Services & Pitch Deck', icon: Presentation, roles: ['system'] },
       { key: 'online-users', label: 'Online Users (All)', icon: Wifi, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'users-interface', label: 'Users by Interface', icon: Router, roles: ['system', 'admin', 'noc'] },
     ],
@@ -152,6 +192,7 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
     title: 'NISP CORE & CARRIER',
     items: [
       { key: 'national-backbone', label: 'National Backbone & NTTN', icon: Network, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'dark-fiber-lease', label: 'Dark Fiber Core Leases', icon: Cable, roles: ['system', 'admin', 'noc'] },
       { key: 'corporate-tunnels', label: 'Corporate Data Tunnels', icon: Building2, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'wholesale-isp', label: 'Wholesale & Partner ISPs', icon: Share2, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'btrc-ipdr', label: 'BTRC Compliance & IPDR', icon: ShieldCheck, roles: ['system', 'admin', 'noc'] },
@@ -162,6 +203,8 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
     id: 'marketing-crm',
     title: 'POP MARKETING & SALES',
     items: [
+      { key: 'onboarding-order', label: 'New Connection Order', icon: ClipboardPlus, roles: ['system', 'admin', 'marketing'] },
+      { key: 'corporate-quotation', label: 'Corporate Quotation PDF', icon: FileText, roles: ['system', 'admin', 'marketing'] },
       { key: 'marketing-routes', label: 'GPS Check-In & Routes', icon: Route, roles: ['system', 'admin', 'marketing'] },
       { key: 'marketing-leads', label: 'Leads & CSV Upload', icon: Phone, roles: ['system', 'admin', 'marketing'] },
       { key: 'marketing-sms', label: 'Month-End Bulk SMS', icon: Send, roles: ['system', 'admin', 'marketing'], requiredPermission: 'mkt_send_bulk_sms' },
@@ -205,6 +248,7 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
     id: 'tickets',
     title: 'TICKETS',
     items: [
+      { key: 'sla-escalation', label: 'SLA Auto-Escalation Matrix', icon: AlertOctagon, roles: ['system', 'admin', 'noc'] },
       { key: 'tickets-all', label: 'List All Tickets', icon: Ticket, roles: ['system', 'admin', 'noc', 'callcenter'], requiredPermission: 'manage_tickets' },
       { key: 'tickets-my', label: 'List MY Ticket', icon: CheckSquare, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter'], requiredPermission: 'manage_tickets' },
       { key: 'ticket-create', label: 'Create Ticket', icon: PlusCircle, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller', 'client'], requiredPermission: 'manage_tickets' },
@@ -226,6 +270,7 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
     title: 'USERS & RBAC',
     items: [
       { key: 'staff-roles', label: 'Staff & RBAC Manager', icon: ShieldCheck, roles: ['system', 'admin', 'marketing'], leaderOnlyForMarketing: true },
+      { key: 'recruitment-hub', label: 'Recruitment & Interview Results', icon: GraduationCap, roles: ['system', 'admin'] },
       { key: 'audit-logs', label: 'User Activity & Audit Log', icon: Activity, roles: ['system', 'admin'] },
       { key: 'todo-list', label: 'To DO List', icon: ListChecks, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'schedule-actions', label: 'Schedule Actions', icon: CalendarClock, roles: ['system', 'admin'] },
@@ -244,7 +289,10 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
     title: 'SELFCARE PORTAL',
     items: [
       { key: 'client-overview', label: 'My Connection & Pay', icon: LayoutDashboard, roles: ['client'] },
+      { key: 'client-growth', label: 'Fix Line, Referral & Turbo', icon: Zap, roles: ['client'] },
+      { key: 'client-media', label: 'Movie & FTP Server', icon: Film, roles: ['client'] },
       { key: 'client-speedtest', label: 'Speed Check & Optical dBm', icon: Activity, roles: ['client'] },
+      { key: 'network-status', label: 'Live POP Status & Notices', icon: Globe, roles: ['client'] },
       { key: 'client-invoices', label: 'Invoices & Ledger', icon: Receipt, roles: ['client'] },
     ],
   },
@@ -253,6 +301,7 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
     title: 'SETTINGS',
     items: [
       { key: 'hardware-settings', label: 'Server & Hardware Integration', icon: Settings, roles: ['system', 'admin'] },
+      { key: 'media-server-admin', label: 'Movie & FTP Media Server', icon: Film, roles: ['system', 'admin'] },
       { key: 'alert-bot', label: 'Telegram / WhatsApp Alerts', icon: MessageSquare, roles: ['system', 'admin'] },
       { key: 'backup-restore', label: '1-Click Backup & Restore', icon: DatabaseBackup, roles: ['system'] },
       { key: 'change-pass', label: 'Change Pass', icon: KeyRound, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller', 'marketing', 'client'] },
@@ -279,6 +328,7 @@ interface EnterpriseSidebarProps {
   onCloseMobile: () => void;
   openTicketsCount?: number;
   dueCount?: number;
+  pendingInstallsCount?: number;
 }
 
 export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
@@ -298,6 +348,7 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
   onCloseMobile,
   openTicketsCount = 0,
   dueCount = 0,
+  pendingInstallsCount = 0,
 }) => {
   const [collapsed, setCollapsed] = useState(false);
 
@@ -425,11 +476,13 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
                 const isActive = activeNav === item.key;
                 const displayLabel = resolveItemLabel(item);
                 const dynamicCount =
-                  item.key === 'tickets-all' || item.key === 'tickets-my'
+                  item.key === 'tickets-all' || item.key === 'tickets-my' || item.key === 'sla-escalation'
                     ? openTicketsCount
                     : item.key === 'due-report'
                       ? dueCount
-                      : 0;
+                      : item.key === 'pending-installs'
+                        ? pendingInstallsCount
+                        : 0;
                 return (
                   <button
                     key={item.key}

@@ -4,14 +4,16 @@ import {
   Check,
   Copy,
   CreditCard,
+  Globe,
   Info,
   Lock,
   LogOut,
   Menu,
   Search,
+  Server,
   ShieldCheck,
 } from 'lucide-react';
-import { LoginBanner, PortalRole, TenantBrandPublic } from '../types';
+import { LoginBanner, PopStation, PortalRole, TenantBrandPublic } from '../types';
 import { PORTAL_META } from '../utils/portalRouting';
 import { AuthSession } from '../api/client';
 
@@ -29,6 +31,10 @@ interface TopBarPortalSwitcherProps {
   onOpenAuth: () => void;
   onOpenQuickSearch?: () => void;
   onLogout: () => void;
+  popStations?: PopStation[];
+  selectedPopId?: string;
+  lockedPopName?: string;
+  onSelectPop?: (popId: string) => void;
 }
 
 const SWITCH_ROLES: { role: PortalRole; label: string; route: string }[] = [
@@ -56,6 +62,10 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
   onOpenAuth,
   onOpenQuickSearch,
   onLogout,
+  popStations = [],
+  selectedPopId = 'ALL',
+  lockedPopName,
+  onSelectPop,
 }) => {
   const [copied, setCopied] = useState(false);
   const meta = PORTAL_META[activeRole];
@@ -181,6 +191,47 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
               })}
             </div>
           )}
+
+          {/* Global Multi-POP Switcher (All National POPs or Single POP, or Locked POP for Field Engineer) */}
+          {(activeRole === 'system' ||
+            activeRole === 'admin' ||
+            activeRole === 'noc' ||
+            activeRole === 'engineer') &&
+            popStations.length > 0 &&
+            onSelectPop && (
+              lockedPopName ? (
+                <div
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-950/35 px-2.5 py-1.5 font-mono text-[11px] font-semibold text-amber-200 whitespace-nowrap shrink-0"
+                  title="POP-Locked RBAC: Hardware access restricted to assigned POP"
+                >
+                  <Lock className="h-3.5 w-3.5 text-amber-400" />
+                  <span className="max-w-[190px] truncate">{lockedPopName}</span>
+                </div>
+              ) : (
+                <label className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/35 bg-[#0d1526] px-2.5 py-1 text-xs text-slate-200 shrink-0">
+                  {selectedPopId === 'ALL' ? (
+                    <Globe className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
+                  ) : (
+                    <Server className="h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                  )}
+                  <select
+                    aria-label="Global POP Filter"
+                    value={selectedPopId}
+                    onChange={(e) => onSelectPop(e.target.value)}
+                    className="max-w-[200px] bg-transparent font-mono text-[11px] font-semibold text-slate-100 focus:outline-none"
+                  >
+                    <option value="ALL" className="bg-[#0d1526] text-slate-100">
+                      All POPs (National · {popStations.length})
+                    </option>
+                    {popStations.map((pop) => (
+                      <option key={pop.id} value={pop.id} className="bg-[#0d1526] text-slate-100">
+                        {pop.code} · {pop.city || pop.name}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )
+            )}
 
           {activeRole !== 'client' && onOpenQuickSearch && (
             <button

@@ -1,6 +1,36 @@
 import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
+import {
+  createDefaultInterviewAccessCodes,
+  createDefaultInterviewAttempts,
+  createDefaultInterviewQuestions,
+  createDefaultInterviewStageConfigs,
+} from './recruitmentSeed.ts';
+import {
+  createDefaultAcademyCertifications,
+  createDefaultAcademyChecklistProgress,
+  createDefaultAcademyGuides,
+  createDefaultAcademyQuizQuestions,
+} from './academySeed.ts';
+import {
+  createDefaultExpansionScenarios,
+  createDefaultFeatureFlags,
+  createDefaultNocHandoverLogs,
+  createDefaultNocShiftRoster,
+  createDefaultReferralRecords,
+  createDefaultSlaCompensations,
+  createDefaultTurboBoostRequests,
+} from './growthSeed.ts';
+import {
+  createDefaultCgnatSessions,
+  createDefaultDdosIncidents,
+  createDefaultIpamSubnets,
+  createDefaultIptvChannels,
+  createDefaultPopEnergyUnits,
+  createDefaultRouterDriftAudits,
+  createDefaultVoipTrunks,
+} from './carrierSeed.ts';
 import type {
   AlertBotConfig,
   AlertLog,
@@ -9,13 +39,17 @@ import type {
   BackupSnapshotMeta,
   BillingCycleConfig,
   BillingTransaction,
+  ConnectionOrder,
   ConnectionRequest,
+  CorporateQuotation,
   CorporateTunnelLink,
+  DarkFiberLease,
   DemoTrialLink,
   DiscoveredOnu,
   FiberCoreLog,
   FieldAsset,
   HardwareIntegrationSettings,
+  IigUpstreamLink,
   InventoryItem,
   IpdrNatLog,
   IssuedLicenseKey,
@@ -25,19 +59,26 @@ import type {
   MarketingCheckIn,
   MarketingLead,
   MarketingSmsCampaign,
+  MassOutageAlert,
+  MediaCatalogItem,
+  MediaServerConfig,
   MikrotikRouter,
   MushakInvoice,
   NetflowCategoryStat,
   OltDevice,
   OpticalSplitter,
   PackagePlan,
+  PopBulkActionLog,
   PopPowerTelemetry,
   PopStation,
   PortalRole,
   RadiusSessionLog,
   ResellerTopUpRequest,
+  RetentionActionRecord,
+  RogueSharingAlert,
   SaasPlan,
   SaasVendorInfo,
+  ScheduledMaintenanceWindow,
   SmsLog,
   StaffAccount,
   StaffAttendancePayroll,
@@ -54,6 +95,8 @@ import type {
   Tr069RouterState,
   TwoFactorStatus,
   UpstreamBandwidthCost,
+  WalledGardenConfig,
+  WhatsappReminderLog,
   WholesalePartnerLink,
 } from './types.ts';
 
@@ -535,9 +578,43 @@ function createSeedDatabase(): IspDatabase {
       rosVersion: '7.15.3',
       status: 'Connected',
       cpuLoad: 24,
+      ramPct: 38,
+      liveRxGbps: 14.8,
+      liveTxGbps: 4.2,
       activePppoeSessions: 412,
       lastSyncedAt: now,
+      lastConfigBackupAt: now,
       zone: 'Gulshan / Banani Core',
+      popId: 'pop-gulshan-01',
+      routerRole: 'Core BGP',
+      failoverPartnerId: 'rt-gul-nas-02',
+      failoverActive: false,
+    },
+    {
+      id: 'rt-gul-nas-02',
+      name: 'ALO-CCR2116-Gulshan-NAS2',
+      host: '103.145.120.6',
+      apiPort: 8728,
+      restPort: 443,
+      useSsl: true,
+      username: 'noc_api',
+      hasPassword: true,
+      identity: 'ALO-CCR2116-GUL-NAS2',
+      model: 'MikroTik CCR2116-12G-4S+',
+      rosVersion: '7.15.3',
+      status: 'Connected',
+      cpuLoad: 16,
+      ramPct: 29,
+      liveRxGbps: 6.4,
+      liveTxGbps: 1.9,
+      activePppoeSessions: 148,
+      lastSyncedAt: now,
+      lastConfigBackupAt: now,
+      zone: 'Gulshan / Banani Core',
+      popId: 'pop-gulshan-01',
+      routerRole: 'Failover NAS',
+      failoverPartnerId: 'rt-core-01',
+      failoverActive: false,
     },
     {
       id: 'rt-pop-02',
@@ -552,10 +629,116 @@ function createSeedDatabase(): IspDatabase {
       model: 'MikroTik RB4011iGS+RM',
       rosVersion: '7.14.2',
       status: 'Connected',
-      cpuLoad: 31,
-      activePppoeSessions: 268,
+      cpuLoad: 78,
+      ramPct: 66,
+      liveRxGbps: 9.2,
+      liveTxGbps: 2.8,
+      activePppoeSessions: 318,
       lastSyncedAt: now,
+      lastConfigBackupAt: now,
       zone: 'Mirpur 10 / Pallabi',
+      popId: 'pop-mirpur-01',
+      routerRole: 'PPPoE NAS',
+      failoverPartnerId: 'rt-m10-bkp-03',
+      failoverActive: false,
+    },
+    {
+      id: 'rt-m10-bkp-03',
+      name: 'ALO-CCR2004-Mirpur-Failover',
+      host: '103.145.120.19',
+      apiPort: 8728,
+      restPort: 443,
+      useSsl: true,
+      username: 'noc_api',
+      hasPassword: true,
+      identity: 'ALO-CCR2004-M10-BKP',
+      model: 'MikroTik CCR2004-1G-12S+2XS',
+      rosVersion: '7.15.3',
+      status: 'Connected',
+      cpuLoad: 12,
+      ramPct: 22,
+      liveRxGbps: 1.1,
+      liveTxGbps: 0.4,
+      activePppoeSessions: 34,
+      lastSyncedAt: now,
+      lastConfigBackupAt: now,
+      zone: 'Mirpur 10 / Pallabi',
+      popId: 'pop-mirpur-01',
+      routerRole: 'Failover NAS',
+      failoverPartnerId: 'rt-pop-02',
+      failoverActive: false,
+    },
+    {
+      id: 'rt-utt-04',
+      name: 'ALO-CCR2116-Uttara-NAS1',
+      host: '103.145.121.4',
+      apiPort: 8728,
+      restPort: 443,
+      useSsl: true,
+      username: 'noc_api',
+      hasPassword: true,
+      identity: 'ALO-CCR2116-UTT-NAS1',
+      model: 'MikroTik CCR2116-12G-4S+',
+      rosVersion: '7.15.3',
+      status: 'Connected',
+      cpuLoad: 42,
+      ramPct: 44,
+      liveRxGbps: 7.6,
+      liveTxGbps: 2.1,
+      activePppoeSessions: 246,
+      lastSyncedAt: now,
+      lastConfigBackupAt: now,
+      zone: 'Uttara Sector 7 & 11',
+      popId: 'pop-uttara-01',
+      routerRole: 'PPPoE NAS',
+    },
+    {
+      id: 'rt-ctg-05',
+      name: 'ALO-CCR2216-Chattogram-Core',
+      host: '103.145.122.2',
+      apiPort: 8728,
+      restPort: 443,
+      useSsl: true,
+      username: 'noc_api',
+      hasPassword: true,
+      identity: 'ALO-CCR2216-CTG-CORE',
+      model: 'MikroTik CCR2216-1G-12XS-2XQ',
+      rosVersion: '7.15.3',
+      status: 'Connected',
+      cpuLoad: 34,
+      ramPct: 41,
+      liveRxGbps: 11.4,
+      liveTxGbps: 3.5,
+      activePppoeSessions: 389,
+      lastSyncedAt: now,
+      lastConfigBackupAt: now,
+      zone: 'Agrabad / GEC / Halishahar',
+      popId: 'pop-chattogram-01',
+      routerRole: 'Core BGP',
+    },
+    {
+      id: 'rt-bgr-06',
+      name: 'ALO-CCR2004-Bogura-NorthNAS',
+      host: '103.145.124.2',
+      apiPort: 8728,
+      restPort: 443,
+      useSsl: true,
+      username: 'noc_api',
+      hasPassword: true,
+      identity: 'ALO-CCR2004-BGR-NAS',
+      model: 'MikroTik CCR2004-16G-2S+',
+      rosVersion: '7.15.1',
+      status: 'Connected',
+      cpuLoad: 29,
+      ramPct: 35,
+      liveRxGbps: 4.8,
+      liveTxGbps: 1.4,
+      activePppoeSessions: 174,
+      lastSyncedAt: now,
+      lastConfigBackupAt: now,
+      zone: 'Bogura Sadar / Sherpur Rd',
+      popId: 'pop-bogura-01',
+      routerRole: 'PPPoE NAS',
     },
   ];
 
@@ -572,8 +755,11 @@ function createSeedDatabase(): IspDatabase {
       uplinkRouterId: 'rt-pop-02',
       status: 'Online',
       txPowerDbm: 4.5,
+      temperatureC: 41,
+      ponPortCapacity: 64,
       lastPolledAt: now,
       location: 'Mirpur-10 NOC Rack B',
+      popId: 'pop-mirpur-01',
       latitude: 23.8069,
       longitude: 90.3687,
     },
@@ -589,8 +775,11 @@ function createSeedDatabase(): IspDatabase {
       uplinkRouterId: 'rt-core-01',
       status: 'Online',
       txPowerDbm: 5.1,
+      temperatureC: 39,
+      ponPortCapacity: 64,
       lastPolledAt: now,
       location: 'Banani Road-11 POP Room',
+      popId: 'pop-gulshan-01',
       latitude: 23.7937,
       longitude: 90.4066,
     },
@@ -603,13 +792,56 @@ function createSeedDatabase(): IspDatabase {
       ipAddress: '172.16.30.2',
       totalPonPorts: 8,
       activeOnus: 214,
-      uplinkRouterId: 'rt-core-01',
+      uplinkRouterId: 'rt-utt-04',
       status: 'Online',
       txPowerDbm: 4.8,
+      temperatureC: 43,
+      ponPortCapacity: 64,
       lastPolledAt: now,
       location: 'Uttara Sector-7 POP Rack A',
+      popId: 'pop-uttara-01',
       latitude: 23.8721,
       longitude: 90.3911,
+    },
+    {
+      id: 'olt-huawei-04',
+      name: 'OLT-Chattogram-Huawei-MA5800',
+      vendor: 'Huawei',
+      model: 'SmartAX MA5800-X7 (16-PON)',
+      ponType: 'GPON',
+      ipAddress: '172.16.40.2',
+      totalPonPorts: 16,
+      activeOnus: 512,
+      uplinkRouterId: 'rt-ctg-05',
+      status: 'Online',
+      txPowerDbm: 5.4,
+      temperatureC: 38,
+      ponPortCapacity: 128,
+      lastPolledAt: now,
+      location: 'Agrabad C/A Carrier Rack A2',
+      popId: 'pop-chattogram-01',
+      latitude: 22.3264,
+      longitude: 91.8117,
+    },
+    {
+      id: 'olt-zte-05',
+      name: 'OLT-Bogura-ZTE-C320',
+      vendor: 'ZTE',
+      model: 'ZXA10 C320 (8-PON GPON)',
+      ponType: 'GPON',
+      ipAddress: '172.16.50.2',
+      totalPonPorts: 8,
+      activeOnus: 238,
+      uplinkRouterId: 'rt-bgr-06',
+      status: 'Online',
+      txPowerDbm: 4.6,
+      temperatureC: 40,
+      ponPortCapacity: 64,
+      lastPolledAt: now,
+      location: 'Satmatha North-Hub Rack B4',
+      popId: 'pop-bogura-01',
+      latitude: 24.8481,
+      longitude: 89.3729,
     },
   ];
 
@@ -1512,25 +1744,27 @@ function createSeedDatabase(): IspDatabase {
       userId: 'FC-1005',
       subscriberName: 'Mahmudul Hasan Shakib',
       category: 'LOS / Fiber Cut',
+      priority: 'Critical',
       message: 'Red LOS light blinking on ONU (-31.20 dBm) after road construction near Kazipara Lane 6.',
       status: 'Open',
       assignedTo: 'engr_mirpur',
       splitterCode: 'SPL-KAZ-E',
       splitterLocation: 'East Kazipara Main Road (DESCO-P709)',
-      createdAt: '2026-12-02T02:10:00.000Z',
+      createdAt: new Date(Date.now() - 142 * 60000).toISOString(),
     },
     {
       id: 'tkt-02',
       ticketNo: 'ALO-TKT-402',
-      userId: 'FC-1006',
-      subscriberName: 'Farhana Yasmin',
-      category: 'Line Unblock',
-      message: 'Requesting temporary 24h line unblock while clearing monthly bill via bKash.',
+      userId: 'FC-1002',
+      subscriberName: 'Apex Logistics Bangladesh Ltd',
+      category: 'Slow Speed',
+      priority: 'Corporate',
+      message: 'Corporate 200 Mbps DIA branch experiencing intermittent packet loss on secondary VLAN 205.',
       status: 'In Progress',
       assignedTo: 'admin_dhaka',
-      splitterCode: 'SPL-M10-A',
-      splitterLocation: 'House 18, Road 4, Block C, Mirpur 10',
-      createdAt: '2026-12-02T00:45:00.000Z',
+      splitterCode: 'SPL-GUL-C',
+      splitterLocation: 'Tower 42, Road 11, Banani Corporate Hub',
+      createdAt: new Date(Date.now() - 74 * 60000).toISOString(),
     },
     {
       id: 'tkt-03',
@@ -1538,12 +1772,13 @@ function createSeedDatabase(): IspDatabase {
       userId: 'FC-1010',
       subscriberName: 'Sadia Afrin Khan',
       category: 'ONU Installation',
+      priority: 'Critical',
       message: 'Drop fiber splice check requested on SPL-UTT-F Port #7 (-24.9 dBm attenuation).',
       status: 'Open',
       assignedTo: 'engr_uttara',
       splitterCode: 'SPL-UTT-F',
       splitterLocation: 'Road 14, Sector 7, Uttara (DESCO-U214)',
-      createdAt: '2026-12-02T03:30:00.000Z',
+      createdAt: new Date(Date.now() - 38 * 60000).toISOString(),
     },
   ];
 
@@ -3472,7 +3707,631 @@ function createDefaultHardwareSettings(): HardwareIntegrationSettings {
     marketingLeads: createDefaultMarketingLeads(subscribers),
     marketingCampaigns: createDefaultMarketingCampaigns(),
     auditLogs: createDefaultAuditLogs(),
+    mediaServer: createDefaultMediaServerConfig(),
+    mediaCatalog: createDefaultMediaCatalog(),
+    connectionOrders: createDefaultConnectionOrders(),
+    corporateQuotations: createDefaultCorporateQuotations(),
+    darkFiberLeases: createDefaultDarkFiberLeases(),
+    popBulkLogs: createDefaultPopBulkLogs(),
+    massOutageAlerts: createDefaultMassOutageAlerts(),
+    iigUpstreams: createDefaultIigUpstreams(),
+    rogueAlerts: createDefaultRogueAlerts(),
+    walledGardenConfig: createDefaultWalledGardenConfig(),
+    whatsappReminderLogs: createDefaultWhatsappReminderLogs(),
+    retentionActions: createDefaultRetentionActions(),
+    scheduledMaintenances: createDefaultScheduledMaintenances(),
+    interviewStageConfigs: createDefaultInterviewStageConfigs(),
+    interviewQuestions: createDefaultInterviewQuestions(),
+    interviewAccessCodes: createDefaultInterviewAccessCodes(),
+    interviewAttempts: createDefaultInterviewAttempts(),
+    academyGuides: createDefaultAcademyGuides(),
+    academyQuizQuestions: createDefaultAcademyQuizQuestions(),
+    academyCertifications: createDefaultAcademyCertifications(),
+    academyChecklistProgress: createDefaultAcademyChecklistProgress(),
+    featureFlags: createDefaultFeatureFlags(),
+    slaCompensations: createDefaultSlaCompensations(),
+    nocShiftRoster: createDefaultNocShiftRoster(),
+    nocHandoverLogs: createDefaultNocHandoverLogs(),
+    referralRecords: createDefaultReferralRecords(),
+    turboBoostRequests: createDefaultTurboBoostRequests(),
+    expansionRoiScenarios: createDefaultExpansionScenarios(),
+    ddosIncidents: createDefaultDdosIncidents(),
+    ipamSubnets: createDefaultIpamSubnets(),
+    cgnatSessions: createDefaultCgnatSessions(),
+    iptvChannels: createDefaultIptvChannels(),
+    voipTrunks: createDefaultVoipTrunks(),
+    popEnergyUnits: createDefaultPopEnergyUnits(),
+    routerDriftAudits: createDefaultRouterDriftAudits(),
   };
+}
+
+export function createDefaultPopBulkLogs(): PopBulkActionLog[] {
+  const now = Date.now();
+  return [
+    {
+      id: 'pbl-01',
+      actionType: 'Config Backup (.rsc)',
+      targetPopId: 'ALL',
+      targetPopName: 'All National POPs (7 Routers)',
+      affectedRouters: [
+        'ALO-CCR2004-Core-Dhaka',
+        'ALO-RB4011-Mirpur-POP',
+        'ALO-CCR2116-Uttara-NAS1',
+        'ALO-CCR2216-Chattogram-Core',
+      ],
+      summary: 'Automated nightly .rsc export + binary backup archived to National NOC Vault.',
+      executedBy: 'System Scheduler (SYS-01)',
+      createdAt: new Date(now - 3 * 3600 * 1000).toISOString(),
+    },
+    {
+      id: 'pbl-02',
+      actionType: 'Profile & BDIX Queue Push',
+      targetPopId: 'ALL',
+      targetPopName: 'All National POPs',
+      affectedRouters: ['ALO-CCR2004-Core-Dhaka', 'ALO-RB4011-Mirpur-POP', 'ALO-CCR2116-Uttara-NAS1'],
+      summary: 'Pushed 100M BDIX/FTP Fast-Path Queue & 70M Fiber Pro PPPoE profile.',
+      executedBy: 'Head of Operations (HEAD-01)',
+      createdAt: new Date(now - 18 * 3600 * 1000).toISOString(),
+    },
+  ];
+}
+
+export function createDefaultMassOutageAlerts(): MassOutageAlert[] {
+  return [
+    {
+      id: 'moa-01',
+      popId: 'pop-mirpur-01',
+      popName: 'POP-DHK-M10 · Dhaka Core — Mirpur-10 NOC POP',
+      oltId: 'olt-vsol-01',
+      oltName: 'OLT-Mirpur-VSOL-01',
+      ponPort: 'GPON 0/2',
+      affectedOnuCount: 14,
+      cause: 'Trunk Fiber Cut (LOS)',
+      severity: 'Critical',
+      status: 'Active',
+      detectedAt: new Date(Date.now() - 22 * 60 * 1000).toISOString(),
+      summary:
+        '14 ONUs dropped simultaneously with LOS on OLT-Mirpur-VSOL-01 (GPON 0/2 · SPL-M10-B). Consolidated into single trunk fiber cut alert instead of 14 separate tickets.',
+    },
+  ];
+}
+
+export function createDefaultIigUpstreams(): IigUpstreamLink[] {
+  return [
+    {
+      id: 'iig-summit-01',
+      providerName: 'Summit Communications IIG (Primary)',
+      asNumber: 'AS58715',
+      circuitType: 'Primary IIG',
+      popId: 'pop-gulshan-01',
+      capacityGbps: 40,
+      liveUtilizationGbps: 24.6,
+      avgLatencyMs: 37,
+      packetLossPct: 0.0,
+      bgpLocalPref: 220,
+      status: 'Active',
+    },
+    {
+      id: 'iig-fhl-02',
+      providerName: 'Fiber@Home Global IIG (Backup)',
+      asNumber: 'AS132602',
+      circuitType: 'Backup IIG',
+      popId: 'pop-gulshan-01',
+      capacityGbps: 40,
+      liveUtilizationGbps: 4.8,
+      avgLatencyMs: 41,
+      packetLossPct: 0.1,
+      bgpLocalPref: 150,
+      status: 'Standby',
+    },
+    {
+      id: 'iig-bdix-03',
+      providerName: 'BDIX Core Peering Exchange',
+      asNumber: 'AS24389',
+      circuitType: 'BDIX Peering',
+      popId: 'pop-mirpur-01',
+      capacityGbps: 100,
+      liveUtilizationGbps: 38.4,
+      avgLatencyMs: 2,
+      packetLossPct: 0.0,
+      bgpLocalPref: 300,
+      status: 'Active',
+    },
+    {
+      id: 'iig-ggc-04',
+      providerName: 'Google GGC + Meta Local Edge Cache',
+      asNumber: 'AS15169',
+      circuitType: 'GGC / Meta Cache',
+      popId: 'pop-mirpur-01',
+      capacityGbps: 60,
+      liveUtilizationGbps: 31.2,
+      avgLatencyMs: 3,
+      packetLossPct: 0.0,
+      bgpLocalPref: 280,
+      status: 'Active',
+    },
+  ];
+}
+
+export function createDefaultRogueAlerts(): RogueSharingAlert[] {
+  const now = Date.now();
+  return [
+    {
+      id: 'rog-01',
+      userId: 'FC-1002',
+      subscriberName: 'Farzana Yasmin',
+      popId: 'pop-mirpur-01',
+      popName: 'POP-DHK-M10 · Mirpur-10 NOC POP',
+      packageName: 'Alo 70 Mbps Fiber Pro',
+      detectedMac: 'D8:0D:17:4A:91:C2',
+      macFlapCount24h: 7,
+      natSessionsCount: 4120,
+      ttlMismatchDetected: true,
+      estimatedSubRouters: 3,
+      macBound: false,
+      fupPolicy: 'None',
+      riskLevel: 'High',
+      status: 'Flagged',
+      lastDetectedAt: new Date(now - 18 * 60000).toISOString(),
+      actionNotes: 'TTL=63 & 62 detected behind PPPoE session; possible multi-flat unauthorized sharing.',
+    },
+    {
+      id: 'rog-02',
+      userId: 'FC-1006',
+      subscriberName: 'Nusrat Jahan',
+      popId: 'pop-uttara-01',
+      popName: 'POP-DHK-UTR · Uttara Sector-7 POP',
+      packageName: 'Alo 50 Mbps Home Turbo',
+      detectedMac: '50:C7:BF:22:18:F4',
+      macFlapCount24h: 4,
+      natSessionsCount: 2840,
+      ttlMismatchDetected: true,
+      estimatedSubRouters: 2,
+      macBound: false,
+      fupPolicy: 'None',
+      riskLevel: 'Medium',
+      status: 'Flagged',
+      lastDetectedAt: new Date(now - 64 * 60000).toISOString(),
+      actionNotes: 'Secondary Wi-Fi router NAT burst detected during evening peak hours.',
+    },
+    {
+      id: 'rog-03',
+      userId: 'FC-1004',
+      subscriberName: 'Tanvir Ahmed',
+      popId: 'pop-gulshan-01',
+      popName: 'POP-DHK-GUL · Gulshan Core POP',
+      packageName: 'Alo 100 Mbps Ultra',
+      detectedMac: 'B0:95:75:6E:04:19',
+      macFlapCount24h: 1,
+      natSessionsCount: 1420,
+      ttlMismatchDetected: false,
+      estimatedSubRouters: 1,
+      macBound: true,
+      fupPolicy: 'Night Boost (2x 1AM-7AM)',
+      riskLevel: 'Low',
+      status: 'MAC Bound',
+      lastDetectedAt: new Date(now - 190 * 60000).toISOString(),
+      actionNotes: 'Verified primary home mesh router; MAC bound & Night Boost active.',
+    },
+  ];
+}
+
+export function createDefaultWalledGardenConfig(): WalledGardenConfig {
+  return {
+    enabled: true,
+    gracePeriodDays: 3,
+    graceSpeedLimit: '512k/512k',
+    redirectPortalUrl: '/client',
+    language: 'bn',
+    whatsappTemplateBn:
+      'আসসালামু আলাইকুম {name}, আপনার {company} ইন্টারনেট আইডি ({userId}) এর {due} টাকা বিল বকেয়া রয়েছে। সংযোগ নিরবচ্ছিন্ন রাখতে অনুগ্রহ করে দ্রুত বিল পরিশোধ করুন। পেমেন্ট লিংক: {payLink}',
+    whatsappTemplateEn:
+      'Hello {name}, your {company} broadband account ({userId}) has a due balance of BDT {due}. Please settle your invoice to keep full speed active. Pay online: {payLink}',
+    graceUserIds: ['FC-1003'],
+    updatedAt: new Date().toISOString(),
+  };
+}
+
+export function createDefaultWhatsappReminderLogs(): WhatsappReminderLog[] {
+  return [
+    {
+      id: 'wrl-01',
+      userId: 'FC-1003',
+      subscriberName: 'Mahmudul Hasan',
+      phone: '01711-902311',
+      dueAmount: 1000,
+      language: 'bn',
+      actionType: 'Grace Mode Enabled',
+      executedBy: 'System Auto-Policy',
+      createdAt: new Date(Date.now() - 4 * 3600000).toISOString(),
+    },
+  ];
+}
+
+export function createDefaultRetentionActions(): RetentionActionRecord[] {
+  return [
+    {
+      id: 'ret-01',
+      userId: 'FC-1005',
+      subscriberName: 'Sadia Afrin',
+      popId: 'pop-mirpur-01',
+      offerType: 'Proactive Fiber Check',
+      summary: 'Dispatched Mirpur-10 field technician for free drop patchcord & splice inspection after optical drop.',
+      executedBy: 'Call Center Retention Desk',
+      createdAt: new Date(Date.now() - 6 * 3600000).toISOString(),
+    },
+  ];
+}
+
+export function createDefaultScheduledMaintenances(): ScheduledMaintenanceWindow[] {
+  const now = Date.now();
+  return [
+    {
+      id: 'mnt-01',
+      popId: 'pop-mirpur-01',
+      popName: 'POP-DHK-M10 · Dhaka Core — Mirpur-10 NOC POP',
+      title: '144-Core Trunk Re-Splicing & OTDR Loss Optimization',
+      category: 'Core Fiber Splicing',
+      impactLevel: 'Brief Disconnect (5-15m)',
+      scheduledStart: new Date(now + 8 * 3600000).toISOString(),
+      scheduledEnd: new Date(now + 10 * 3600000).toISOString(),
+      status: 'Scheduled',
+      publicNote:
+        'Routine night-time core splice cleanup along Mirpur-10 to Rokeya Sarani feeder. Subscribers may notice a 5-10 minute reconnect window.',
+      publishedBy: 'NOC Lead (NOC-01)',
+      createdAt: new Date(now - 3 * 3600000).toISOString(),
+    },
+    {
+      id: 'mnt-02',
+      popId: 'pop-uttara-01',
+      popName: 'POP-DHK-UTR · Uttara Sector-7 POP',
+      title: 'BDCOM GPON OLT Firmware Security Patch v7.2',
+      category: 'OLT Firmware Upgrade',
+      impactLevel: 'Minor Latency',
+      scheduledStart: new Date(now + 30 * 3600000).toISOString(),
+      scheduledEnd: new Date(now + 31.5 * 3600000).toISOString(),
+      status: 'Scheduled',
+      publicNote:
+        'Non-service-affecting control-plane firmware upgrade on Uttara Sector-7 OLT rack with redundant uplink active.',
+      publishedBy: 'System Engineer (SYS-01)',
+      createdAt: new Date(now - 12 * 3600000).toISOString(),
+    },
+    {
+      id: 'mnt-03',
+      popId: 'pop-chattogram-01',
+      popName: 'POP-CTG-AGR · Chattogram Agrabad Regional POP',
+      title: '48V LiFePO4 Rectifier Load-Bank Test',
+      category: 'UPS / Power Test',
+      impactLevel: 'Minor Latency',
+      scheduledStart: new Date(now - 26 * 3600000).toISOString(),
+      scheduledEnd: new Date(now - 24 * 3600000).toISOString(),
+      status: 'Completed',
+      publicNote: 'Completed zero-downtime battery bank autonomy verification (12h+ confirmed).',
+      publishedBy: 'NOC Lead (NOC-01)',
+      createdAt: new Date(now - 48 * 3600000).toISOString(),
+    },
+  ];
+}
+
+export function createDefaultConnectionOrders(): ConnectionOrder[] {
+  return [
+    {
+      id: 'ord-01',
+      orderNo: 'ORD-2026-1041',
+      fullName: 'Mehedi Hasan Chowdhury',
+      phone: '01715-884422',
+      alternatePhone: '01911-332211',
+      email: 'mehedi.chowdhury@gmail.com',
+      fullAddress: 'Flat 4B, House 21, Road 6, Block C, Mirpur-10, Dhaka',
+      targetPopId: 'pop-mirpur-01',
+      targetPopName: 'Dhaka Core — Mirpur-10 NOC POP',
+      packageId: 'pkg-70',
+      packageName: 'Alo 70 Mbps Fiber Pro',
+      speedMbps: 70,
+      monthlyBillBdt: 1000,
+      nidNumber: '19912694827100452',
+      nidOcrVerified: true,
+      latitude: 23.8094,
+      longitude: 90.3708,
+      remarks: 'Customer available after 4 PM; rooftop drop entry near Pole DESCO-P14.',
+      submittedById: 'stf-mkt-01',
+      submittedByCode: 'MKT-01',
+      submittedByName: 'Rafiul Karim (Field Sales — Mirpur POP)',
+      assignedEngineerId: 'stf-engr-01',
+      assignedEngineerName: 'Engr. Rashedul Islam (POP Field Engineer)',
+      status: 'Pending Technical Setup',
+      createdAt: new Date(Date.now() - 48 * 60000).toISOString(),
+    },
+    {
+      id: 'ord-02',
+      orderNo: 'ORD-2026-1042',
+      fullName: 'Skyline Architectural Studio',
+      phone: '01819-774512',
+      email: 'ops@skylinearch.com.bd',
+      fullAddress: 'Level 6, House 14, Road 11, Sector 7, Uttara, Dhaka',
+      targetPopId: 'pop-uttara-01',
+      targetPopName: 'Uttara Sector-7 North Gateway POP',
+      packageId: 'pkg-200',
+      packageName: 'Alo 200 Mbps Corporate DIA',
+      speedMbps: 200,
+      monthlyBillBdt: 2500,
+      nidNumber: '19862614900311288',
+      nidOcrVerified: true,
+      latitude: 23.8731,
+      longitude: 90.3944,
+      remarks: 'Requests Static IP (/30) for office VPN server and MikroTik bridge ONU.',
+      submittedById: 'stf-mkt-02',
+      submittedByCode: 'MKT-02',
+      submittedByName: 'Nadia Sultana (Field Sales — Uttara POP)',
+      assignedEngineerId: 'stf-engr-02',
+      assignedEngineerName: 'Engr. Mizanur Rahman (FTTH Splicer)',
+      status: 'Pending Technical Setup',
+      createdAt: new Date(Date.now() - 95 * 60000).toISOString(),
+    },
+  ];
+}
+
+export function createDefaultCorporateQuotations(): CorporateQuotation[] {
+  return [
+    {
+      id: 'qt-01',
+      quoteNo: 'QT-2026-0812',
+      clientName: 'Prime Commercial Bank PLC — Banani Branch',
+      contactPerson: 'Sajjad Hossain (VP IT Infrastructure)',
+      contactPhone: '01713-449900',
+      contactEmail: 'it.network@primebank-bd.example',
+      branchAddress: 'Tower 18, Kemal Ataturk Avenue, Banani, Dhaka 1213',
+      branchCity: 'Dhaka',
+      branchLat: 23.7942,
+      branchLng: 90.4058,
+      serviceType: 'Bank Branch Redundant',
+      cirMbps: 100,
+      mirMbps: 200,
+      contractMonths: 24,
+      otcSetupBdt: 15000,
+      monthlyRateBdt: 38000,
+      vatPct: 5,
+      aitPct: 10,
+      vatAmountBdt: 1900,
+      aitAmountBdt: 3800,
+      monthlyTotalBdt: 43700,
+      firstMonthPayableBdt: 58700,
+      nearestPopId: 'pop-gulshan-01',
+      nearestPopCode: 'POP-DHK-GUL',
+      nearestPopName: 'Gulshan / Banani BDIX Core POP',
+      nearestPopDistanceKm: 0.12,
+      recommendedCarrier: 'Own Overhead/Underground Core',
+      feasibilityStatus: 'Feasible — Direct POP',
+      estimatedLeadTimeDays: 3,
+      slaUptimePct: '99.95% Dual-Path SLA',
+      preparedByName: 'Tanvir Ahmed (Marketing Team Leader)',
+      preparedByCode: 'MKT-TL-01',
+      notes: 'Includes dual-core underground fiber drop + automatic Summit NTTN backup path.',
+      createdAt: '2026-12-01T10:20:00.000Z',
+    },
+  ];
+}
+
+export function createDefaultDarkFiberLeases(): DarkFiberLease[] {
+  return [
+    {
+      id: 'dfl-01',
+      leaseCode: 'DF-IN-SUM-01',
+      direction: 'Leased-In',
+      partnerCarrier: 'Summit Communications (NTTN)',
+      fromPopOrCity: 'Dhaka Mirpur-10 Core',
+      toPopOrCity: 'Bogura Satmatha POP',
+      cableId: 'SUM-UG-24C-NH05',
+      coreNumber: 1,
+      coreColor: 'Blue (Core 1)',
+      coreCount: 2,
+      distanceKm: 196.4,
+      monthlyRateBdt: 145000,
+      contractStartDate: '2025-01-01',
+      contractExpiryDate: '2027-12-31',
+      status: 'Active',
+      otdrLossDb: 41.2,
+      notes: 'Protected 100G DWDM pair across Jamuna Bridge OPGW corridor.',
+      updatedAt: '2026-12-01T09:00:00.000Z',
+    },
+    {
+      id: 'dfl-02',
+      leaseCode: 'DF-IN-FAH-02',
+      direction: 'Leased-In',
+      partnerCarrier: 'Fiber@Home (NTTN)',
+      fromPopOrCity: 'Dhaka Gulshan-2 POP',
+      toPopOrCity: 'Chattogram Agrabad POP',
+      cableId: 'FAH-DC-48C-CTG12',
+      coreNumber: 2,
+      coreColor: 'Orange (Core 2)',
+      coreCount: 2,
+      distanceKm: 248.6,
+      monthlyRateBdt: 168000,
+      contractStartDate: '2024-02-01',
+      contractExpiryDate: '2026-12-28',
+      status: 'Expiring Soon',
+      otdrLossDb: 52.8,
+      notes: 'Primary submarine cable IIG transit dark pair; renewal quote requested.',
+      updatedAt: '2026-12-01T11:30:00.000Z',
+    },
+    {
+      id: 'dfl-03',
+      leaseCode: 'DF-OUT-L3-03',
+      direction: 'Leased-Out',
+      partnerCarrier: 'Link3 Enterprise Metro',
+      fromPopOrCity: 'Mirpur-10 Core POP',
+      toPopOrCity: 'Uttara Sector-7 POP',
+      cableId: 'ALO-METRO-48C-R01',
+      coreNumber: 3,
+      coreColor: 'Green (Core 3)',
+      coreCount: 4,
+      distanceKm: 14.8,
+      monthlyRateBdt: 64000,
+      contractStartDate: '2025-06-01',
+      contractExpiryDate: '2027-05-31',
+      status: 'Active',
+      otdrLossDb: 4.1,
+      notes: '4-core metro underground lease on Alo owned ring; quarterly OTDR verified.',
+      updatedAt: '2026-11-28T15:00:00.000Z',
+    },
+    {
+      id: 'dfl-04',
+      leaseCode: 'DF-OUT-BNK-04',
+      direction: 'Leased-Out',
+      partnerCarrier: 'Eastern Bank Data Center Link',
+      fromPopOrCity: 'Gulshan-2 BDIX Core',
+      toPopOrCity: 'Motijheel IX Hub',
+      cableId: 'ALO-FIN-24C-MTJ',
+      coreNumber: 7,
+      coreColor: 'Red (Core 7)',
+      coreCount: 2,
+      distanceKm: 9.4,
+      monthlyRateBdt: 82000,
+      contractStartDate: '2025-03-15',
+      contractExpiryDate: '2027-03-14',
+      status: 'Active',
+      otdrLossDb: 2.9,
+      notes: 'Dedicated banking DC-to-DR dark fiber pair with zero active repeaters.',
+      updatedAt: '2026-11-30T10:15:00.000Z',
+    },
+  ];
+}
+
+export function createDefaultMediaServerConfig(): MediaServerConfig {
+  return {
+    enabled: true,
+    serverName: 'AloFlix BDIX Cinema & FTP',
+    engine: 'Jellyfin',
+    serverUrl: 'https://media.alobd.net',
+    ftpUrl: 'https://ftp.alobd.net/movies',
+    status: 'Online',
+    bdixBoostMbps: 100,
+    bdixTagline: 'Up to 100 Mbps Buffer-Free Local Streaming',
+    activeStreams: 142,
+    latencyMs: 2,
+    storageTb: 96,
+    totalTitles: 4820,
+    lastCheckedAt: new Date().toISOString(),
+  };
+}
+
+export function createDefaultMediaCatalog(): MediaCatalogItem[] {
+  return [
+    {
+      id: 'med-01',
+      title: 'Orbital Horizon',
+      type: 'Movie',
+      year: 2026,
+      genre: 'Sci-Fi · Thriller',
+      rating: '8.7',
+      quality: '4K UHD',
+      fileSize: '14.2 GB',
+      duration: '2h 18m',
+      language: 'English · Dual Audio',
+      posterUrl: '/media/poster_orbital_horizon.jpg',
+      synopsis:
+        'A deep-space telemetry officer stationed above a ringed exoplanet intercepts an anomalous optical relay that rewrites Earth’s first-contact timeline.',
+      watchUrl: 'https://media.alobd.net/web/index.html#!/details?id=orbital-horizon-4k',
+      downloadUrl: 'https://ftp.alobd.net/movies/4K/Orbital.Horizon.2026.2160p.UHD.mkv',
+      featured: true,
+      addedAt: '2026-12-01T14:00:00.000Z',
+    },
+    {
+      id: 'med-02',
+      title: 'Dhaka After Rain',
+      type: 'Series',
+      year: 2026,
+      genre: 'Crime · Neo-Noir',
+      rating: '8.9',
+      quality: 'HDR10',
+      fileSize: '9.8 GB (S01)',
+      duration: '8 Episodes',
+      language: 'Bangla · EN Sub',
+      posterUrl: '/media/poster_dhaka_noir.jpg',
+      synopsis:
+        'During monsoon nights beneath the city flyovers, a retired cyber-forensics inspector unravels a syndicate laundering money through underground fiber exchanges.',
+      watchUrl: 'https://media.alobd.net/web/index.html#!/details?id=dhaka-after-rain-s01',
+      downloadUrl: 'https://ftp.alobd.net/series/Bangla/Dhaka.After.Rain.S01.1080p.HDR10/',
+      featured: true,
+      addedAt: '2026-11-30T19:30:00.000Z',
+    },
+    {
+      id: 'med-03',
+      title: 'Velvet Vault',
+      type: 'Movie',
+      year: 2026,
+      genre: 'Action · Heist',
+      rating: '8.2',
+      quality: '1080p BluRay',
+      fileSize: '4.6 GB',
+      duration: '1h 56m',
+      language: 'English · Hindi Dual',
+      posterUrl: '/media/poster_crimson_heist.jpg',
+      synopsis:
+        'An acoustic engineer and a former vault architect have eleven silent minutes to lift an encrypted ledger from Europe’s most heavily guarded marble depository.',
+      watchUrl: 'https://media.alobd.net/web/index.html#!/details?id=velvet-vault-2026',
+      downloadUrl: 'https://ftp.alobd.net/movies/1080p/Velvet.Vault.2026.1080p.BluRay.mkv',
+      featured: true,
+      addedAt: '2026-11-28T11:15:00.000Z',
+    },
+    {
+      id: 'med-04',
+      title: 'Peaks of Silence',
+      type: 'Movie',
+      year: 2025,
+      genre: 'Documentary · Nature',
+      rating: '9.1',
+      quality: '4K UHD',
+      fileSize: '18.4 GB',
+      duration: '1h 44m',
+      language: 'English · 4K Atmos',
+      posterUrl: '/media/poster_alpine_echo.jpg',
+      synopsis:
+        'Captured over three winter expeditions across the high Himalayan ridges in native 4K HDR, following glacial rivers from cloud-level summits to river deltas.',
+      watchUrl: 'https://media.alobd.net/web/index.html#!/details?id=peaks-of-silence-4k',
+      downloadUrl: 'https://ftp.alobd.net/movies/4K/Peaks.Of.Silence.2025.2160p.HDR.Atmos.mkv',
+      featured: true,
+      addedAt: '2026-11-25T08:00:00.000Z',
+    },
+    {
+      id: 'med-05',
+      title: 'Iron Dynasty',
+      type: 'Series',
+      year: 2026,
+      genre: 'Historical · Drama',
+      rating: '8.8',
+      quality: '4K UHD',
+      fileSize: '21.6 GB (S02)',
+      duration: '10 Episodes',
+      language: 'Japanese · EN/BN Sub',
+      posterUrl: '/media/poster_shogun_blade.jpg',
+      synopsis:
+        'As rival mountain clans fracture at the dawn of the Edo frontier, a lone strategist guards a border cedar pass where diplomacy is sharper than steel.',
+      watchUrl: 'https://media.alobd.net/web/index.html#!/details?id=iron-dynasty-s02',
+      downloadUrl: 'https://ftp.alobd.net/series/4K/Iron.Dynasty.S02.2160p.WEB-DL/',
+      featured: true,
+      addedAt: '2026-11-22T17:45:00.000Z',
+    },
+    {
+      id: 'med-06',
+      title: 'Starlight Express',
+      type: 'Movie',
+      year: 2026,
+      genre: 'Anime · Adventure',
+      rating: '8.6',
+      quality: '1080p WEB-DL',
+      fileSize: '3.9 GB',
+      duration: '1h 52m',
+      language: 'Japanese · EN Dub/Sub',
+      posterUrl: '/media/poster_starlight_drift.jpg',
+      synopsis:
+        'Two young cartographers board a nocturnal steam viaduct train crossing the cloud sea to deliver a final lantern letter before the constellation shifts.',
+      watchUrl: 'https://media.alobd.net/web/index.html#!/details?id=starlight-express-anime',
+      downloadUrl: 'https://ftp.alobd.net/movies/Anime/Starlight.Express.2026.1080p.WEB-DL.mkv',
+      featured: true,
+      addedAt: '2026-11-20T12:10:00.000Z',
+    },
+  ];
 }
 
 export function normalizeBdPhone(raw: string): string {
@@ -4136,25 +4995,58 @@ export function syncSplitterUsedPorts(db: IspDatabase): void {
 
 function migrateDatabase(rawDb: Partial<IspDatabase>): IspDatabase {
   const seed = createSeedDatabase();
+  const seedRouterMap = new Map(seed.routers.map((r) => [r.id, r]));
+  const routers: MikrotikRouter[] = (
+    rawDb.routers && rawDb.routers.length > 0 ? [...rawDb.routers] : [...seed.routers]
+  ).map((r) => {
+    const ref = seedRouterMap.get(r.id);
+    return {
+      ...r,
+      popId: r.popId ?? ref?.popId ?? (r.id === 'rt-pop-02' ? 'pop-mirpur-01' : 'pop-gulshan-01'),
+      routerRole: r.routerRole ?? ref?.routerRole ?? 'PPPoE NAS',
+      ramPct: r.ramPct ?? ref?.ramPct ?? 36,
+      liveRxGbps: r.liveRxGbps ?? ref?.liveRxGbps ?? 5.2,
+      liveTxGbps: r.liveTxGbps ?? ref?.liveTxGbps ?? 1.6,
+      failoverPartnerId: r.failoverPartnerId ?? ref?.failoverPartnerId,
+      failoverActive: r.failoverActive ?? ref?.failoverActive ?? false,
+      lastConfigBackupAt: r.lastConfigBackupAt ?? ref?.lastConfigBackupAt ?? new Date().toISOString(),
+    };
+  });
+  seed.routers.forEach((sr) => {
+    if (!routers.some((r) => r.id === sr.id)) {
+      routers.push(sr);
+    }
+  });
+
   const seedOltMap = new Map(seed.olts.map((o) => [o.id, o]));
   const olts: OltDevice[] = (rawDb.olts && rawDb.olts.length > 0 ? [...rawDb.olts] : [...seed.olts]).map((o, idx) => {
     const ref = seedOltMap.get(o.id);
+    const uplink = routers.find((r) => r.id === o.uplinkRouterId);
     return {
       ...o,
+      popId: o.popId ?? ref?.popId ?? uplink?.popId ?? 'pop-gulshan-01',
+      temperatureC: o.temperatureC ?? ref?.temperatureC ?? 40,
+      ponPortCapacity: o.ponPortCapacity ?? ref?.ponPortCapacity ?? 64,
       latitude: o.latitude ?? ref?.latitude ?? Number((23.8103 + idx * 0.015).toFixed(6)),
       longitude: o.longitude ?? ref?.longitude ?? Number((90.4125 - idx * 0.012).toFixed(6)),
     };
   });
-  if (!olts.some((o) => o.vendor === 'TBS')) {
-    const tbsOlt = seed.olts.find((o) => o.vendor === 'TBS');
-    if (tbsOlt) olts.push(tbsOlt);
-  }
+  seed.olts.forEach((so) => {
+    if (!olts.some((o) => o.id === so.id)) {
+      olts.push(so);
+    }
+  });
 
-  const splitters =
-    rawDb.splitters && rawDb.splitters.length > 0 ? [...rawDb.splitters] : [...seed.splitters];
+  const oltPopMap = new Map(olts.map((o) => [o.id, o.popId]));
+  const splitters = (
+    rawDb.splitters && rawDb.splitters.length > 0 ? [...rawDb.splitters] : [...seed.splitters]
+  ).map((sp) => ({
+    ...sp,
+    popId: sp.popId ?? oltPopMap.get(sp.oltId) ?? 'pop-mirpur-01',
+  }));
   if (!splitters.some((sp) => sp.id === 'spl-06')) {
     const spl6 = seed.splitters.find((sp) => sp.id === 'spl-06');
-    if (spl6) splitters.push(spl6);
+    if (spl6) splitters.push({ ...spl6, popId: spl6.popId ?? oltPopMap.get(spl6.oltId) ?? 'pop-mirpur-01' });
   }
 
   const seedStaffMap = new Map(seed.staff.map((s) => [s.username, s]));
@@ -4331,14 +5223,23 @@ function migrateDatabase(rawDb: Partial<IspDatabase>): IspDatabase {
     systemWalletBalance: rawDb.systemWalletBalance ?? seed.systemWalletBalance,
     ispProfile: rawDb.ispProfile ?? seed.ispProfile,
     packages: rawDb.packages && rawDb.packages.length > 0 ? rawDb.packages : seed.packages,
-    routers: rawDb.routers ?? seed.routers,
+    routers,
     olts,
     splitters,
     subscribers,
     staff,
     transactions: rawDb.transactions ?? seed.transactions,
     speedTests: rawDb.speedTests ?? [],
-    tickets: rawDb.tickets ?? seed.tickets,
+    tickets: (rawDb.tickets ?? seed.tickets).map((t) => ({
+      ...t,
+      priority:
+        t.priority ||
+        (t.category === 'LOS / Fiber Cut'
+          ? 'Critical'
+          : t.subscriberName.toLowerCase().includes('ltd') || t.subscriberName.toLowerCase().includes('bank')
+            ? 'Corporate'
+            : 'Standard'),
+    })),
     connectionRequests: rawDb.connectionRequests ?? seed.connectionRequests,
     hardwareSettings: {
       mikrotik: { ...seed.hardwareSettings.mikrotik, ...(rawDb.hardwareSettings?.mikrotik || {}) },
@@ -4453,6 +5354,137 @@ function migrateDatabase(rawDb: Partial<IspDatabase>): IspDatabase {
         ? rawDb.marketingCampaigns
         : seed.marketingCampaigns,
     auditLogs: rawDb.auditLogs && rawDb.auditLogs.length > 0 ? rawDb.auditLogs : seed.auditLogs,
+    mediaServer: rawDb.mediaServer
+      ? { ...seed.mediaServer, ...rawDb.mediaServer }
+      : seed.mediaServer,
+    mediaCatalog:
+      rawDb.mediaCatalog && rawDb.mediaCatalog.length > 0 ? rawDb.mediaCatalog : seed.mediaCatalog,
+    connectionOrders:
+      rawDb.connectionOrders && rawDb.connectionOrders.length > 0
+        ? rawDb.connectionOrders
+        : seed.connectionOrders,
+    corporateQuotations:
+      rawDb.corporateQuotations && rawDb.corporateQuotations.length > 0
+        ? rawDb.corporateQuotations
+        : seed.corporateQuotations,
+    darkFiberLeases:
+      rawDb.darkFiberLeases && rawDb.darkFiberLeases.length > 0
+        ? rawDb.darkFiberLeases
+        : seed.darkFiberLeases,
+    popBulkLogs:
+      rawDb.popBulkLogs && rawDb.popBulkLogs.length > 0
+        ? rawDb.popBulkLogs
+        : seed.popBulkLogs,
+    massOutageAlerts:
+      rawDb.massOutageAlerts && rawDb.massOutageAlerts.length > 0
+        ? rawDb.massOutageAlerts
+        : seed.massOutageAlerts,
+    iigUpstreams:
+      rawDb.iigUpstreams && rawDb.iigUpstreams.length > 0
+        ? rawDb.iigUpstreams
+        : seed.iigUpstreams,
+    rogueAlerts:
+      rawDb.rogueAlerts && rawDb.rogueAlerts.length > 0
+        ? rawDb.rogueAlerts
+        : seed.rogueAlerts,
+    walledGardenConfig: rawDb.walledGardenConfig || seed.walledGardenConfig,
+    whatsappReminderLogs:
+      rawDb.whatsappReminderLogs && rawDb.whatsappReminderLogs.length > 0
+        ? rawDb.whatsappReminderLogs
+        : seed.whatsappReminderLogs,
+    retentionActions:
+      rawDb.retentionActions && rawDb.retentionActions.length > 0
+        ? rawDb.retentionActions
+        : seed.retentionActions,
+    scheduledMaintenances:
+      rawDb.scheduledMaintenances && rawDb.scheduledMaintenances.length > 0
+        ? rawDb.scheduledMaintenances
+        : seed.scheduledMaintenances,
+    interviewStageConfigs:
+      rawDb.interviewStageConfigs && rawDb.interviewStageConfigs.length > 0
+        ? rawDb.interviewStageConfigs
+        : seed.interviewStageConfigs,
+    interviewQuestions:
+      rawDb.interviewQuestions && rawDb.interviewQuestions.length > 0
+        ? rawDb.interviewQuestions
+        : seed.interviewQuestions,
+    interviewAccessCodes:
+      rawDb.interviewAccessCodes && rawDb.interviewAccessCodes.length > 0
+        ? rawDb.interviewAccessCodes
+        : seed.interviewAccessCodes,
+    interviewAttempts:
+      rawDb.interviewAttempts && rawDb.interviewAttempts.length > 0
+        ? rawDb.interviewAttempts
+        : seed.interviewAttempts,
+    academyGuides:
+      rawDb.academyGuides && rawDb.academyGuides.length > 0
+        ? rawDb.academyGuides
+        : seed.academyGuides,
+    academyQuizQuestions:
+      rawDb.academyQuizQuestions && rawDb.academyQuizQuestions.length > 0
+        ? rawDb.academyQuizQuestions
+        : seed.academyQuizQuestions,
+    academyCertifications:
+      Array.isArray(rawDb.academyCertifications) && rawDb.academyCertifications.length > 0
+        ? rawDb.academyCertifications
+        : seed.academyCertifications,
+    academyChecklistProgress: Array.isArray(rawDb.academyChecklistProgress)
+      ? rawDb.academyChecklistProgress
+      : seed.academyChecklistProgress,
+    featureFlags: rawDb.featureFlags
+      ? { ...seed.featureFlags, ...rawDb.featureFlags }
+      : seed.featureFlags,
+    slaCompensations:
+      Array.isArray(rawDb.slaCompensations) && rawDb.slaCompensations.length > 0
+        ? rawDb.slaCompensations
+        : seed.slaCompensations,
+    nocShiftRoster:
+      Array.isArray(rawDb.nocShiftRoster) && rawDb.nocShiftRoster.length > 0
+        ? rawDb.nocShiftRoster
+        : seed.nocShiftRoster,
+    nocHandoverLogs:
+      Array.isArray(rawDb.nocHandoverLogs) && rawDb.nocHandoverLogs.length > 0
+        ? rawDb.nocHandoverLogs
+        : seed.nocHandoverLogs,
+    referralRecords:
+      Array.isArray(rawDb.referralRecords) && rawDb.referralRecords.length > 0
+        ? rawDb.referralRecords
+        : seed.referralRecords,
+    turboBoostRequests: Array.isArray(rawDb.turboBoostRequests)
+      ? rawDb.turboBoostRequests
+      : seed.turboBoostRequests,
+    expansionRoiScenarios:
+      Array.isArray(rawDb.expansionRoiScenarios) && rawDb.expansionRoiScenarios.length > 0
+        ? rawDb.expansionRoiScenarios
+        : seed.expansionRoiScenarios,
+    ddosIncidents:
+      Array.isArray(rawDb.ddosIncidents) && rawDb.ddosIncidents.length > 0
+        ? rawDb.ddosIncidents
+        : seed.ddosIncidents,
+    ipamSubnets:
+      Array.isArray(rawDb.ipamSubnets) && rawDb.ipamSubnets.length > 0
+        ? rawDb.ipamSubnets
+        : seed.ipamSubnets,
+    cgnatSessions:
+      Array.isArray(rawDb.cgnatSessions) && rawDb.cgnatSessions.length > 0
+        ? rawDb.cgnatSessions
+        : seed.cgnatSessions,
+    iptvChannels:
+      Array.isArray(rawDb.iptvChannels) && rawDb.iptvChannels.length > 0
+        ? rawDb.iptvChannels
+        : seed.iptvChannels,
+    voipTrunks:
+      Array.isArray(rawDb.voipTrunks) && rawDb.voipTrunks.length > 0
+        ? rawDb.voipTrunks
+        : seed.voipTrunks,
+    popEnergyUnits:
+      Array.isArray(rawDb.popEnergyUnits) && rawDb.popEnergyUnits.length > 0
+        ? rawDb.popEnergyUnits
+        : seed.popEnergyUnits,
+    routerDriftAudits:
+      Array.isArray(rawDb.routerDriftAudits) && rawDb.routerDriftAudits.length > 0
+        ? rawDb.routerDriftAudits
+        : seed.routerDriftAudits,
   };
 }
 

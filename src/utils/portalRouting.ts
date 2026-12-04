@@ -80,6 +80,16 @@ export function isLoginRootPath(pathname: string): boolean {
   return clean === '/' || clean === '/login';
 }
 
+export function isPublicStatusPath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/status' || clean === '/network-status';
+}
+
+export function isInterviewPath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/interview' || clean === '/recruitment';
+}
+
 export function parsePortalFromPath(pathname: string): PortalRole {
   const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
   if (clean === '/' || clean === '/head' || clean === '/head-ops') {

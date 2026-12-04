@@ -177,41 +177,42 @@ export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
 
           {authMode === 'staff' ? (
             <>
-              {/* Quick-fill Employee Directory Chips */}
-              <div>
-                <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
-                  <span>Quick-Select Employee ID (Auto-Routes on Login)</span>
-                  <span className="font-mono text-slate-500">Default Pass: isp2026</span>
+              {/* Quick-fill Employee Directory Chips — Head of Operations ONLY */}
+              {(portal === 'system' || isHeadId) && (
+                <div>
+                  <div className="mb-1.5 flex items-center justify-between text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                    <span>Role Directory (Head Ops Only)</span>
+                    <span className="font-mono text-cyan-400/80">8 Portals</span>
+                  </div>
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
+                    {QUICK_STAFF_ACCOUNTS.map((acc) => {
+                      const active = staffUserId.trim().toUpperCase() === acc.code;
+                      return (
+                        <button
+                          key={acc.code}
+                          type="button"
+                          onClick={() => {
+                            setStaffUserId(acc.code);
+                            setStaffPassword('');
+                            onSelectPortal(acc.portal);
+                          }}
+                          className={`rounded-lg border px-2.5 py-1.5 text-left transition-colors ${
+                            active
+                              ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-200'
+                              : 'border-slate-800 bg-[#090d16] text-slate-400 hover:border-slate-700 hover:text-slate-200'
+                          }`}
+                        >
+                          <div className="flex items-center justify-between gap-1 font-mono text-[11px] font-bold">
+                            <span>{acc.code}</span>
+                            <span className="text-[9px] opacity-70">{acc.route}</span>
+                          </div>
+                          <div className="truncate text-[10px] opacity-80">{acc.label}</div>
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
-                <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
-                  {QUICK_STAFF_ACCOUNTS.map((acc) => {
-                    const active = staffUserId.trim().toUpperCase() === acc.code;
-                    return (
-                      <button
-                        key={acc.code}
-                        type="button"
-                        onClick={() => {
-                          setStaffUserId(acc.code);
-                          if (acc.pass) setStaffPassword(acc.pass);
-                          else setStaffPassword('');
-                          onSelectPortal(acc.portal);
-                        }}
-                        className={`rounded-lg border px-2.5 py-1.5 text-left transition-colors ${
-                          active
-                            ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-200'
-                            : 'border-slate-800 bg-[#090d16] text-slate-400 hover:border-slate-700 hover:text-slate-200'
-                        }`}
-                      >
-                        <div className="flex items-center justify-between gap-1 font-mono text-[11px] font-bold">
-                          <span>{acc.code}</span>
-                          <span className="text-[9px] opacity-70">{acc.route}</span>
-                        </div>
-                        <div className="truncate text-[10px] opacity-80">{acc.label}</div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
+              )}
 
               {isHeadId && needsMasterSetup ? (
                 <form
@@ -262,7 +263,7 @@ export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
                       required
                       value={staffUserId}
                       onChange={(e) => setStaffUserId(e.target.value)}
-                      placeholder="e.g. HEAD-01, SYS-01, NOC-01, ENG-04, CC-01, MKT-TL-01"
+                      placeholder="Enter your assigned Employee ID"
                       className="mt-1 w-full rounded-lg border border-slate-700 bg-[#090d16] px-3 py-2 font-mono text-xs text-slate-100"
                     />
                   </div>

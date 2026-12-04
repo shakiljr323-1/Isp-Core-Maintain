@@ -17,20 +17,26 @@ import {
   Palette,
   Pencil,
   Plus,
+  Presentation,
   RefreshCw,
   Search,
   Server,
   Shield,
   ShieldAlert,
   ShieldCheck,
+  Sliders,
   Unlock,
   X,
 } from 'lucide-react';
 import { masterOwnerApi, MasterOwnerSession } from '../api/client';
+import { CompanyServicePresentation } from './CompanyServicePresentation';
+import { OwnerFeatureAndRoiPanel } from './IspGrowthOperationsSuite';
 import {
   DemoTrialLink,
+  FeatureFlagsConfig,
   IssuedLicenseKey,
   MasterOwnerOverview,
+  PopExpansionScenario,
   PortalRole,
   SaasPlan,
   TenantBrandPublic,
@@ -45,7 +51,14 @@ interface MasterOwnerPortalProps {
   onPreviewTenantPortal: (role: PortalRole, brand: TenantBrandPublic) => void;
 }
 
-type OwnerTab = 'tenants' | 'licenses' | 'demos' | 'analytics' | 'whitelabel';
+type OwnerTab =
+  | 'tenants'
+  | 'licenses'
+  | 'demos'
+  | 'analytics'
+  | 'whitelabel'
+  | 'presentation'
+  | 'growth-control';
 
 const PLAN_PRESETS: Record<SaasPlan, { monthlyFeeBdt: number; maxOnuLimit: number; badge: string }> = {
   Starter: { monthlyFeeBdt: 18000, maxOnuLimit: 1000, badge: 'Up to 1,000 ONUs' },
@@ -104,6 +117,8 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
   // Dashboard state
   const [activeTab, setActiveTab] = useState<OwnerTab>('tenants');
   const [overview, setOverview] = useState<MasterOwnerOverview | null>(null);
+  const [growthFlags, setGrowthFlags] = useState<FeatureFlagsConfig | null>(null);
+  const [growthScenarios, setGrowthScenarios] = useState<PopExpansionScenario[]>([]);
   const [loading, setLoading] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -200,11 +215,24 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
     }
   }, []);
 
+  const loadGrowthControl = useCallback(async (token: string) => {
+    try {
+      const g = await masterOwnerApi.getGrowthControl(token);
+      setGrowthFlags(g.featureFlags);
+      setGrowthScenarios(g.expansionRoiScenarios || []);
+    } catch {
+      // Non-fatal if overview already catches auth errors
+    }
+  }, []);
+
   const loadOverview = useCallback(async (token: string) => {
     setLoading(true);
     setErrorMsg(null);
     try {
-      const data = await masterOwnerApi.getOverview(token);
+      const [data] = await Promise.all([
+        masterOwnerApi.getOverview(token),
+        loadGrowthControl(token),
+      ]);
       setOverview(data);
       setPreviewTenantId((prev) => prev || data.activeTenantId || data.tenants[0]?.id || '');
       if (data.tenants.length > 0 && !licTenantId) {
@@ -225,7 +253,7 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
     } finally {
       setLoading(false);
     }
-  }, [licTenantId, onSessionChange]);
+  }, [licTenantId, loadGrowthControl, onSessionChange]);
 
   useEffect(() => {
     void loadAuthStatus();
@@ -759,6 +787,8 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
               { id: 'demos', label: '7-Day Demo Generator', icon: Clock },
               { id: 'analytics', label: 'SaaS Billing & Server Usage', icon: CreditCard },
               { id: 'whitelabel', label: 'White-Label Live Preview', icon: Palette },
+              { id: 'presentation', label: 'Company Services & Pitch Deck', icon: Presentation },
+              { id: 'growth-control', label: 'Feature Switches & POP ROI', icon: Sliders },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -2096,6 +2126,32 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
               </div>
             </div>
           </section>
+        )}
+
+        {/* TAB 6: COMPANY SERVICES PRESENTATION & COMPETITIVE PITCH DECK (OWNER ONLY) */}
+        {activeTab === 'presentation' && (
+          <CompanyServicePresentation
+            companyName={overview?.saasVendor?.vendorCompany || authStatus.vendorCompany}
+            brandDomain={overview?.tenants[0]?.customDomain}
+            viewerRoleLabel="Company Owner"
+            activeTenantCount={overview?.tenants?.length}
+            onNotify={showNotice}
+          />
+        )}
+
+        {/* TAB 7: MANUAL FEATURE SWITCHES & POP EXPANSION ROI SIMULATOR (OWNER ONLY) */}
+        {activeTab === 'growth-control' && session?.token && growthFlags && (
+          <OwnerFeatureAndRoiPanel
+            token={session.token}
+            mode="owner"
+            featureFlags={growthFlags}
+            scenarios={growthScenarios}
+            onFlagsUpdated={(next) => setGrowthFlags(next)}
+            onScenariosChanged={async () => {
+              await loadGrowthControl(session.token);
+            }}
+            onNotify={showNotice}
+          />
         )}
       </main>
 

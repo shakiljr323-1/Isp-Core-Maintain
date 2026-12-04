@@ -1,4 +1,11 @@
 import {
+  AcademyCertificationRecord,
+  AcademyChecklistProgress,
+  AcademyContentType,
+  AcademyGuide,
+  AcademyShellType,
+  AcademyStaffQuizQuestion,
+  AcademyTrackId,
   AlertBotConfig,
   AlertLog,
   AuditLogEntry,
@@ -6,25 +13,51 @@ import {
   BackupSnapshotMeta,
   BillingCycleConfig,
   BillingTransaction,
+  ClientReferralRecord,
+  ConnectionOrder,
+  FeatureFlagsConfig,
+  NocHandoverLog,
+  NocShiftEntry,
+  PopExpansionScenario,
+  SlaCompensationEvent,
+  TurboBoostRequest,
   ConnectionRequest,
   ConnectionType,
+  CorporateQuotation,
   CorporateTunnelLink,
+  DarkFiberDirection,
+  DarkFiberLease,
   DemoTrialLink,
   DiscoveredOnu,
+  FiberCoreColor,
   FiberCoreLog,
   FieldAsset,
+  ChurnRiskRecord,
   HardwareConnectionStatus,
   HardwareIntegrationSettings,
+  IigUpstreamLink,
+  InterviewAccessCode,
+  InterviewAttempt,
+  InterviewQuestion,
+  InterviewQuestionKind,
+  InterviewStageConfig,
+  InterviewStageSubmission,
   InventoryItem,
+  CandidateInterviewQuestion,
   IpdrNatLog,
   IssuedLicenseKey,
   IspProfile,
   LoginBanner,
+  LookingGlassProbeResult,
   MarketingCheckIn,
   MarketingLead,
   MarketingLeadStatus,
   MarketingSmsCampaign,
+  MassOutageAlert,
   MasterOwnerOverview,
+  MediaAccessStatus,
+  MediaCatalogItem,
+  MediaServerConfig,
   MikrotikRouter,
   MikrotikThroughputSnapshot,
   MushakInvoice,
@@ -32,14 +65,21 @@ import {
   OltDevice,
   OpticalSplitter,
   PackagePlan,
+  PopBulkActionLog,
+  PopFinancialSummary,
   PopPowerTelemetry,
   PopStation,
   PortalRole,
   PublicBillLookup,
+  PublicNetworkStatusPayload,
   PublicPortalMeta,
+  RecruitmentRole,
   ResellerTopUpRequest,
+  RetentionActionRecord,
+  RogueSharingAlert,
   SaasPlan,
   SaasVendorInfo,
+  ScheduledMaintenanceWindow,
   SmsLog,
   SpeedCheckResult,
   StaffAccount,
@@ -58,6 +98,15 @@ import {
   Tr069RouterState,
   TransmissionCarrier,
   UpstreamBandwidthCost,
+  CgnatMappingSession,
+  DdosAttackIncident,
+  IpamSubnetBlock,
+  IptvMulticastChannel,
+  PopEnergyTelemetry,
+  RouterConfigDriftAudit,
+  VoipSipTrunk,
+  WalledGardenConfig,
+  WhatsappReminderLog,
   WholesalePartnerLink,
   WorkspaceData,
 } from '../types';
@@ -553,7 +602,13 @@ export const ispApi = {
 
   createTicket: (
     token: string,
-    payload: { userId?: string; category: SupportTicket['category']; message: string; assignedTo?: string }
+    payload: {
+      userId?: string;
+      category: SupportTicket['category'];
+      message: string;
+      assignedTo?: string;
+      priority?: SupportTicket['priority'];
+    }
   ) => apiFetch<SupportTicket>('/api/tickets', { method: 'POST', body: JSON.stringify(payload) }, token),
 
   updateTicketStatus: (
@@ -1147,6 +1202,886 @@ export const ispApi = {
 
   getMikrotikThroughput: (token: string) =>
     apiFetch<MikrotikThroughputSnapshot>('/api/mikrotik/throughput', {}, token),
+
+  // --- ISP MOVIE & FTP MEDIA SERVER (/client & Super Admin) ---
+  getMediaServer: (token: string) =>
+    apiFetch<{
+      mediaServer: MediaServerConfig;
+      mediaCatalog: MediaCatalogItem[];
+      mediaAccess: MediaAccessStatus;
+    }>('/api/media-server', {}, token),
+
+  probeMediaServer: (token: string) =>
+    apiFetch<{
+      mediaServer: MediaServerConfig;
+      mediaAccess: MediaAccessStatus;
+      message: string;
+    }>('/api/media-server/probe', { method: 'POST', body: JSON.stringify({}) }, token),
+
+  updateMediaServerConfig: (token: string, payload: Partial<MediaServerConfig>) =>
+    apiFetch<{ mediaServer: MediaServerConfig; message: string }>(
+      '/api/media-server/config',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  addMediaCatalogItem: (
+    token: string,
+    payload: Omit<MediaCatalogItem, 'id' | 'addedAt'>
+  ) =>
+    apiFetch<{ item: MediaCatalogItem; catalog: MediaCatalogItem[]; message: string }>(
+      '/api/media-server/catalog',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteMediaCatalogItem: (token: string, id: string) =>
+    apiFetch<{ deleted: boolean; catalog: MediaCatalogItem[] }>(
+      `/api/media-server/catalog/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  // --- 2-STAGE CUSTOMER ONBOARDING WORKFLOW (/marketing -> /engr) ---
+  createConnectionOrder: (
+    token: string,
+    payload: {
+      fullName: string;
+      phone: string;
+      alternatePhone?: string;
+      email?: string;
+      fullAddress: string;
+      targetPopId: string;
+      packageId: string;
+      monthlyBillBdt?: number;
+      nidNumber?: string;
+      nidOcrVerified?: boolean;
+      latitude?: number;
+      longitude?: number;
+      remarks?: string;
+    }
+  ) =>
+    apiFetch<{ order: ConnectionOrder; message: string }>(
+      '/api/connection-orders',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  activateConnectionOrder: (
+    token: string,
+    orderId: string,
+    payload: {
+      connectionMode: 'PPPoE' | 'Static IP';
+      pppoeUsername?: string;
+      pppoePassword?: string;
+      staticIp?: string;
+      gatewaySubnet?: string;
+      splitterId: string;
+      coreColor: FiberCoreColor;
+      onuMac: string;
+    }
+  ) =>
+    apiFetch<{ order: ConnectionOrder; subscriber: Subscriber; message: string }>(
+      `/api/connection-orders/${encodeURIComponent(orderId)}/activate`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  // --- TICKET SLA AUTO-ESCALATION ---
+  acknowledgeTicketEscalation: (token: string, ticketId: string) =>
+    apiFetch<{ ticket: SupportTicket; message: string }>(
+      `/api/tickets/${encodeURIComponent(ticketId)}/acknowledge`,
+      { method: 'POST', body: JSON.stringify({}) },
+      token
+    ),
+
+  // --- CORPORATE QUOTATION & TECHNICAL FEASIBILITY PDF GENERATOR ---
+  createCorporateQuotation: (
+    token: string,
+    payload: {
+      clientName: string;
+      contactPerson: string;
+      contactPhone: string;
+      contactEmail?: string;
+      branchAddress: string;
+      branchCity: string;
+      branchLat: number;
+      branchLng: number;
+      serviceType: CorporateQuotation['serviceType'];
+      cirMbps: number;
+      mirMbps: number;
+      contractMonths: number;
+      otcSetupBdt: number;
+      monthlyRateBdt: number;
+      vatPct: number;
+      aitPct: number;
+      slaUptimePct?: string;
+      notes?: string;
+    }
+  ) =>
+    apiFetch<{ quotation: CorporateQuotation; message: string }>(
+      '/api/corporate-quotations',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  // --- DARK FIBER CORE LEASE MANAGER ---
+  createDarkFiberLease: (
+    token: string,
+    payload: {
+      direction: DarkFiberDirection;
+      partnerCarrier: string;
+      fromPopOrCity: string;
+      toPopOrCity: string;
+      cableId: string;
+      coreNumber: number;
+      coreColor: FiberCoreColor;
+      coreCount: number;
+      distanceKm: number;
+      monthlyRateBdt: number;
+      contractStartDate: string;
+      contractExpiryDate: string;
+      otdrLossDb?: number;
+      notes?: string;
+    }
+  ) =>
+    apiFetch<{ lease: DarkFiberLease; message: string }>(
+      '/api/dark-fiber-leases',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateDarkFiberLease: (token: string, id: string, payload: Partial<DarkFiberLease>) =>
+    apiFetch<{ lease: DarkFiberLease; message: string }>(
+      `/api/dark-fiber-leases/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteDarkFiberLease: (token: string, id: string) =>
+    apiFetch<{ deleted: boolean }>(
+      `/api/dark-fiber-leases/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  // --- UNIFIED NATIONAL MULTI-POP ORCHESTRATOR ---
+  getMultiPopOverview: (token: string) =>
+    apiFetch<{
+      pops: PopFinancialSummary[];
+      assignedPopId?: string;
+      assignedPopName?: string;
+      popBulkLogs: PopBulkActionLog[];
+      massOutageAlerts: MassOutageAlert[];
+    }>('/api/multi-pop/overview', {}, token),
+
+  addPopRouter: (
+    token: string,
+    payload: {
+      popId: string;
+      name: string;
+      host: string;
+      model: string;
+      username: string;
+      password?: string;
+      routerRole: NonNullable<MikrotikRouter['routerRole']>;
+      failoverPartnerId?: string;
+    }
+  ) =>
+    apiFetch<{ router: MikrotikRouter; message: string }>(
+      '/api/multi-pop/routers',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  addPopOlt: (
+    token: string,
+    payload: {
+      popId: string;
+      name: string;
+      vendor: OltDevice['vendor'];
+      model: string;
+      ponType: OltDevice['ponType'];
+      ipAddress: string;
+      totalPonPorts: number;
+      uplinkRouterId: string;
+      location: string;
+    }
+  ) =>
+    apiFetch<{ olt: OltDevice; message: string }>(
+      '/api/multi-pop/olts',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  triggerRouterFailover: (token: string, routerId: string) =>
+    apiFetch<{ router: MikrotikRouter; partner?: MikrotikRouter; log: PopBulkActionLog; message: string }>(
+      `/api/multi-pop/routers/${encodeURIComponent(routerId)}/failover`,
+      { method: 'POST', body: JSON.stringify({}) },
+      token
+    ),
+
+  runBulkRouterBackup: (token: string, popId?: string) =>
+    apiFetch<{ log: PopBulkActionLog; routerCount: number; message: string }>(
+      '/api/multi-pop/bulk-backup',
+      { method: 'POST', body: JSON.stringify({ popId: popId || 'ALL' }) },
+      token
+    ),
+
+  runBulkConfigPush: (
+    token: string,
+    payload: { popId?: string; ruleType: 'Package Profile' | 'BDIX / CDN Queue Rule'; ruleName: string; speedSpec: string }
+  ) =>
+    apiFetch<{ log: PopBulkActionLog; routerCount: number; message: string }>(
+      '/api/multi-pop/bulk-push',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  correlateMassOutages: (
+    token: string,
+    payload?: { simulatePopId?: string; simulateCause?: MassOutageAlert['cause'] }
+  ) =>
+    apiFetch<{ alerts: MassOutageAlert[]; created?: MassOutageAlert; message: string }>(
+      '/api/multi-pop/correlate-outages',
+      { method: 'POST', body: JSON.stringify(payload || {}) },
+      token
+    ),
+
+  acknowledgeMassOutage: (token: string, alertId: string) =>
+    apiFetch<{ alert: MassOutageAlert; message: string }>(
+      `/api/multi-pop/outages/${encodeURIComponent(alertId)}/acknowledge`,
+      { method: 'POST', body: JSON.stringify({}) },
+      token
+    ),
+
+  // --- FREE ADVANCED ISP SUITE & PUBLIC LIVE NETWORK STATUS ---
+  getPublicNetworkStatus: () => apiFetch<PublicNetworkStatusPayload>('/api/public/network-status'),
+
+  getFreeSuiteOverview: (token: string) =>
+    apiFetch<{
+      iigUpstreams: IigUpstreamLink[];
+      latencyMatrix: Array<{
+        popId: string;
+        popCode: string;
+        popName: string;
+        bdixMs: number;
+        ggcMetaMs: number;
+        singaporeIigMs: number;
+        pubgValorantMs: number;
+      }>;
+      rogueAlerts: RogueSharingAlert[];
+      walledGardenConfig: WalledGardenConfig;
+      whatsappReminderLogs: WhatsappReminderLog[];
+      churnRisks: ChurnRiskRecord[];
+      retentionActions: RetentionActionRecord[];
+      scheduledMaintenances: ScheduledMaintenanceWindow[];
+      lookingGlassTargets: Array<{ key: string; label: string; host: string; asn: string }>;
+    }>('/api/free-suite/overview', {}, token),
+
+  runLookingGlassProbe: (
+    token: string,
+    payload: { popId: string; targetKey: string; probeType: 'ping' | 'traceroute' | 'bgp' }
+  ) =>
+    apiFetch<{ result: LookingGlassProbeResult }>(
+      '/api/free-suite/looking-glass',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  switchIigUpstream: (token: string, id: string) =>
+    apiFetch<{ iigUpstreams: IigUpstreamLink[]; message: string }>(
+      `/api/free-suite/iig/${id}/switch`,
+      { method: 'POST', body: JSON.stringify({}) },
+      token
+    ),
+
+  runRogueSharingAction: (
+    token: string,
+    id: string,
+    action: 'bind-mac' | 'apply-fup' | 'night-boost' | 'clear'
+  ) =>
+    apiFetch<{ alert: RogueSharingAlert; message: string }>(
+      `/api/free-suite/rogue/${id}/action`,
+      { method: 'POST', body: JSON.stringify({ action }) },
+      token
+    ),
+
+  updateWalledGardenConfig: (token: string, payload: Partial<WalledGardenConfig>) =>
+    apiFetch<{ config: WalledGardenConfig; message: string }>(
+      '/api/free-suite/walled-garden/config',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  runWalledGardenAction: (
+    token: string,
+    payload: { userId: string; actionType: 'WhatsApp Notice' | 'toggle-grace'; language?: 'bn' | 'en' }
+  ) =>
+    apiFetch<{ log: WhatsappReminderLog; config: WalledGardenConfig; message: string }>(
+      '/api/free-suite/walled-garden/action',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  runChurnRetentionAction: (
+    token: string,
+    payload: { userId: string; offerType: RetentionActionRecord['offerType'] }
+  ) =>
+    apiFetch<{ record: RetentionActionRecord; churnRisks: ChurnRiskRecord[]; message: string }>(
+      '/api/free-suite/churn/action',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  createScheduledMaintenance: (
+    token: string,
+    payload: {
+      popId: string;
+      title: string;
+      category: ScheduledMaintenanceWindow['category'];
+      impactLevel: ScheduledMaintenanceWindow['impactLevel'];
+      scheduledStart: string;
+      scheduledEnd: string;
+      status?: 'Scheduled' | 'In Progress';
+      publicNote: string;
+    }
+  ) =>
+    apiFetch<{ maintenance: ScheduledMaintenanceWindow; message: string }>(
+      '/api/free-suite/maintenance',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateScheduledMaintenanceStatus: (
+    token: string,
+    id: string,
+    status: ScheduledMaintenanceWindow['status']
+  ) =>
+    apiFetch<{ maintenance: ScheduledMaintenanceWindow; message: string }>(
+      `/api/free-suite/maintenance/${id}`,
+      { method: 'PATCH', body: JSON.stringify({ status }) },
+      token
+    ),
+
+  // --- TECHNICAL RECRUITMENT & MULTI-STAGE INTERVIEW PORTAL ---
+  getInterviewTracks: () =>
+    apiFetch<{ companyName: string; stageConfigs: InterviewStageConfig[] }>('/api/interview/tracks'),
+
+  startCandidateInterview: (payload: {
+    fullName: string;
+    phone: string;
+    accessCode: string;
+    targetRole: RecruitmentRole;
+  }) =>
+    apiFetch<{
+      candidateToken: string;
+      attempt: InterviewAttempt;
+      roleStages: InterviewStageConfig[];
+      currentStageConfig: InterviewStageConfig;
+      questions: CandidateInterviewQuestion[];
+    }>('/api/interview/start', { method: 'POST', body: JSON.stringify(payload) }),
+
+  logCandidateTabSwitch: (candidateToken: string, reason: string) =>
+    apiFetch<{ tabSwitchCount: number; tabSwitchLogs: string[] }>(
+      '/api/interview/tab-switch',
+      { method: 'POST', body: JSON.stringify({ reason }) },
+      candidateToken
+    ),
+
+  submitInterviewStage: (
+    candidateToken: string,
+    payload: {
+      stageNumber: number;
+      timeTakenSec: number;
+      answers: Record<string, number | string>;
+    }
+  ) =>
+    apiFetch<{
+      completed: boolean;
+      lastStageResult: InterviewStageSubmission;
+      attempt: InterviewAttempt;
+      nextStageConfig?: InterviewStageConfig;
+      nextQuestions?: CandidateInterviewQuestion[];
+    }>('/api/interview/submit-stage', { method: 'POST', body: JSON.stringify(payload) }, candidateToken),
+
+  getRecruitmentOverview: (token: string) =>
+    apiFetch<{
+      stageConfigs: InterviewStageConfig[];
+      questions: InterviewQuestion[];
+      accessCodes: InterviewAccessCode[];
+      attempts: InterviewAttempt[];
+    }>('/api/recruitment/overview', {}, token),
+
+  generateInterviewCode: (
+    token: string,
+    payload: { targetRole: RecruitmentRole | 'any'; candidateHint?: string }
+  ) =>
+    apiFetch<{ accessCode: InterviewAccessCode; message: string }>(
+      '/api/recruitment/codes',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  revokeInterviewCode: (token: string, id: string) =>
+    apiFetch<{ accessCode: InterviewAccessCode; message: string }>(
+      `/api/recruitment/codes/${id}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  createInterviewQuestion: (
+    token: string,
+    payload: {
+      role: RecruitmentRole;
+      stageNumber: number;
+      kind: InterviewQuestionKind;
+      prompt: string;
+      codeContext?: string;
+      options?: string[];
+      correctOptionIndex?: number;
+      expectedCliKeywords?: string[];
+      points: number;
+    }
+  ) =>
+    apiFetch<{ question: InterviewQuestion; message: string }>(
+      '/api/recruitment/questions',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateInterviewQuestion: (
+    token: string,
+    id: string,
+    payload: Partial<InterviewQuestion>
+  ) =>
+    apiFetch<{ question: InterviewQuestion; message: string }>(
+      `/api/recruitment/questions/${id}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteInterviewQuestion: (token: string, id: string) =>
+    apiFetch<{ deleted: boolean; message: string }>(
+      `/api/recruitment/questions/${id}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  updateInterviewStageConfig: (
+    token: string,
+    payload: { role: RecruitmentRole; stageNumber: number; passingPct: number; durationMinutes: number }
+  ) =>
+    apiFetch<{ stageConfig: InterviewStageConfig; message: string }>(
+      '/api/recruitment/stage-config',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  setInterviewAttemptDecision: (
+    token: string,
+    id: string,
+    payload: { decision: InterviewAttempt['decision']; hrNotes?: string }
+  ) =>
+    apiFetch<{ attempt: InterviewAttempt; message: string }>(
+      `/api/recruitment/attempts/${id}/decision`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+
+  // --- ISP ACADEMY & INTERACTIVE NETWORK LAB HUB ---
+  getAcademyOverview: (token: string) =>
+    apiFetch<{
+      guides: AcademyGuide[];
+      quizQuestions: AcademyStaffQuizQuestion[];
+      myCertifications: AcademyCertificationRecord[];
+      myChecklistProgress: AcademyChecklistProgress[];
+      allCertifications: AcademyCertificationRecord[];
+      technicalStaff: Array<{
+        id: string;
+        name: string;
+        employeeCode?: string;
+        role: PortalRole;
+        assignedPopName: string;
+      }>;
+      canManage: boolean;
+    }>('/api/academy/overview', {}, token),
+
+  createAcademyGuide: (
+    token: string,
+    payload: {
+      trackId: AcademyTrackId;
+      title: string;
+      category: string;
+      contentType: AcademyContentType;
+      difficulty: 'Foundational' | 'Intermediate' | 'Advanced';
+      summary: string;
+      shellType?: AcademyShellType;
+      cliCommands?: string;
+      steps?: string[];
+      tags?: string[];
+    }
+  ) =>
+    apiFetch<{ guide: AcademyGuide; message: string }>(
+      '/api/academy/guides',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateAcademyGuide: (
+    token: string,
+    id: string,
+    payload: Partial<{
+      trackId: AcademyTrackId;
+      title: string;
+      category: string;
+      contentType: AcademyContentType;
+      difficulty: 'Foundational' | 'Intermediate' | 'Advanced';
+      summary: string;
+      shellType?: AcademyShellType;
+      cliCommands?: string;
+      steps?: string[];
+      tags?: string[];
+    }>
+  ) =>
+    apiFetch<{ guide: AcademyGuide; message: string }>(
+      `/api/academy/guides/${id}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteAcademyGuide: (token: string, id: string) =>
+    apiFetch<{ deleted: boolean; message: string }>(
+      `/api/academy/guides/${id}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  saveAcademyChecklistProgress: (token: string, guideId: string, completedIndices: number[]) =>
+    apiFetch<{ guideId: string; completedIndices: number[]; updatedAt: string }>(
+      `/api/academy/checklists/${guideId}`,
+      { method: 'POST', body: JSON.stringify({ completedIndices }) },
+      token
+    ),
+
+  submitAcademyQuiz: (
+    token: string,
+    trackId: AcademyTrackId,
+    answers: Record<string, number>
+  ) =>
+    apiFetch<{
+      record: AcademyCertificationRecord;
+      feedback: Array<{
+        questionId: string;
+        pickedIndex: number;
+        correctOptionIndex: number;
+        isCorrect: boolean;
+        explanation: string;
+      }>;
+      message: string;
+    }>(
+      `/api/academy/quiz/${trackId}/submit`,
+      { method: 'POST', body: JSON.stringify({ answers }) },
+      token
+    ),
+
+  // --- FEATURE FLAGS & 6 ADVANCED GROWTH / OPS MODULES ---
+  getFeatureFlags: (token: string) =>
+    apiFetch<{ featureFlags: FeatureFlagsConfig }>('/api/growth/flags', {}, token),
+
+  updateFeatureFlags: (token: string, payload: Partial<FeatureFlagsConfig>) =>
+    apiFetch<{ featureFlags: FeatureFlagsConfig; message: string }>(
+      '/api/growth/flags',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  getGrowthOverview: (token: string) =>
+    apiFetch<{
+      featureFlags: FeatureFlagsConfig;
+      canManageFlags?: boolean;
+      canUseRoi?: boolean;
+      slaCompensations?: SlaCompensationEvent[];
+      nocShiftRoster?: NocShiftEntry[];
+      nocHandoverLogs?: NocHandoverLog[];
+      referralRecords?: ClientReferralRecord[];
+      turboBoostRequests?: TurboBoostRequest[];
+      expansionRoiScenarios?: PopExpansionScenario[];
+      myReferralCode?: string;
+      myReferrals?: ClientReferralRecord[];
+      myTurboBoosts?: TurboBoostRequest[];
+      subscriber?: {
+        userId: string;
+        fullName: string;
+        status: string;
+        speedMbps: number;
+        packageName: string;
+        monthlyFee: number;
+        dueAmount: number;
+        onuRxDbm: number;
+        popId?: string;
+        nextBillingDate?: string;
+      } | null;
+    }>('/api/growth/overview', {}, token),
+
+  applySlaCompensation: (
+    token: string,
+    payload: {
+      popId: string;
+      incidentTitle: string;
+      downtimeHours: number;
+      validityExtensionDays: number;
+      corporateCreditPct: number;
+    }
+  ) =>
+    apiFetch<{ event: SlaCompensationEvent; message: string }>(
+      '/api/growth/sla-compensate',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  lookupQrAsset: (token: string, code: string) =>
+    apiFetch<{
+      assetType: string;
+      code: string;
+      title: string;
+      status: string;
+      details: Array<{ label: string; value: string }>;
+      connectedSubscribers: Array<{
+        userId: string;
+        fullName: string;
+        onuRxDbm: number;
+        opticalHealth: string;
+        status: string;
+      }>;
+    }>(`/api/growth/qr-lookup/${encodeURIComponent(code)}`, {}, token),
+
+  updateNocShift: (
+    token: string,
+    id: string,
+    payload: Partial<Pick<NocShiftEntry, 'nocOperatorName' | 'nocPhone' | 'onCallFieldEngineer' | 'fieldPhone' | 'popCoverage' | 'status'>>
+  ) =>
+    apiFetch<{ shift: NocShiftEntry; message: string }>(
+      `/api/growth/shifts/${id}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  createNocHandover: (
+    token: string,
+    payload: {
+      fromShift: string;
+      toShift: string;
+      openCriticalTickets: number;
+      lowBatteryPops: string;
+      pendingInstallsCount: number;
+      handoverNotes: string;
+    }
+  ) =>
+    apiFetch<{ handover: NocHandoverLog; message: string }>(
+      '/api/growth/handovers',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  acknowledgeNocHandover: (token: string, id: string) =>
+    apiFetch<{ handover: NocHandoverLog; message: string }>(
+      `/api/growth/handovers/${id}/ack`,
+      { method: 'POST' },
+      token
+    ),
+
+  runClientSelfDiagnosis: (
+    token: string,
+    payload: { symptom: string; autoCreateTicket?: boolean; userId?: string }
+  ) =>
+    apiFetch<{
+      diagnosis: {
+        headline: string;
+        severity: 'ok' | 'warning' | 'critical';
+        recommendedAction: string;
+        onuRxDbm: number;
+        accountStatus: string;
+        speedMbps: number;
+        activeOutage: string | null;
+        ticketEligible: boolean;
+        createdTicketId?: string;
+      };
+    }>(
+      '/api/growth/client/diagnose',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  submitClientReferral: (token: string, payload: { friendName: string; friendPhone: string }) =>
+    apiFetch<{ referral: ClientReferralRecord; message: string }>(
+      '/api/growth/client/referrals',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  creditClientReferral: (token: string, id: string) =>
+    apiFetch<{ referral: ClientReferralRecord; message: string }>(
+      `/api/growth/referrals/${id}/credit`,
+      { method: 'PATCH' },
+      token
+    ),
+
+  activateClientTurboBoost: (
+    token: string,
+    payload: { requestType: '24h Turbo Boost' | 'Next-Month Package Switch'; targetSpeedMbps: number }
+  ) =>
+    apiFetch<{ boost: TurboBoostRequest; message: string }>(
+      '/api/growth/client/turbo-boost',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  revertTurboBoost: (token: string, id: string) =>
+    apiFetch<{ boost: TurboBoostRequest; message: string }>(
+      `/api/growth/turbo-boost/${id}/revert`,
+      { method: 'PATCH' },
+      token
+    ),
+
+  savePopRoiScenario: (
+    token: string,
+    payload: {
+      popProposedName: string;
+      district: string;
+      capexBdt: number;
+      monthlyOpexBdt: number;
+      avgArpuBdt: number;
+      targetSubscribers12m: number;
+    }
+  ) =>
+    apiFetch<{ scenario: PopExpansionScenario; message: string }>(
+      '/api/growth/roi-scenarios',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deletePopRoiScenario: (token: string, id: string) =>
+    apiFetch<{ deleted: boolean; message: string }>(
+      `/api/growth/roi-scenarios/${id}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  // --- ADVANCED CARRIER NOC SUITE (5 FEATURE-GATED MODULES) ---
+  getCarrierOverview: (token: string) =>
+    apiFetch<{
+      featureFlags: FeatureFlagsConfig;
+      ddosIncidents: DdosAttackIncident[];
+      ipamSubnets: IpamSubnetBlock[];
+      cgnatSessions: CgnatMappingSession[];
+      iptvChannels: IptvMulticastChannel[];
+      voipTrunks: VoipSipTrunk[];
+      popEnergyUnits: PopEnergyTelemetry[];
+      routerDriftAudits: RouterConfigDriftAudit[];
+    }>('/api/carrier/overview', {}, token),
+
+  simulateDdosIncident: (
+    token: string,
+    payload: {
+      popId: string;
+      targetPrefix: string;
+      attackVector: DdosAttackIncident['attackVector'];
+      peakGbps: number;
+      sourceAsnSummary?: string;
+    }
+  ) =>
+    apiFetch<{ incident: DdosAttackIncident; message: string }>(
+      '/api/carrier/ddos/simulate',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  mitigateDdosIncident: (
+    token: string,
+    id: string,
+    action: 'rtbh-blackhole' | 'scrubbing' | 'release'
+  ) =>
+    apiFetch<{ incident: DdosAttackIncident; message: string }>(
+      `/api/carrier/ddos/${id}/mitigate`,
+      { method: 'POST', body: JSON.stringify({ action }) },
+      token
+    ),
+
+  createIpamSubnet: (
+    token: string,
+    payload: {
+      cidr: string;
+      popId: string;
+      vlanId: number;
+      gateway?: string;
+      purpose: IpamSubnetBlock['purpose'];
+      totalIps?: number;
+      assignedTo: string;
+    }
+  ) =>
+    apiFetch<{ subnet: IpamSubnetBlock; message: string }>(
+      '/api/carrier/ipam/subnets',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  allocateIpamSubnet: (token: string, id: string, mode: 'allocate' | 'release') =>
+    apiFetch<{ subnet: IpamSubnetBlock; message: string }>(
+      `/api/carrier/ipam/subnets/${id}/allocate`,
+      { method: 'POST', body: JSON.stringify({ mode }) },
+      token
+    ),
+
+  lookupCgnatSessions: (token: string, query: string) =>
+    apiFetch<{ sessions: CgnatMappingSession[] }>(
+      `/api/carrier/cgnat/lookup?q=${encodeURIComponent(query)}`,
+      {},
+      token
+    ),
+
+  runIptvChannelAction: (
+    token: string,
+    id: string,
+    action: 'switch-encoder' | 'restart-stream'
+  ) =>
+    apiFetch<{ channel: IptvMulticastChannel; message: string }>(
+      `/api/carrier/iptv/${id}/action`,
+      { method: 'POST', body: JSON.stringify({ action }) },
+      token
+    ),
+
+  resetVoipTrunk: (token: string, id: string) =>
+    apiFetch<{ trunk: VoipSipTrunk; message: string }>(
+      `/api/carrier/voip/${id}/reset`,
+      { method: 'POST' },
+      token
+    ),
+
+  runPopEnergyAction: (
+    token: string,
+    id: string,
+    payload: { action: 'refuel' | 'solar-priority' | 'dg-test'; liters?: number }
+  ) =>
+    apiFetch<{ unit: PopEnergyTelemetry; message: string }>(
+      `/api/carrier/energy/${id}/action`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  runFleetDriftAudit: (token: string) =>
+    apiFetch<{ audits: RouterConfigDriftAudit[]; message: string }>(
+      '/api/carrier/drift/audit-fleet',
+      { method: 'POST' },
+      token
+    ),
+
+  remediateRouterDrift: (token: string, id: string) =>
+    apiFetch<{ audit: RouterConfigDriftAudit; message: string }>(
+      `/api/carrier/drift/${id}/remediate`,
+      { method: 'POST' },
+      token
+    ),
 };
 
 // --- SOFTWARE COMPANY OWNER PORTAL (/master-owner) API ---
@@ -1294,6 +2229,37 @@ export const masterOwnerApi = {
       { method: 'POST', body: JSON.stringify({ revoked }) },
       token
     ),
+
+  getGrowthControl: (token: string) =>
+    apiFetch<{
+      featureFlags: FeatureFlagsConfig;
+      expansionRoiScenarios: PopExpansionScenario[];
+    }>('/api/master-owner/growth', {}, token),
+
+  updateFeatureFlags: (token: string, payload: Partial<FeatureFlagsConfig>) =>
+    apiFetch<{ featureFlags: FeatureFlagsConfig; message: string }>(
+      '/api/master-owner/feature-flags',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  saveRoiScenario: (
+    token: string,
+    payload: {
+      popProposedName: string;
+      district: string;
+      capexBdt: number;
+      monthlyOpexBdt: number;
+      avgArpuBdt: number;
+      targetSubscribers12m: number;
+    }
+  ) =>
+    apiFetch<{ scenario: PopExpansionScenario; message: string }>(
+      '/api/master-owner/roi-scenarios',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
 };
+
 
 

@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Eye,
   EyeOff,
+  GraduationCap,
   Info,
   KeyRound,
   Lock,
@@ -22,6 +23,8 @@ interface LoginPage3DProps {
   busy: boolean;
   onLogin: (userId: string, password: string, totpCode?: string) => Promise<void>;
   onSetupMaster: (passcode: string) => Promise<void>;
+  onOpenPublicStatus?: () => void;
+  onOpenInterview?: () => void;
 }
 
 const ROLE_PRESETS: Array<{
@@ -50,6 +53,8 @@ export const LoginPage3D: React.FC<LoginPage3DProps> = ({
   busy,
   onLogin,
   onSetupMaster,
+  onOpenPublicStatus,
+  onOpenInterview,
 }) => {
   const [userId, setUserId] = useState('');
   const [password, setPassword] = useState('');
@@ -58,6 +63,16 @@ export const LoginPage3D: React.FC<LoginPage3DProps> = ({
   const [setupPasscode, setSetupPasscode] = useState('');
   const [setupConfirm, setSetupConfirm] = useState('');
   const [localError, setLocalError] = useState('');
+  const [headDirectoryUnlocked, setHeadDirectoryUnlocked] = useState<boolean>(() => {
+    if (typeof window === 'undefined') return false;
+    const p = window.location.pathname.toLowerCase();
+    return p === '/head' || p.startsWith('/head/') || p === '/system-master';
+  });
+
+  const isHeadTyped = ['HEAD-01', 'HEAD', 'SYSTEM', 'MASTER'].includes(
+    userId.trim().toUpperCase()
+  );
+  const showHeadRoleDirectory = headDirectoryUnlocked || isHeadTyped;
 
   const companyName = activeTenant?.companyName || 'Alo Communications';
   const brandColor = activeTenant?.primaryColor || '#06b6d4';
@@ -240,8 +255,14 @@ export const LoginPage3D: React.FC<LoginPage3DProps> = ({
                       id="login-user-id"
                       type="text"
                       value={userId}
-                      onChange={(e) => setUserId(e.target.value)}
-                      placeholder="e.g. HEAD-01, SYS-01, NOC-01, ENG-04, FC-1001"
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setUserId(val);
+                        if (['HEAD-01', 'HEAD', 'SYSTEM', 'MASTER'].includes(val.trim().toUpperCase())) {
+                          setHeadDirectoryUnlocked(true);
+                        }
+                      }}
+                      placeholder="Enter your assigned User ID"
                       autoComplete="username"
                       autoFocus
                       className="w-full rounded-xl border border-slate-700/80 bg-[#050c19]/90 py-2.5 pl-10 pr-3.5 font-mono text-sm text-white placeholder-slate-500 transition-colors focus:border-cyan-400 focus:outline-none"
@@ -325,13 +346,24 @@ export const LoginPage3D: React.FC<LoginPage3DProps> = ({
                     : 'Sign In'}
               </span>
             </button>
+
+            {!needsMasterSetup && onOpenInterview && (
+              <button
+                type="button"
+                onClick={onOpenInterview}
+                className="flex w-full items-center justify-center gap-2 rounded-xl border border-cyan-500/40 bg-cyan-500/10 px-4 py-2.5 text-xs font-bold text-cyan-200 transition-colors hover:border-cyan-400/70 hover:bg-cyan-500/20"
+              >
+                <GraduationCap className="h-4 w-4 text-emerald-400" />
+                <span>Candidate Technical Interview / Assessment</span>
+              </button>
+            )}
           </form>
 
-          {/* Compact Role ID Quick-Select Directory (populates User ID only; user enters credentials) */}
-          {!needsMasterSetup && (
+          {/* Head of Operations ONLY Role ID Quick-Select Directory */}
+          {!needsMasterSetup && showHeadRoleDirectory && (
             <div className="mt-5 border-t border-slate-800/80 pt-4">
               <div className="mb-2 flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-slate-400">
-                <span>Role Directory (Click to Fill ID)</span>
+                <span>Role Directory (Head Ops Only)</span>
                 <span className="text-cyan-400/80">8 Portals</span>
               </div>
               <div className="grid grid-cols-4 gap-1.5">
@@ -371,9 +403,21 @@ export const LoginPage3D: React.FC<LoginPage3DProps> = ({
         <span className="font-mono">
           Strict RBAC Enforcement · Super Admins Only Cross-Portal Access
         </span>
-        <span className="font-mono text-slate-500">
-          {activeTenant?.customDomain || 'Enterprise Fiber OSS / BSS'}
-        </span>
+        <div className="flex items-center gap-4">
+          {onOpenPublicStatus && (
+            <button
+              type="button"
+              onClick={onOpenPublicStatus}
+              className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-emerald-400 hover:text-emerald-300 hover:underline"
+            >
+              <Radio className="h-3.5 w-3.5" />
+              <span>Live Network Status (/status)</span>
+            </button>
+          )}
+          <span className="font-mono text-slate-500">
+            {activeTenant?.customDomain || 'Enterprise Fiber OSS / BSS'}
+          </span>
+        </div>
       </footer>
     </div>
   );

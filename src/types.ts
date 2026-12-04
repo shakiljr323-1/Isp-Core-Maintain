@@ -55,11 +55,14 @@ export interface SupportTicket {
   userId: string;
   subscriberName: string;
   category: 'Slow Speed' | 'LOS / Fiber Cut' | 'Line Unblock' | 'ONU Installation' | 'Billing Query' | 'Router Setup';
+  priority?: 'Standard' | 'Critical' | 'Corporate';
   message: string;
   status: 'Open' | 'In Progress' | 'Resolved';
   assignedTo: string;
   splitterCode?: string;
   splitterLocation?: string;
+  acknowledgedBy?: string;
+  acknowledgedAt?: string;
   createdAt: string;
 }
 
@@ -93,6 +96,14 @@ export interface MikrotikRouter {
   activePppoeSessions: number;
   lastSyncedAt: string;
   zone: string;
+  popId?: string;
+  routerRole?: 'Core BGP' | 'PPPoE NAS' | 'Failover NAS';
+  ramPct?: number;
+  liveRxGbps?: number;
+  liveTxGbps?: number;
+  failoverPartnerId?: string;
+  failoverActive?: boolean;
+  lastConfigBackupAt?: string;
 }
 
 export interface OltDevice {
@@ -111,6 +122,9 @@ export interface OltDevice {
   location: string;
   latitude?: number;
   longitude?: number;
+  popId?: string;
+  temperatureC?: number;
+  ponPortCapacity?: number;
 }
 
 export interface OpticalSplitter {
@@ -128,6 +142,7 @@ export interface OpticalSplitter {
   latitude: number;
   longitude: number;
   notes: string;
+  popId?: string;
 }
 
 export type FieldAssetKind = 'TJ Box' | 'Pole';
@@ -886,6 +901,25 @@ export interface WorkspaceData {
   splitter?: OpticalSplitter | null;
   olt?: { id: string; name: string; ponType: string; status: string } | null;
   routerName?: string;
+  // ISP Movie & FTP Media Server
+  mediaServer?: MediaServerConfig;
+  mediaCatalog?: MediaCatalogItem[];
+  mediaAccess?: MediaAccessStatus;
+  // Telco-Grade Enterprise Modules (2-Stage Onboarding, Corporate Quotations, Dark Fiber Leases)
+  connectionOrders?: ConnectionOrder[];
+  corporateQuotations?: CorporateQuotation[];
+  darkFiberLeases?: DarkFiberLease[];
+  // Unified National Multi-POP Architecture
+  assignedPopId?: string;
+  assignedPopName?: string;
+  popBulkLogs?: PopBulkActionLog[];
+  massOutageAlerts?: MassOutageAlert[];
+  iigUpstreams?: IigUpstreamLink[];
+  rogueAlerts?: RogueSharingAlert[];
+  walledGardenConfig?: WalledGardenConfig;
+  whatsappReminderLogs?: WhatsappReminderLog[];
+  retentionActions?: RetentionActionRecord[];
+  scheduledMaintenances?: ScheduledMaintenanceWindow[];
 }
 
 export interface PublicBillLookup {
@@ -1102,4 +1136,753 @@ export interface MikrotikThroughputSnapshot {
   splitters: Record<string, NodeThroughputMetric>;
   subscribers: Record<string, NodeThroughputMetric>;
 }
+
+export type MediaServerEngine = 'Jellyfin' | 'Plex' | 'Emby' | 'BDIX FTP';
+export type MediaItemCategory = 'Movie' | 'Series';
+export type MediaQualityLabel = '4K UHD' | 'HDR10' | '1080p BluRay' | '1080p WEB-DL';
+
+export interface MediaServerConfig {
+  enabled: boolean;
+  serverName: string;
+  engine: MediaServerEngine;
+  serverUrl: string;
+  ftpUrl: string;
+  status: 'Online' | 'Offline';
+  bdixBoostMbps: number;
+  bdixTagline: string;
+  activeStreams: number;
+  latencyMs: number;
+  storageTb: number;
+  totalTitles: number;
+  lastCheckedAt: string;
+}
+
+export interface MediaCatalogItem {
+  id: string;
+  title: string;
+  type: MediaItemCategory;
+  year: number;
+  genre: string;
+  rating: string;
+  quality: MediaQualityLabel;
+  fileSize: string;
+  duration: string;
+  language: string;
+  posterUrl: string;
+  synopsis: string;
+  watchUrl: string;
+  downloadUrl: string;
+  featured: boolean;
+  addedAt: string;
+}
+
+export interface MediaAccessStatus {
+  allowed: boolean;
+  billingState: 'Active' | 'Expired' | 'Suspended';
+  notice: string;
+  detail: string;
+}
+
+export type ConnectionOrderStatus = 'Pending Technical Setup' | 'Active' | 'Cancelled';
+export type FiberCoreColor =
+  | 'Blue (Core 1)'
+  | 'Orange (Core 2)'
+  | 'Green (Core 3)'
+  | 'Brown (Core 4)'
+  | 'Slate (Core 5)'
+  | 'White (Core 6)'
+  | 'Red (Core 7)'
+  | 'Black (Core 8)'
+  | 'Yellow (Core 9)'
+  | 'Violet (Core 10)'
+  | 'Rose (Core 11)'
+  | 'Aqua (Core 12)';
+
+export interface ConnectionOrder {
+  id: string;
+  orderNo: string;
+  fullName: string;
+  phone: string;
+  alternatePhone?: string;
+  email?: string;
+  fullAddress: string;
+  targetPopId: string;
+  targetPopName: string;
+  packageId: string;
+  packageName: string;
+  speedMbps: number;
+  monthlyBillBdt: number;
+  nidNumber?: string;
+  nidOcrVerified?: boolean;
+  latitude?: number;
+  longitude?: number;
+  remarks?: string;
+  submittedById: string;
+  submittedByCode: string;
+  submittedByName: string;
+  assignedEngineerId?: string;
+  assignedEngineerName?: string;
+  status: ConnectionOrderStatus;
+  createdAt: string;
+  connectionMode?: 'PPPoE' | 'Static IP';
+  pppoeUsername?: string;
+  staticIp?: string;
+  gatewaySubnet?: string;
+  splitterId?: string;
+  splitterCode?: string;
+  coreColor?: FiberCoreColor;
+  onuMac?: string;
+  activatedSubscriberId?: string;
+  activatedUserId?: string;
+  activatedById?: string;
+  activatedByName?: string;
+  activatedAt?: string;
+}
+
+export interface CorporateQuotation {
+  id: string;
+  quoteNo: string;
+  clientName: string;
+  contactPerson: string;
+  contactPhone: string;
+  contactEmail?: string;
+  branchAddress: string;
+  branchCity: string;
+  branchLat: number;
+  branchLng: number;
+  serviceType: 'Corporate DIA' | 'Point-to-Point Data' | 'Bank Branch Redundant' | 'Dedicated BDIX + IIG';
+  cirMbps: number;
+  mirMbps: number;
+  contractMonths: number;
+  otcSetupBdt: number;
+  monthlyRateBdt: number;
+  vatPct: number;
+  aitPct: number;
+  vatAmountBdt: number;
+  aitAmountBdt: number;
+  monthlyTotalBdt: number;
+  firstMonthPayableBdt: number;
+  nearestPopId: string;
+  nearestPopCode: string;
+  nearestPopName: string;
+  nearestPopDistanceKm: number;
+  recommendedCarrier: TransmissionCarrier;
+  feasibilityStatus: 'Feasible — Direct POP' | 'Feasible via NTTN' | 'Field Survey Required';
+  estimatedLeadTimeDays: number;
+  slaUptimePct: string;
+  preparedByName: string;
+  preparedByCode: string;
+  notes?: string;
+  createdAt: string;
+}
+
+export type DarkFiberDirection = 'Leased-In' | 'Leased-Out';
+
+export interface DarkFiberLease {
+  id: string;
+  leaseCode: string;
+  direction: DarkFiberDirection;
+  partnerCarrier: string;
+  fromPopOrCity: string;
+  toPopOrCity: string;
+  cableId: string;
+  coreNumber: number;
+  coreColor: FiberCoreColor;
+  coreCount: number;
+  distanceKm: number;
+  monthlyRateBdt: number;
+  contractStartDate: string;
+  contractExpiryDate: string;
+  status: 'Active' | 'Expiring Soon' | 'Expired' | 'Maintenance';
+  otdrLossDb?: number;
+  notes?: string;
+  updatedAt: string;
+}
+
+export interface PopBulkActionLog {
+  id: string;
+  actionType: 'Config Backup (.rsc)' | 'Profile & BDIX Queue Push' | 'Failover Switch';
+  targetPopId: string;
+  targetPopName: string;
+  affectedRouters: string[];
+  summary: string;
+  executedBy: string;
+  createdAt: string;
+}
+
+export interface MassOutageAlert {
+  id: string;
+  popId: string;
+  popName: string;
+  oltId: string;
+  oltName: string;
+  ponPort: string;
+  affectedOnuCount: number;
+  cause: 'Trunk Fiber Cut (LOS)' | 'POP Power Outage (Dying Gasp)' | 'Splitter Drop';
+  severity: 'Critical' | 'Warning';
+  status: 'Active' | 'Acknowledged';
+  detectedAt: string;
+  acknowledgedBy?: string;
+  acknowledgedAt?: string;
+  summary: string;
+}
+
+export interface PopFinancialSummary {
+  popId: string;
+  popCode: string;
+  popName: string;
+  city: string;
+  status: PopStation['status'];
+  onlineRouters: number;
+  totalRouters: number;
+  activeOlts: number;
+  totalOlts: number;
+  onlineOnus: number;
+  offlineOnus: number;
+  totalThroughputGbps: number;
+  upsBackupHours: number;
+  acMainsStatus: string;
+  batteryPct: number;
+  monthlyRevenueBdt: number;
+  collectedRevenueBdt: number;
+  bandwidthOpexBdt: number;
+  darkFiberOpexBdt: number;
+  powerColoOpexBdt: number;
+  totalOpexBdt: number;
+  netProfitBdt: number;
+  profitMarginPct: number;
+  assignedStaffCount: number;
+}
+
+export interface IigUpstreamLink {
+  id: string;
+  providerName: string;
+  asNumber: string;
+  circuitType: 'Primary IIG' | 'Backup IIG' | 'BDIX Peering' | 'GGC / Meta Cache';
+  popId: string;
+  capacityGbps: number;
+  liveUtilizationGbps: number;
+  avgLatencyMs: number;
+  packetLossPct: number;
+  bgpLocalPref: number;
+  status: 'Active' | 'Standby' | 'Degraded';
+  lastSwitchedAt?: string;
+}
+
+export interface LookingGlassProbeResult {
+  popId: string;
+  popName: string;
+  targetKey: string;
+  targetLabel: string;
+  targetHost: string;
+  probeType: 'ping' | 'traceroute' | 'bgp';
+  avgRttMs: number;
+  minRttMs: number;
+  maxRttMs: number;
+  packetLossPct: number;
+  activeUpstream: string;
+  asPath: string;
+  hops: Array<{ hop: number; router: string; ip: string; rttMs: number; asn: string }>;
+  executedAt: string;
+}
+
+export interface RogueSharingAlert {
+  id: string;
+  userId: string;
+  subscriberName: string;
+  popId: string;
+  popName: string;
+  packageName: string;
+  detectedMac: string;
+  macFlapCount24h: number;
+  natSessionsCount: number;
+  ttlMismatchDetected: boolean;
+  estimatedSubRouters: number;
+  macBound: boolean;
+  fupPolicy: 'None' | 'FUP 50% Throttle' | 'Night Boost (2x 1AM-7AM)';
+  riskLevel: 'High' | 'Medium' | 'Low';
+  status: 'Flagged' | 'MAC Bound' | 'FUP Throttled' | 'Cleared';
+  lastDetectedAt: string;
+  actionNotes?: string;
+}
+
+export interface WalledGardenConfig {
+  enabled: boolean;
+  gracePeriodDays: number;
+  graceSpeedLimit: string;
+  redirectPortalUrl: string;
+  language: 'bn' | 'en';
+  whatsappTemplateBn: string;
+  whatsappTemplateEn: string;
+  graceUserIds: string[];
+  updatedAt: string;
+}
+
+export interface WhatsappReminderLog {
+  id: string;
+  userId: string;
+  subscriberName: string;
+  phone: string;
+  dueAmount: number;
+  language: 'bn' | 'en';
+  actionType: 'WhatsApp Notice' | 'Grace Mode Enabled' | 'Grace Mode Cleared';
+  executedBy: string;
+  createdAt: string;
+}
+
+export interface ChurnRiskRecord {
+  userId: string;
+  fullName: string;
+  phone: string;
+  popId: string;
+  popName: string;
+  packageName: string;
+  monthlyFee: number;
+  riskScore: number;
+  riskTier: 'High' | 'Medium' | 'Low';
+  reasons: string[];
+  recentTicketsCount: number;
+  rxPowerDbm: number;
+  dueAmount: number;
+  lastRetentionAction?: string;
+}
+
+export interface RetentionActionRecord {
+  id: string;
+  userId: string;
+  subscriberName: string;
+  popId: string;
+  offerType: 'Free 7-Day Speed Boost' | 'Proactive Fiber Check' | '10% Loyalty Credit';
+  summary: string;
+  executedBy: string;
+  createdAt: string;
+}
+
+export interface ScheduledMaintenanceWindow {
+  id: string;
+  popId: string;
+  popName: string;
+  title: string;
+  category: 'Core Fiber Splicing' | 'OLT Firmware Upgrade' | 'UPS / Power Test' | 'BGP Upstream Cutover';
+  impactLevel: 'Minor Latency' | 'Brief Disconnect (5-15m)' | 'Full POP Maintenance';
+  scheduledStart: string;
+  scheduledEnd: string;
+  status: 'Scheduled' | 'In Progress' | 'Completed';
+  publicNote: string;
+  publishedBy: string;
+  createdAt: string;
+}
+
+export interface PublicNetworkStatusPayload {
+  companyName: string;
+  overallStatus: 'All Systems Operational' | 'Partial Degradation' | 'Scheduled Maintenance Active';
+  uptimePct30d: number;
+  updatedAt: string;
+  pops: Array<{
+    popId: string;
+    popCode: string;
+    popName: string;
+    city: string;
+    status: 'Operational' | 'Battery Backup' | 'Degraded' | 'Maintenance';
+    uptimePct: number;
+    avgBdixMs: number;
+    activeIssues: number;
+  }>;
+  activeOutages: Array<{
+    id: string;
+    popName: string;
+    cause: string;
+    severity: 'Critical' | 'Warning';
+    detectedAt: string;
+    summary: string;
+    status: 'Active' | 'Acknowledged';
+  }>;
+  maintenances: ScheduledMaintenanceWindow[];
+}
+
+export type RecruitmentRole = 'support_engineer' | 'noc_engineer' | 'system_engineer';
+export type InterviewQuestionKind = 'mcq' | 'scenario' | 'cli_reading' | 'cli_sandbox';
+
+export interface InterviewStageConfig {
+  role: RecruitmentRole;
+  stageNumber: number;
+  title: string;
+  subtitle: string;
+  durationMinutes: number;
+  passingPct: number;
+}
+
+export interface InterviewQuestion {
+  id: string;
+  role: RecruitmentRole;
+  stageNumber: number;
+  kind: InterviewQuestionKind;
+  prompt: string;
+  codeContext?: string;
+  options?: string[];
+  correctOptionIndex?: number;
+  expectedCliKeywords?: string[];
+  points: number;
+  updatedAt: string;
+}
+
+export interface CandidateInterviewQuestion {
+  id: string;
+  role: RecruitmentRole;
+  stageNumber: number;
+  kind: InterviewQuestionKind;
+  prompt: string;
+  codeContext?: string;
+  options?: string[];
+  points: number;
+}
+
+export interface InterviewAccessCode {
+  id: string;
+  code: string;
+  targetRole: RecruitmentRole | 'any';
+  candidateHint?: string;
+  status: 'Unused' | 'In Use' | 'Used' | 'Revoked';
+  createdBy: string;
+  createdAt: string;
+  usedByName?: string;
+  usedAt?: string;
+}
+
+export interface InterviewCliAnswerRecord {
+  questionId: string;
+  prompt: string;
+  writtenCli: string;
+  matchedKeywords: string[];
+  autoScorePts: number;
+  maxPts: number;
+}
+
+export interface InterviewStageSubmission {
+  stageNumber: number;
+  stageTitle: string;
+  earnedPoints: number;
+  maxPoints: number;
+  scorePct: number;
+  passingPct: number;
+  passed: boolean;
+  timeTakenSec: number;
+  cliAnswers?: InterviewCliAnswerRecord[];
+  submittedAt: string;
+}
+
+export interface InterviewAttempt {
+  id: string;
+  accessCode: string;
+  candidateName: string;
+  phone: string;
+  targetRole: RecruitmentRole;
+  currentStage: number;
+  totalStages: number;
+  status: 'In Progress' | 'Completed';
+  decision: 'Pending Review' | 'Pass' | 'Hire' | 'Reject';
+  tabSwitchCount: number;
+  tabSwitchLogs: string[];
+  totalTimeSec: number;
+  overallScorePct: number;
+  stageResults: InterviewStageSubmission[];
+  hrNotes?: string;
+  decidedBy?: string;
+  decidedAt?: string;
+  startedAt: string;
+  completedAt?: string;
+}
+
+export type AcademyTrackId =
+  | 'mikrotik'
+  | 'ccna'
+  | 'linux'
+  | 'windows'
+  | 'aws'
+  | 'security'
+  | 'field_aplus';
+
+export type AcademyShellType = 'mikrotik' | 'cisco' | 'linux';
+export type AcademyContentType = 'lab_guide' | 'cli_snippet' | 'checklist' | 'sop';
+
+export interface AcademyGuide {
+  id: string;
+  trackId: AcademyTrackId;
+  title: string;
+  category: string;
+  contentType: AcademyContentType;
+  difficulty: 'Foundational' | 'Intermediate' | 'Advanced';
+  summary: string;
+  shellType?: AcademyShellType;
+  cliCommands?: string;
+  steps?: string[];
+  tags: string[];
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface AcademyStaffQuizQuestion {
+  id: string;
+  trackId: AcademyTrackId;
+  prompt: string;
+  codeContext?: string;
+  options: string[];
+}
+
+export interface AcademyCertificationRecord {
+  id: string;
+  staffId: string;
+  staffName: string;
+  employeeCode?: string;
+  role: PortalRole;
+  trackId: AcademyTrackId;
+  scorePct: number;
+  passingPct: number;
+  correctCount: number;
+  totalQuestions: number;
+  passed: boolean;
+  completedAt: string;
+}
+
+export interface AcademyChecklistProgress {
+  staffId: string;
+  guideId: string;
+  completedIndices: number[];
+  updatedAt: string;
+}
+
+export type FeatureFlagKey =
+  | 'slaCompensatorEnabled'
+  | 'qrAssetTagsEnabled'
+  | 'nocShiftHandoverEnabled'
+  | 'clientSelfDiagnosticsEnabled'
+  | 'clientReferralRewardsEnabled'
+  | 'clientTurboBoostEnabled'
+  | 'expansionRoiSimulatorEnabled'
+  | 'ddosBgpShieldEnabled'
+  | 'ipamCgnatManagerEnabled'
+  | 'iptvVoipMonitorEnabled'
+  | 'popEnergyFuelEnabled'
+  | 'configDriftAuditorEnabled';
+
+export interface FeatureFlagsConfig {
+  slaCompensatorEnabled: boolean;
+  qrAssetTagsEnabled: boolean;
+  nocShiftHandoverEnabled: boolean;
+  clientSelfDiagnosticsEnabled: boolean;
+  clientReferralRewardsEnabled: boolean;
+  clientTurboBoostEnabled: boolean;
+  expansionRoiSimulatorEnabled: boolean;
+  ddosBgpShieldEnabled: boolean;
+  ipamCgnatManagerEnabled: boolean;
+  iptvVoipMonitorEnabled: boolean;
+  popEnergyFuelEnabled: boolean;
+  configDriftAuditorEnabled: boolean;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface SlaCompensationEvent {
+  id: string;
+  popId: string;
+  popName: string;
+  incidentTitle: string;
+  downtimeHours: number;
+  validityExtensionDays: number;
+  corporateCreditPct: number;
+  affectedSubscribersCount: number;
+  totalCreditValueBdt: number;
+  appliedBy: string;
+  createdAt: string;
+}
+
+export interface NocShiftEntry {
+  id: string;
+  shiftName: 'Morning (08:00-16:00)' | 'Evening (16:00-00:00)' | 'Night (00:00-08:00)';
+  nocOperatorName: string;
+  nocPhone: string;
+  onCallFieldEngineer: string;
+  fieldPhone: string;
+  popCoverage: string;
+  status: 'On Duty' | 'Standby' | 'Off Shift';
+  updatedAt: string;
+}
+
+export interface NocHandoverLog {
+  id: string;
+  fromShift: string;
+  toShift: string;
+  outgoingEngineer: string;
+  openCriticalTickets: number;
+  lowBatteryPops: string;
+  pendingInstallsCount: number;
+  handoverNotes: string;
+  acknowledgedBy?: string;
+  acknowledgedAt?: string;
+  createdAt: string;
+}
+
+export interface ClientReferralRecord {
+  id: string;
+  referrerUserId: string;
+  referrerName: string;
+  referralCode: string;
+  friendName: string;
+  friendPhone: string;
+  rewardBdt: number;
+  status: 'Pending Install' | 'Credited' | 'Cancelled';
+  createdAt: string;
+  creditedAt?: string;
+}
+
+export interface TurboBoostRequest {
+  id: string;
+  userId: string;
+  subscriberName: string;
+  popId: string;
+  requestType: '24h Turbo Boost' | 'Next-Month Package Switch';
+  fromSpeedMbps: number;
+  targetSpeedMbps: number;
+  feeBdt: number;
+  status: 'Active' | 'Scheduled' | 'Expired' | 'Reverted';
+  expiresAt?: string;
+  createdAt: string;
+}
+
+export interface PopExpansionScenario {
+  id: string;
+  popProposedName: string;
+  district: string;
+  capexBdt: number;
+  monthlyOpexBdt: number;
+  avgArpuBdt: number;
+  targetSubscribers12m: number;
+  breakEvenSubscribers: number;
+  paybackMonths: number;
+  netProfit12mBdt: number;
+  netProfit24mBdt: number;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface DdosAttackIncident {
+  id: string;
+  popId: string;
+  popName: string;
+  targetPrefix: string;
+  attackVector: 'UDP Flood' | 'SYN Flood' | 'DNS Amplification' | 'NTP Reflection' | 'BGP Prefix Hijack';
+  peakGbps: number;
+  peakMpps: number;
+  sourceAsnSummary: string;
+  status: 'Active Attack' | 'RTBH Blackholed' | 'Scrubbing' | 'Mitigated';
+  bgpCommunity?: string;
+  mitigationCommand?: string;
+  mitigatedBy?: string;
+  detectedAt: string;
+  updatedAt: string;
+}
+
+export interface IpamSubnetBlock {
+  id: string;
+  cidr: string;
+  ipVersion: 'IPv4' | 'IPv6';
+  popId: string;
+  popName: string;
+  vlanId: number;
+  gateway: string;
+  purpose: 'Corporate Static' | 'CGNAT Pool' | 'BGP Infrastructure' | 'IPv6 Dual-Stack';
+  totalIps: number;
+  usedIps: number;
+  assignedTo: string;
+  nextFreeIp: string;
+  status: 'Active' | 'Near Exhaustion' | 'Reserved';
+  updatedAt: string;
+}
+
+export interface CgnatMappingSession {
+  id: string;
+  publicIp: string;
+  publicPortRange: string;
+  privateCgnatIp: string;
+  subscriberUserId: string;
+  subscriberName: string;
+  popName: string;
+  routerName: string;
+  protocol: 'TCP/UDP';
+  sessionStartedAt: string;
+}
+
+export interface IptvMulticastChannel {
+  id: string;
+  channelName: string;
+  category: 'Sports' | 'News' | 'Movies' | 'National';
+  multicastGroupIp: string;
+  udpPort: number;
+  bitrateMbps: number;
+  activeStbViewers: number;
+  packetLossPct: number;
+  encoderSource: 'Primary Encoder' | 'Backup Encoder';
+  status: 'Healthy' | 'Buffering' | 'Offline';
+  updatedAt: string;
+}
+
+export interface VoipSipTrunk {
+  id: string;
+  trunkName: string;
+  peerCarrier: string;
+  sipHost: string;
+  codec: 'G.711a' | 'G.729' | 'Opus';
+  activeCalls: number;
+  maxChannels: number;
+  mosScore: number;
+  jitterMs: number;
+  asrPct: number;
+  status: 'Registered' | 'Degraded' | 'Down';
+  updatedAt: string;
+}
+
+export interface PopEnergyTelemetry {
+  id: string;
+  popId: string;
+  popName: string;
+  powerSource: 'Grid Mains' | 'Solar Hybrid' | 'Lithium Battery' | 'Diesel Generator';
+  gridVoltageV: number;
+  solarInputKw: number;
+  loadKw: number;
+  batterySocPct: number;
+  estBackupHours: number;
+  dieselLevelLiters: number;
+  dieselTankCapacityLiters: number;
+  monthlyFuelCostBdt: number;
+  co2SavedKgMonth: number;
+  lastRefuelDate: string;
+  updatedAt: string;
+}
+
+export interface RouterConfigDriftItem {
+  ruleId: string;
+  section: string;
+  severity: 'Critical' | 'High' | 'Medium';
+  expectedGolden: string;
+  actualRunning: string;
+  remediated: boolean;
+}
+
+export interface RouterConfigDriftAudit {
+  id: string;
+  routerId: string;
+  routerName: string;
+  popName: string;
+  rosVersion: string;
+  complianceScorePct: number;
+  goldenProfileVersion: string;
+  drifts: RouterConfigDriftItem[];
+  lastAuditedAt: string;
+  lastRemediatedBy?: string;
+}
+
+
+
+
+
 

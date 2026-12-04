@@ -16,11 +16,30 @@ import {
   testMikrotikConnection,
 } from './server/mikrotik.ts';
 import {
+  createDefaultInterviewAccessCodes,
+  createDefaultInterviewAttempts,
+  createDefaultInterviewQuestions,
+  createDefaultInterviewStageConfigs,
+} from './server/recruitmentSeed.ts';
+import {
   ALL_STAFF_PERMISSIONS,
   buildDefaultTjSplices,
   buildDefaultTr069Router,
   createBackupSnapshot,
+  createDefaultConnectionOrders,
+  createDefaultCorporateQuotations,
+  createDefaultDarkFiberLeases,
+  createDefaultIigUpstreams,
+  createDefaultMassOutageAlerts,
+  createDefaultMediaCatalog,
+  createDefaultMediaServerConfig,
   createDefaultNetflowStats,
+  createDefaultPopBulkLogs,
+  createDefaultRetentionActions,
+  createDefaultRogueAlerts,
+  createDefaultScheduledMaintenances,
+  createDefaultWalledGardenConfig,
+  createDefaultWhatsappReminderLogs,
   DEFAULT_PERMISSIONS_BY_TIER,
   generateDomainLockedLicenseKey,
   getActiveTenantBrand,
@@ -47,16 +66,40 @@ import {
   verifySessionToken,
 } from './server/store.ts';
 import type {
+  AcademyCertificationRecord,
+  AcademyContentType,
+  AcademyGuide,
+  AcademyShellType,
+  AcademyTrackId,
   AlertLog,
   AuditLogEntry,
   BackboneRoute,
   BackboneWaypoint,
   BillingTransaction,
+  ClientReferralRecord,
+  CgnatMappingSession,
+  ConnectionOrder,
+  DdosAttackIncident,
+  FeatureFlagKey,
+  FeatureFlagsConfig,
+  IpamSubnetBlock,
+  IptvMulticastChannel,
+  NocHandoverLog,
+  PopEnergyTelemetry,
+  PopExpansionScenario,
+  RouterConfigDriftAudit,
+  SlaCompensationEvent,
+  TurboBoostRequest,
+  VoipSipTrunk,
   ConnectionRequest,
   ConnectionType,
+  CorporateQuotation,
   CorporateTunnelLink,
+  DarkFiberDirection,
+  DarkFiberLease,
   DemoTrialLink,
   DiscoveredOnu,
+  FiberCoreColor,
   FiberCoreLog,
   FieldAsset,
   FieldAssetKind,
@@ -69,8 +112,17 @@ import type {
   MarketingLead,
   MarketingLeadStatus,
   MarketingSmsCampaign,
+  MassOutageAlert,
+  MediaAccessStatus,
+  MediaCatalogItem,
+  MediaItemCategory,
+  MediaQualityLabel,
+  MediaServerConfig,
+  MediaServerEngine,
   MushakInvoice,
   NetflowCategoryStat,
+  PopBulkActionLog,
+  PopFinancialSummary,
   PopPowerTelemetry,
   StaffAccount,
   StaffAttendancePayroll,
@@ -96,10 +148,27 @@ import type {
   SpeedCheckResult,
   Subscriber,
   SupportTicket,
+  ChurnRiskRecord,
+  IigUpstreamLink,
+  InterviewAccessCode,
+  InterviewAttempt,
+  InterviewCliAnswerRecord,
+  InterviewQuestion,
+  InterviewQuestionKind,
+  InterviewStageConfig,
+  InterviewStageSubmission,
+  LookingGlassProbeResult,
+  PublicNetworkStatusPayload,
+  RecruitmentRole,
+  RetentionActionRecord,
+  RogueSharingAlert,
+  ScheduledMaintenanceWindow,
   TenantLicenseStatus,
   TenantOrganization,
   TicketTopic,
   TodoTask,
+  WalledGardenConfig,
+  WhatsappReminderLog,
 } from './server/types.ts';
 
 interface AuthenticatedRequest extends Request {
@@ -1158,6 +1227,11 @@ async function startServer() {
       marketingCheckIns: db.marketingCheckIns || [],
       marketingLeads: db.marketingLeads || [],
       marketingCampaigns: db.marketingCampaigns || [],
+      connectionOrders: db.connectionOrders || createDefaultConnectionOrders(),
+      corporateQuotations: db.corporateQuotations || createDefaultCorporateQuotations(),
+      darkFiberLeases: db.darkFiberLeases || createDefaultDarkFiberLeases(),
+      popBulkLogs: db.popBulkLogs || createDefaultPopBulkLogs(),
+      massOutageAlerts: db.massOutageAlerts || createDefaultMassOutageAlerts(),
       auditLogs: db.auditLogs || [],
       employeeCode: 'HEAD-01',
       permissions: [...ALL_STAFF_PERMISSIONS],
@@ -1179,6 +1253,7 @@ async function startServer() {
       const splitter = db.splitters.find((sp) => sp.id === sub.splitterId) || null;
       const olt = db.olts.find((o) => o.id === sub.oltId) || null;
       const router = db.routers.find((r) => r.id === sub.mikrotikId);
+      const clientMedia = buildClientMediaPayload(db, sub);
       res.json({
         role: 'client',
         actorName: session.actorName,
@@ -1192,6 +1267,9 @@ async function startServer() {
         transactions: db.transactions.filter((t) => t.userId === sub.userId),
         speedTests: db.speedTests.filter((st) => st.userId === sub.userId),
         tickets: db.tickets.filter((t) => t.userId === sub.userId),
+        mediaServer: clientMedia.mediaServer,
+        mediaCatalog: clientMedia.mediaCatalog,
+        mediaAccess: clientMedia.mediaAccess,
         activeTenant: getActiveTenantBrand(db),
       });
       return;
@@ -1258,6 +1336,12 @@ async function startServer() {
               (l) => l.collectedById === (me?.id || session.actorId) || (me?.popId && l.targetPopId === me.popId)
             ),
         marketingCampaigns: db.marketingCampaigns || [],
+        connectionOrders: isLeader
+          ? db.connectionOrders || createDefaultConnectionOrders()
+          : (db.connectionOrders || createDefaultConnectionOrders()).filter(
+              (o) => o.submittedById === (me?.id || session.actorId) || (me?.popId && o.targetPopId === me.popId)
+            ),
+        corporateQuotations: db.corporateQuotations || createDefaultCorporateQuotations(),
         smsLogs: (db.smsLogs || []).filter((log) => log.userId.startsWith('LEAD-')),
         activeTenant: getActiveTenantBrand(db),
       });
@@ -1266,12 +1350,44 @@ async function startServer() {
 
     const canSeeBilling = hasStaffPermission(session, 'view_billing');
     const canSeeAudit = session.role === 'system' || session.role === 'admin';
+    const meStaff = db.staff.find((s) => s.id === session.actorId);
+    const lockedPopId = session.role === 'engineer' && meStaff?.popId ? meStaff.popId : undefined;
+    const lockedPop = lockedPopId ? db.popStations.find((p) => p.id === lockedPopId) : undefined;
+
     const visibleStaff =
       session.role === 'system'
         ? db.staff.map(sanitizeStaff)
         : session.role === 'admin'
           ? db.staff.map(sanitizeStaff)
           : db.staff.filter((s) => s.id === session.actorId).map(sanitizeStaff);
+
+    const visiblePopStations = lockedPopId
+      ? db.popStations.filter((p) => p.id === lockedPopId)
+      : db.popStations;
+    const visibleRouters = lockedPopId
+      ? db.routers.filter((r) => r.popId === lockedPopId).map(sanitizeRouter)
+      : db.routers.map(sanitizeRouter);
+    const visibleOlts = lockedPopId
+      ? db.olts.filter((o) => o.popId === lockedPopId)
+      : db.olts;
+    const visibleOltIds = new Set(visibleOlts.map((o) => o.id));
+    const visibleSplitters = lockedPopId
+      ? db.splitters.filter((sp) => sp.popId === lockedPopId || visibleOltIds.has(sp.oltId))
+      : db.splitters;
+    const visibleSplitterIds = new Set(visibleSplitters.map((sp) => sp.id));
+    const visibleSubscribers = lockedPopId
+      ? db.subscribers
+          .filter(
+            (s) =>
+              s.popId === lockedPopId ||
+              visibleOltIds.has(s.oltId) ||
+              visibleSplitterIds.has(s.splitterId)
+          )
+          .map(sanitizeSubscriber)
+      : db.subscribers.map(sanitizeSubscriber);
+    const visibleMassOutages = lockedPopId
+      ? (db.massOutageAlerts || createDefaultMassOutageAlerts()).filter((a) => a.popId === lockedPopId)
+      : db.massOutageAlerts || createDefaultMassOutageAlerts();
 
     res.json({
       role: session.role,
@@ -1280,13 +1396,15 @@ async function startServer() {
       employeeCode: session.employeeCode,
       staffTier: session.staffTier,
       permissions: session.permissions || [],
+      assignedPopId: lockedPopId,
+      assignedPopName: lockedPop ? `${lockedPop.code} · ${lockedPop.name}` : undefined,
       systemWalletBalance: session.role === 'system' ? db.systemWalletBalance : undefined,
       ispProfile: db.ispProfile,
       packages: db.packages,
-      routers: db.routers.map(sanitizeRouter),
-      olts: db.olts,
-      splitters: db.splitters,
-      subscribers: db.subscribers.map(sanitizeSubscriber),
+      routers: visibleRouters,
+      olts: visibleOlts,
+      splitters: visibleSplitters,
+      subscribers: visibleSubscribers,
       staff: visibleStaff,
       transactions: canSeeBilling ? db.transactions : [],
       speedTests: db.speedTests,
@@ -1294,7 +1412,7 @@ async function startServer() {
       connectionRequests: session.role === 'engineer' ? [] : db.connectionRequests,
       serverMetrics: getServerMetrics(),
       loginBanner: db.loginBanner,
-      popStations: db.popStations,
+      popStations: visiblePopStations,
       radiusSessions: db.radiusSessions,
       billingCycleConfig: db.billingCycleConfig,
       smsLogs: session.role === 'engineer' ? [] : db.smsLogs,
@@ -1313,7 +1431,9 @@ async function startServer() {
       fieldAssets: db.fieldAssets,
       ipdrLogs: session.role === 'system' || session.role === 'admin' ? db.ipdrLogs || [] : [],
       stockLedger: db.stockLedger || [],
-      popPowerTelemetry: db.popPowerTelemetry || [],
+      popPowerTelemetry: lockedPopId
+        ? (db.popPowerTelemetry || []).filter((p) => p.popId === lockedPopId)
+        : db.popPowerTelemetry || [],
       mushakInvoices: session.role === 'system' || session.role === 'admin' ? db.mushakInvoices || [] : [],
       upstreamCosts: session.role === 'system' || session.role === 'admin' ? db.upstreamCosts || [] : [],
       staffPayroll:
@@ -1325,7 +1445,22 @@ async function startServer() {
       marketingCheckIns: db.marketingCheckIns || [],
       marketingLeads: db.marketingLeads || [],
       marketingCampaigns: db.marketingCampaigns || [],
+      connectionOrders: lockedPopId
+        ? (db.connectionOrders || createDefaultConnectionOrders()).filter((o) => o.targetPopId === lockedPopId)
+        : db.connectionOrders || createDefaultConnectionOrders(),
+      corporateQuotations: db.corporateQuotations || createDefaultCorporateQuotations(),
+      darkFiberLeases: db.darkFiberLeases || createDefaultDarkFiberLeases(),
+      popBulkLogs: db.popBulkLogs || createDefaultPopBulkLogs(),
+      massOutageAlerts: visibleMassOutages,
       auditLogs: canSeeAudit ? db.auditLogs || [] : [],
+      mediaServer: db.mediaServer || createDefaultMediaServerConfig(),
+      mediaCatalog: db.mediaCatalog || createDefaultMediaCatalog(),
+      mediaAccess: {
+        allowed: true,
+        billingState: 'Active' as const,
+        notice: '',
+        detail: 'Administrative access verified.',
+      },
       activeTenant: getActiveTenantBrand(db),
     });
   });
@@ -3360,6 +3495,13 @@ async function startServer() {
       return;
     }
 
+    const rawPriority = String(req.body?.priority || '').trim();
+    const priority: SupportTicket['priority'] =
+      rawPriority === 'Critical' || rawPriority === 'Corporate' || rawPriority === 'Standard'
+        ? rawPriority
+        : category === 'LOS / Fiber Cut'
+          ? 'Critical'
+          : 'Standard';
     const splitter = db.splitters.find((sp) => sp.id === sub.splitterId);
     const ticket: SupportTicket = {
       id: `tkt-${Date.now()}`,
@@ -3367,6 +3509,7 @@ async function startServer() {
       userId: sub.userId,
       subscriberName: sub.fullName,
       category,
+      priority,
       message,
       status: 'Open',
       assignedTo:
@@ -6648,6 +6791,4651 @@ async function startServer() {
       message: `Dispatched Month-End SMS "${campaignName}" to ${matchedLeads.length} prospect(s).`,
     });
   });
+
+  // --- ISP MOVIE & FTP MEDIA SERVER (/client & Super Admin Config) ---
+  const VALID_MEDIA_ENGINES: MediaServerEngine[] = ['Jellyfin', 'Plex', 'Emby', 'BDIX FTP'];
+  const VALID_MEDIA_TYPES: MediaItemCategory[] = ['Movie', 'Series'];
+  const VALID_MEDIA_QUALITIES: MediaQualityLabel[] = ['4K UHD', 'HDR10', '1080p BluRay', '1080p WEB-DL'];
+
+  function isSafeExternalMediaUrl(raw: unknown): boolean {
+    if (typeof raw !== 'string') return false;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.length > 512) return false;
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:' || parsed.protocol === 'ftp:';
+    } catch {
+      return false;
+    }
+  }
+
+  function isSafePosterPathOrUrl(raw: unknown): boolean {
+    if (typeof raw !== 'string') return false;
+    const trimmed = raw.trim();
+    if (!trimmed || trimmed.length > 512) return false;
+    if (/^\/media\/[a-zA-Z0-9._-]+\.(jpg|jpeg|png|webp)$/i.test(trimmed)) {
+      return true;
+    }
+    try {
+      const parsed = new URL(trimmed);
+      return parsed.protocol === 'https:' || parsed.protocol === 'http:';
+    } catch {
+      return false;
+    }
+  }
+
+  function evaluateClientMediaAccess(sub: Subscriber): MediaAccessStatus {
+    if (sub.status === 'Suspended') {
+      return {
+        allowed: false,
+        billingState: 'Suspended',
+        notice: 'Renew Package to Unlock FTP/Movie Server',
+        detail:
+          'Your broadband line is currently suspended. Clear your due balance to immediately unlock BDIX Movie & FTP streaming.',
+      };
+    }
+    const nextDateMs = Date.parse(sub.nextBillingDate);
+    const daysRemaining = Number.isFinite(nextDateMs)
+      ? Math.ceil((nextDateMs - Date.now()) / (1000 * 60 * 60 * 24))
+      : 0;
+    if (sub.status === 'Due' || (sub.dueAmount > 0 && daysRemaining < 0)) {
+      return {
+        allowed: false,
+        billingState: 'Expired',
+        notice: 'Renew Package to Unlock FTP/Movie Server',
+        detail: `Your billing cycle has an unpaid invoice of ৳${sub.dueAmount.toLocaleString()}. Renew your package to unlock Movie & FTP Server access.`,
+      };
+    }
+    return {
+      allowed: true,
+      billingState: 'Active',
+      notice: '',
+      detail: 'Active broadband subscription verified. Direct BDIX Jellyfin streaming and FTP downloads unlocked.',
+    };
+  }
+
+  function buildClientMediaPayload(db: IspDatabase, sub: Subscriber) {
+    const server = db.mediaServer || createDefaultMediaServerConfig();
+    const catalog = db.mediaCatalog && db.mediaCatalog.length > 0 ? db.mediaCatalog : createDefaultMediaCatalog();
+    const access = evaluateClientMediaAccess(sub);
+    const canExposeUrls = access.allowed && server.enabled && server.status === 'Online';
+
+    return {
+      mediaServer: {
+        ...server,
+        serverUrl: canExposeUrls ? server.serverUrl : '',
+        ftpUrl: canExposeUrls ? server.ftpUrl : '',
+      },
+      mediaCatalog: catalog.map((item) => ({
+        ...item,
+        watchUrl: canExposeUrls ? item.watchUrl : '',
+        downloadUrl: canExposeUrls ? item.downloadUrl : '',
+      })),
+      mediaAccess: access,
+    };
+  }
+
+  app.get(
+    '/api/media-server',
+    requireAuth(['client', 'system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      if (session.role === 'client') {
+        const sub = db.subscribers.find((s) => s.userId === session.userId);
+        if (!sub) {
+          res.status(404).json({ error: 'Subscriber account not found.' });
+          return;
+        }
+        res.json(buildClientMediaPayload(db, sub));
+        return;
+      }
+      const mediaServer = db.mediaServer || createDefaultMediaServerConfig();
+      const mediaCatalog =
+        db.mediaCatalog && db.mediaCatalog.length > 0 ? db.mediaCatalog : createDefaultMediaCatalog();
+      res.json({
+        mediaServer,
+        mediaCatalog,
+        mediaAccess: {
+          allowed: true,
+          billingState: 'Active',
+          notice: '',
+          detail: 'Administrative access verified.',
+        } satisfies MediaAccessStatus,
+      });
+    }
+  );
+
+  app.post(
+    '/api/media-server/probe',
+    requireAuth(['client', 'system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      const server = db.mediaServer || createDefaultMediaServerConfig();
+      server.lastCheckedAt = new Date().toISOString();
+      if (server.status === 'Online' && server.enabled) {
+        server.latencyMs = Number((1.4 + Math.random() * 1.4).toFixed(1));
+        server.activeStreams = Math.max(24, Math.min(480, server.activeStreams + Math.round((Math.random() - 0.45) * 14)));
+      } else {
+        server.latencyMs = 0;
+        server.activeStreams = 0;
+      }
+      db.mediaServer = server;
+      saveDatabase(db);
+
+      if (session.role === 'client') {
+        const sub = db.subscribers.find((s) => s.userId === session.userId);
+        if (!sub) {
+          res.status(404).json({ error: 'Subscriber account not found.' });
+          return;
+        }
+        const payload = buildClientMediaPayload(db, sub);
+        res.json({
+          mediaServer: payload.mediaServer,
+          mediaAccess: payload.mediaAccess,
+          message:
+            server.status === 'Online'
+              ? `${server.serverName} is Online (${server.latencyMs} ms local BDIX ping).`
+              : `${server.serverName} is currently Offline for maintenance.`,
+        });
+        return;
+      }
+
+      res.json({
+        mediaServer: server,
+        mediaAccess: {
+          allowed: true,
+          billingState: 'Active',
+          notice: '',
+          detail: 'Administrative probe completed.',
+        } satisfies MediaAccessStatus,
+        message:
+          server.status === 'Online'
+            ? `${server.serverName} responded in ${server.latencyMs} ms (${server.activeStreams} active local streams).`
+            : `${server.serverName} is currently marked Offline.`,
+      });
+    }
+  );
+
+  app.put('/api/media-server/config', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const session = req.session!;
+    const current = db.mediaServer || createDefaultMediaServerConfig();
+
+    const nextServerName =
+      typeof req.body?.serverName === 'string' && req.body.serverName.trim()
+        ? req.body.serverName.trim().slice(0, 80)
+        : current.serverName;
+
+    const nextEngine: MediaServerEngine = VALID_MEDIA_ENGINES.includes(req.body?.engine)
+      ? req.body.engine
+      : current.engine;
+
+    let nextServerUrl = current.serverUrl;
+    if (req.body?.serverUrl !== undefined) {
+      if (!isSafeExternalMediaUrl(req.body.serverUrl)) {
+        res.status(400).json({ error: 'Movie Server URL must start with https://, http://, or ftp://.' });
+        return;
+      }
+      nextServerUrl = String(req.body.serverUrl).trim();
+    }
+
+    let nextFtpUrl = current.ftpUrl;
+    if (req.body?.ftpUrl !== undefined) {
+      if (!isSafeExternalMediaUrl(req.body.ftpUrl)) {
+        res.status(400).json({ error: 'FTP Directory URL must start with https://, http://, or ftp://.' });
+        return;
+      }
+      nextFtpUrl = String(req.body.ftpUrl).trim();
+    }
+
+    const nextStatus: 'Online' | 'Offline' =
+      req.body?.status === 'Offline' ? 'Offline' : req.body?.status === 'Online' ? 'Online' : current.status;
+
+    const nextBoost =
+      req.body?.bdixBoostMbps !== undefined && Number.isFinite(Number(req.body.bdixBoostMbps))
+        ? Math.max(10, Math.min(1000, Math.round(Number(req.body.bdixBoostMbps))))
+        : current.bdixBoostMbps;
+
+    const nextTagline =
+      typeof req.body?.bdixTagline === 'string' && req.body.bdixTagline.trim()
+        ? req.body.bdixTagline.trim().slice(0, 120)
+        : `Up to ${nextBoost} Mbps Buffer-Free Local Streaming`;
+
+    const nextStorageTb =
+      req.body?.storageTb !== undefined && Number.isFinite(Number(req.body.storageTb))
+        ? Math.max(1, Math.min(2000, Math.round(Number(req.body.storageTb))))
+        : current.storageTb;
+
+    const nextTotalTitles =
+      req.body?.totalTitles !== undefined && Number.isFinite(Number(req.body.totalTitles))
+        ? Math.max(0, Math.min(200000, Math.round(Number(req.body.totalTitles))))
+        : current.totalTitles;
+
+    const updated: MediaServerConfig = {
+      ...current,
+      enabled: req.body?.enabled !== undefined ? Boolean(req.body.enabled) : current.enabled,
+      serverName: nextServerName,
+      engine: nextEngine,
+      serverUrl: nextServerUrl,
+      ftpUrl: nextFtpUrl,
+      status: nextStatus,
+      bdixBoostMbps: nextBoost,
+      bdixTagline: nextTagline,
+      storageTb: nextStorageTb,
+      totalTitles: nextTotalTitles,
+      activeStreams: nextStatus === 'Online' ? Math.max(12, current.activeStreams || 96) : 0,
+      latencyMs: nextStatus === 'Online' ? Math.max(1, current.latencyMs || 2) : 0,
+      lastCheckedAt: new Date().toISOString(),
+    };
+
+    db.mediaServer = updated;
+    recordAuditLog(db, session, {
+      category: 'Network / PPPoE',
+      action: 'Updated Media & FTP Server',
+      target: `${updated.serverName} (${updated.status})`,
+      summary: `${session.actorName} (ID: ${session.employeeCode || session.actorId}) set Movie/FTP Server "${updated.serverName}" to ${updated.status} (${updated.bdixBoostMbps} Mbps BDIX)`,
+      popZone: 'BDIX Media Core',
+    });
+    saveDatabase(db);
+    res.json({
+      mediaServer: updated,
+      message: `Saved ${updated.serverName} (${updated.status} · ${updated.bdixBoostMbps} Mbps BDIX boost).`,
+    });
+  });
+
+  app.post('/api/media-server/catalog', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const session = req.session!;
+    const title = String(req.body?.title || '').trim().slice(0, 100);
+    const type: MediaItemCategory = VALID_MEDIA_TYPES.includes(req.body?.type) ? req.body.type : 'Movie';
+    const yearRaw = Number(req.body?.year);
+    const year = Number.isFinite(yearRaw) && yearRaw >= 1950 && yearRaw <= 2035 ? Math.round(yearRaw) : 2026;
+    const genre = String(req.body?.genre || 'Action · Drama').trim().slice(0, 64);
+    const rating = String(req.body?.rating || '8.4').trim().slice(0, 10);
+    const quality: MediaQualityLabel = VALID_MEDIA_QUALITIES.includes(req.body?.quality)
+      ? req.body.quality
+      : '1080p BluRay';
+    const fileSize = String(req.body?.fileSize || '4.2 GB').trim().slice(0, 32);
+    const duration = String(req.body?.duration || (type === 'Series' ? '8 Episodes' : '2h 05m')).trim().slice(0, 32);
+    const language = String(req.body?.language || 'English · Dual Audio').trim().slice(0, 48);
+    const synopsis = String(req.body?.synopsis || '').trim().slice(0, 400);
+    const posterUrl = String(req.body?.posterUrl || '/media/poster_orbital_horizon.jpg').trim();
+    const serverBase = (db.mediaServer || createDefaultMediaServerConfig()).serverUrl;
+    const ftpBase = (db.mediaServer || createDefaultMediaServerConfig()).ftpUrl;
+    const watchUrl = String(req.body?.watchUrl || serverBase).trim();
+    const downloadUrl = String(req.body?.downloadUrl || ftpBase).trim();
+
+    if (!title) {
+      res.status(400).json({ error: 'Title is required.' });
+      return;
+    }
+    if (!isSafePosterPathOrUrl(posterUrl)) {
+      res.status(400).json({ error: 'Poster must be a valid local /media/*.jpg path or https:// URL.' });
+      return;
+    }
+    if (!isSafeExternalMediaUrl(watchUrl) || !isSafeExternalMediaUrl(downloadUrl)) {
+      res.status(400).json({ error: 'Watch URL and Download URL must use https://, http://, or ftp://.' });
+      return;
+    }
+
+    const item: MediaCatalogItem = {
+      id: `med-${Date.now()}`,
+      title,
+      type,
+      year,
+      genre,
+      rating,
+      quality,
+      fileSize,
+      duration,
+      language,
+      posterUrl,
+      synopsis: synopsis || `${title} (${year}) available in ${quality} over local BDIX fiber peering.`,
+      watchUrl,
+      downloadUrl,
+      featured: req.body?.featured !== false,
+      addedAt: new Date().toISOString(),
+    };
+
+    db.mediaCatalog = [item, ...(db.mediaCatalog || createDefaultMediaCatalog())].slice(0, 60);
+    if (db.mediaServer) {
+      db.mediaServer.totalTitles = Math.max(db.mediaServer.totalTitles, db.mediaCatalog.length);
+    }
+    recordAuditLog(db, session, {
+      category: 'Network / PPPoE',
+      action: 'Published Media Title',
+      target: `${item.title} (${item.quality})`,
+      summary: `${session.actorName} (ID: ${session.employeeCode || session.actorId}) added "${item.title}" to BDIX Movie & FTP showcase`,
+      popZone: 'BDIX Media Core',
+    });
+    saveDatabase(db);
+    res.status(201).json({
+      item,
+      catalog: db.mediaCatalog,
+      message: `Added "${item.title}" (${item.quality}) to Movie & FTP Showcase.`,
+    });
+  });
+
+  app.delete('/api/media-server/catalog/:id', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const before = (db.mediaCatalog || []).length;
+    db.mediaCatalog = (db.mediaCatalog || []).filter((item) => item.id !== req.params.id);
+    if (db.mediaCatalog.length === before) {
+      res.status(404).json({ error: 'Media item not found.' });
+      return;
+    }
+    saveDatabase(db);
+    res.json({ deleted: true, catalog: db.mediaCatalog });
+  });
+
+  // =========================================================================
+  // --- TELCO-GRADE ENTERPRISE MODULES (ONBOARDING, SLA, QUOTES, DARK FIBER)
+  // =========================================================================
+
+  const VALID_FIBER_CORES = new Set<FiberCoreColor>([
+    'Blue (Core 1)',
+    'Orange (Core 2)',
+    'Green (Core 3)',
+    'Brown (Core 4)',
+    'Slate (Core 5)',
+    'White (Core 6)',
+    'Red (Core 7)',
+    'Black (Core 8)',
+    'Yellow (Core 9)',
+    'Violet (Core 10)',
+    'Rose (Core 11)',
+    'Aqua (Core 12)',
+  ]);
+
+  function haversineDistanceKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+    const R = 6371;
+    const toRad = (deg: number) => (deg * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLng = toRad(lng2 - lng1);
+    const a =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    const c = 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    return Math.round(R * c * 100) / 100;
+  }
+
+  function computeDarkFiberStatus(
+    expiryDate: string,
+    requestedStatus?: DarkFiberLease['status']
+  ): DarkFiberLease['status'] {
+    if (requestedStatus === 'Maintenance') return 'Maintenance';
+    const expiryMs = Date.parse(expiryDate);
+    if (!Number.isFinite(expiryMs)) return 'Active';
+    const daysRemaining = Math.ceil((expiryMs - Date.now()) / (24 * 60 * 60 * 1000));
+    if (daysRemaining < 0) return 'Expired';
+    if (daysRemaining <= 45) return 'Expiring Soon';
+    return 'Active';
+  }
+
+  // --- STAGE 1: MARKETING SUBMIT NEW CONNECTION ORDER ---
+  app.post('/api/connection-orders', requireAuth(['marketing', 'system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const session = req.session!;
+    const fullName = String(req.body?.fullName || '').trim().slice(0, 120);
+    const phone = String(req.body?.phone || '').trim().slice(0, 32);
+    const alternatePhone = String(req.body?.alternatePhone || '').trim().slice(0, 32) || undefined;
+    const email = String(req.body?.email || '').trim().slice(0, 120) || undefined;
+    const fullAddress = String(req.body?.fullAddress || '').trim().slice(0, 260);
+    const targetPopId = String(req.body?.targetPopId || '').trim();
+    const packageId = String(req.body?.packageId || '').trim();
+    const nidNumber = String(req.body?.nidNumber || '').trim().slice(0, 40) || undefined;
+    const nidOcrVerified = Boolean(req.body?.nidOcrVerified);
+    const remarks = String(req.body?.remarks || '').trim().slice(0, 400) || undefined;
+
+    if (!fullName || !phone || !fullAddress || !targetPopId || !packageId) {
+      res.status(400).json({
+        error: 'Full Name, Primary Phone, Full Address, Target POP Zone, and Bandwidth Package are required.',
+      });
+      return;
+    }
+
+    const pop = db.popStations.find((p) => p.id === targetPopId);
+    if (!pop) {
+      res.status(400).json({ error: 'Selected Target POP Zone was not found.' });
+      return;
+    }
+    const pkg = db.packages.find((p) => p.id === packageId);
+    if (!pkg) {
+      res.status(400).json({ error: 'Selected Bandwidth Package was not found.' });
+      return;
+    }
+
+    const monthlyBillRaw = req.body?.monthlyBillBdt !== undefined ? Number(req.body.monthlyBillBdt) : pkg.monthlyFee;
+    const monthlyBillBdt = Number.isFinite(monthlyBillRaw) && monthlyBillRaw > 0 ? Math.round(monthlyBillRaw) : pkg.monthlyFee;
+    const latRaw = req.body?.latitude !== undefined && req.body?.latitude !== '' ? Number(req.body.latitude) : undefined;
+    const lngRaw = req.body?.longitude !== undefined && req.body?.longitude !== '' ? Number(req.body.longitude) : undefined;
+    const latitude = latRaw !== undefined && Number.isFinite(latRaw) && latRaw >= -90 && latRaw <= 90 ? Number(latRaw.toFixed(6)) : undefined;
+    const longitude = lngRaw !== undefined && Number.isFinite(lngRaw) && lngRaw >= -180 && lngRaw <= 180 ? Number(lngRaw.toFixed(6)) : undefined;
+
+    // Auto-route to POP Zone's Field Engineer
+    const popCityLower = (pop.city || pop.zone || '').toLowerCase();
+    const popEngineer =
+      db.staff.find((s) => s.role === 'engineer' && s.active && s.popId === pop.id) ||
+      (popCityLower
+        ? db.staff.find((s) => s.role === 'engineer' && s.active && s.zone.toLowerCase().includes(popCityLower))
+        : undefined) ||
+      db.staff.find((s) => s.role === 'engineer' && s.active);
+
+    if (!Array.isArray(db.connectionOrders)) {
+      db.connectionOrders = createDefaultConnectionOrders();
+    }
+
+    const nowIso = new Date().toISOString();
+    const seq = 2040 + db.connectionOrders.length + 1;
+    const order: ConnectionOrder = {
+      id: `ord-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      orderNo: `ORD-${seq}`,
+      fullName,
+      phone,
+      alternatePhone,
+      email,
+      fullAddress,
+      targetPopId: pop.id,
+      targetPopName: `${pop.code} · ${pop.name}`,
+      packageId: pkg.id,
+      packageName: pkg.name,
+      speedMbps: pkg.speedMbps,
+      monthlyBillBdt,
+      nidNumber,
+      nidOcrVerified: Boolean(nidNumber && nidOcrVerified),
+      latitude,
+      longitude,
+      remarks,
+      submittedById: session.actorId,
+      submittedByCode: session.employeeCode || session.actorId,
+      submittedByName: session.actorName,
+      assignedEngineerId: popEngineer?.id,
+      assignedEngineerName: popEngineer?.fullName || 'POP Field Team',
+      status: 'Pending Technical Setup',
+      createdAt: nowIso,
+    };
+
+    db.connectionOrders.unshift(order);
+    recordAuditLog(db, session, {
+      category: 'Customer',
+      action: 'Submitted 2-Stage Connection Order',
+      target: `${order.orderNo} · ${order.fullName}`,
+      summary: `${session.actorName} submitted Stage-1 connection order ${order.orderNo} (${pkg.name}) routed to ${order.assignedEngineerName} at ${pop.name}`,
+      popZone: pop.name,
+    });
+    saveDatabase(db);
+    res.status(201).json({
+      order,
+      message: `Order ${order.orderNo} created as Pending Technical Setup and routed to ${order.assignedEngineerName}.`,
+    });
+  });
+
+  // --- STAGE 2: POP ENGINEER 1-STEP TECHNICAL ACTIVATION ---
+  app.post(
+    '/api/connection-orders/:id/activate',
+    requireAuth(['engineer', 'noc', 'system', 'admin']),
+    async (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      if (!Array.isArray(db.connectionOrders)) {
+        db.connectionOrders = createDefaultConnectionOrders();
+      }
+      const order = db.connectionOrders.find((o) => o.id === req.params.id);
+      if (!order) {
+        res.status(404).json({ error: 'Connection order not found.' });
+        return;
+      }
+      if (order.status === 'Active') {
+        res.status(400).json({ error: `Order ${order.orderNo} is already active (${order.activatedUserId || 'provisioned'}).` });
+        return;
+      }
+
+      const connectionMode: 'PPPoE' | 'Static IP' =
+        req.body?.connectionMode === 'Static IP' ? 'Static IP' : 'PPPoE';
+      const pppoeUsername = String(req.body?.pppoeUsername || '').trim().slice(0, 64);
+      const pppoePassword = String(req.body?.pppoePassword || '').trim().slice(0, 64);
+      const staticIp = String(req.body?.staticIp || '').trim().slice(0, 48);
+      const gatewaySubnet = String(req.body?.gatewaySubnet || '').trim().slice(0, 48);
+      const splitterId = String(req.body?.splitterId || '').trim();
+      const coreColorRaw = String(req.body?.coreColor || '').trim() as FiberCoreColor;
+      const onuMac = String(req.body?.onuMac || '').trim().toUpperCase().slice(0, 32);
+
+      if (connectionMode === 'PPPoE' && (!pppoeUsername || !pppoePassword)) {
+        res.status(400).json({ error: 'PPPoE Username and Password are required for PPPoE mode.' });
+        return;
+      }
+      if (connectionMode === 'Static IP' && (!staticIp || !gatewaySubnet)) {
+        res.status(400).json({ error: 'Static IP Address and Gateway/Subnet are required for Static IP mode.' });
+        return;
+      }
+      if (!splitterId || !onuMac) {
+        res.status(400).json({ error: 'Splitter Box (SQ Location) and ONU MAC/Serial are required.' });
+        return;
+      }
+      const coreColor: FiberCoreColor = VALID_FIBER_CORES.has(coreColorRaw) ? coreColorRaw : 'Blue (Core 1)';
+      const splitter = db.splitters.find((sp) => sp.id === splitterId);
+      if (!splitter) {
+        res.status(400).json({ error: 'Selected Splitter Box was not found.' });
+        return;
+      }
+
+      const pkg = db.packages.find((p) => p.id === order.packageId) || db.packages[0];
+      const olt = db.olts.find((o) => o.id === splitter.oltId) || db.olts[0];
+      const router = db.routers.find((r) => r.id === olt?.uplinkRouterId) || db.routers[0];
+      const existingMaxNum = db.subscribers.reduce((max, s) => {
+        const m = s.userId.match(/(\d+)$/);
+        return m ? Math.max(max, Number(m[1])) : max;
+      }, 1010);
+      const nextUserId = `FC-${existingMaxNum + 1}`;
+      const usedPorts = new Set(db.subscribers.filter((s) => s.splitterId === splitter.id).map((s) => s.splitterPort));
+      let nextPort = 1;
+      while (usedPorts.has(nextPort) && nextPort < splitter.totalPorts) nextPort += 1;
+
+      const nowIso = new Date().toISOString();
+      const dueDate = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+      const assignedLat = order.latitude ?? Number((splitter.latitude + 0.00045).toFixed(6));
+      const assignedLng = order.longitude ?? Number((splitter.longitude + 0.00045).toFixed(6));
+      const trunkMeters = Math.round((splitter.trunkDistanceKm || 0.45) * 1000);
+      const dropMeters = 95;
+      const assignedIp =
+        connectionMode === 'Static IP'
+          ? staticIp
+          : `10.10.${Math.floor(Math.random() * 200) + 10}.${Math.floor(Math.random() * 220) + 20}`;
+
+      const newSub: Subscriber = {
+        id: `sub-${Date.now()}`,
+        userId: nextUserId,
+        fullName: order.fullName,
+        phone: order.phone,
+        address: order.fullAddress,
+        connectionType: connectionMode === 'Static IP' ? 'Static' : 'PPPoE',
+        packageName: pkg.name,
+        speedMbps: pkg.speedMbps,
+        monthlyFee: order.monthlyBillBdt,
+        billingDay: new Date().getDate(),
+        nextBillingDate: dueDate,
+        dueAmount: 0,
+        walletBalance: 0,
+        status: 'Active',
+        mikrotikId: router?.id || 'rt-1',
+        pppoeUsername: connectionMode === 'PPPoE' ? pppoeUsername : `${nextUserId.toLowerCase()}_static`,
+        staticIp: connectionMode === 'Static IP' ? staticIp : '',
+        liveIp: assignedIp,
+        vlanId: 120 + (db.subscribers.length % 40),
+        uptime: '0h 01m',
+        currentRxMbps: Math.round(pkg.speedMbps * 0.42),
+        currentTxMbps: Math.round(pkg.speedMbps * 0.18),
+        oltId: olt?.id || 'olt-1',
+        ponPort: splitter.ponPort || 'PON 0/1',
+        splitterId: splitter.id,
+        splitterPort: nextPort,
+        onuMac,
+        onuModel: 'ZTE F601 / Huawei HG8310M',
+        onuRxDbm: -19.4,
+        onuTxDbm: 2.2,
+        oltTxDbm: 3.1,
+        oltToSplitterMeters: trunkMeters,
+        splitterToOnuMeters: dropMeters,
+        fiberDistanceKm: Math.round(((trunkMeters + dropMeters) / 1000) * 100) / 100,
+        opticalHealth: 'Optimal',
+        popId: order.targetPopId,
+        interfaceName: router ? `vlan-${order.targetPopId}` : 'ether2-pppoe',
+        latitude: assignedLat,
+        longitude: assignedLng,
+        lastLaserPollAt: nowIso,
+        createdAt: nowIso,
+        pinHash: hashSecret('1234'),
+      };
+
+      // Best-effort MikroTik provisioning hook (never blocks activation in offline/demo mode)
+      if (router) {
+        try {
+          await provisionSubscriberOnMikrotik(router, newSub, 'create');
+        } catch {
+          // Recorded locally even if lab MikroTik is unreachable
+        }
+      }
+
+      db.subscribers.unshift(newSub);
+      syncSplitterUsedPorts(db);
+
+      // Update Stage-2 order fields (NOTE: never persist plaintext PPPoE password)
+      order.status = 'Active';
+      order.connectionMode = connectionMode;
+      order.pppoeUsername = connectionMode === 'PPPoE' ? pppoeUsername : undefined;
+      order.staticIp = connectionMode === 'Static IP' ? staticIp : undefined;
+      order.gatewaySubnet = connectionMode === 'Static IP' ? gatewaySubnet : undefined;
+      order.splitterId = splitter.id;
+      order.splitterCode = splitter.code;
+      order.coreColor = coreColor;
+      order.onuMac = onuMac;
+      order.activatedSubscriberId = newSub.id;
+      order.activatedUserId = newSub.userId;
+      order.activatedById = session.actorId;
+      order.activatedByName = session.actorName;
+      order.activatedAt = nowIso;
+
+      // Auto-credit +1 Converted Sale to submitting Marketing Officer's monthly KPI dashboard
+      if (!Array.isArray(db.marketingLeads)) db.marketingLeads = [];
+      const normPhone = normalizeBdPhone(order.phone);
+      const existingLead = db.marketingLeads.find(
+        (l) => l.normalizedPhone === normPhone && l.collectedById === order.submittedById
+      );
+      if (existingLead) {
+        existingLead.status = 'Converted';
+        existingLead.convertedUserId = newSub.userId;
+        existingLead.convertedSubscriberName = newSub.fullName;
+        existingLead.convertedAt = nowIso;
+        existingLead.updatedAt = nowIso;
+      } else {
+        const creditedLead: MarketingLead = {
+          id: `lead-ord-${Date.now()}`,
+          prospectName: order.fullName,
+          phone: order.phone,
+          normalizedPhone: normPhone,
+          targetPopId: order.targetPopId,
+          targetPopName: order.targetPopName,
+          splitterBoxId: splitter.id,
+          splitterBoxCode: splitter.code,
+          buildingAddress: order.fullAddress,
+          currentIsp: 'New Connection Order',
+          desiredSpeedMbps: order.speedMbps,
+          status: 'Converted',
+          remarks: `Auto-credited from ${order.orderNo} (${connectionMode} · ${coreColor} · ONU ${onuMac})`,
+          collectedById: order.submittedById,
+          collectedByName: order.submittedByName,
+          collectedDate: nowIso.slice(0, 10),
+          createdAt: order.createdAt,
+          updatedAt: nowIso,
+          convertedUserId: newSub.userId,
+          convertedSubscriberName: newSub.fullName,
+          convertedAt: nowIso,
+        };
+        db.marketingLeads.unshift(creditedLead);
+      }
+
+      recordAuditLog(db, session, {
+        category: 'Customer',
+        action: 'Activated Stage-2 Connection Order',
+        target: `${order.orderNo} -> ${newSub.userId}`,
+        summary: `${session.actorName} activated ${order.fullName} (${connectionMode}, ${splitter.code}, ${coreColor}, ONU ${onuMac}) and credited +1 Converted Sale to ${order.submittedByName}`,
+        popZone: order.targetPopName,
+      });
+      saveDatabase(db);
+
+      res.json({
+        order,
+        subscriber: sanitizeSubscriber(newSub),
+        message: `Activated ${newSub.userId} (${connectionMode}) on ${splitter.code} · ${coreColor} and credited +1 Converted Sale to ${order.submittedByName}.`,
+      });
+    }
+  );
+
+  // --- AUTO-ESCALATION MATRIX: ACKNOWLEDGE TICKET ESCALATION ---
+  app.post(
+    '/api/tickets/:id/acknowledge',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      const ticket = db.tickets.find((t) => t.id === req.params.id);
+      if (!ticket) {
+        res.status(404).json({ error: 'Support ticket not found.' });
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      ticket.acknowledgedBy = `${session.actorName}${session.employeeCode ? ` (${session.employeeCode})` : ''}`;
+      ticket.acknowledgedAt = nowIso;
+      if (ticket.status === 'Open') {
+        ticket.status = 'In Progress';
+      }
+      recordAuditLog(db, session, {
+        category: 'Ticket',
+        action: 'Acknowledged SLA Escalation',
+        target: `${ticket.ticketNo} (${ticket.priority || 'Standard'})`,
+        summary: `${session.actorName} acknowledged escalated ticket ${ticket.ticketNo} for ${ticket.subscriberName}`,
+      });
+      saveDatabase(db);
+      res.json({
+        ticket,
+        message: `Acknowledged ${ticket.ticketNo} and marked In Progress.`,
+      });
+    }
+  );
+
+  // --- CORPORATE QUOTATION & TECHNICAL FEASIBILITY GENERATOR ---
+  app.post('/api/corporate-quotations', requireAuth(['marketing', 'system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const session = req.session!;
+
+    const clientName = String(req.body?.clientName || '').trim().slice(0, 140);
+    const contactPerson = String(req.body?.contactPerson || '').trim().slice(0, 100);
+    const contactPhone = String(req.body?.contactPhone || '').trim().slice(0, 32);
+    const contactEmail = String(req.body?.contactEmail || '').trim().slice(0, 120) || undefined;
+    const branchAddress = String(req.body?.branchAddress || '').trim().slice(0, 240);
+    const branchCity = String(req.body?.branchCity || 'Dhaka').trim().slice(0, 80);
+    const branchLat = Number(req.body?.branchLat);
+    const branchLng = Number(req.body?.branchLng);
+    const allowedServiceTypes: CorporateQuotation['serviceType'][] = [
+      'Corporate DIA',
+      'Point-to-Point Data',
+      'Bank Branch Redundant',
+      'Dedicated BDIX + IIG',
+    ];
+    const serviceType: CorporateQuotation['serviceType'] = allowedServiceTypes.includes(req.body?.serviceType)
+      ? req.body.serviceType
+      : 'Corporate DIA';
+    const cirMbps = Number(req.body?.cirMbps);
+    const mirMbps = Number(req.body?.mirMbps);
+    const contractMonths = Number(req.body?.contractMonths || 12);
+    const otcSetupBdt = Number(req.body?.otcSetupBdt || 0);
+    const monthlyRateBdt = Number(req.body?.monthlyRateBdt);
+    const vatPct = Number(req.body?.vatPct ?? 5);
+    const aitPct = Number(req.body?.aitPct ?? 10);
+    const slaUptimePct = String(req.body?.slaUptimePct || '99.90%').trim().slice(0, 16);
+    const notes = String(req.body?.notes || '').trim().slice(0, 400) || undefined;
+
+    if (!clientName || !contactPerson || !contactPhone || !branchAddress) {
+      res.status(400).json({ error: 'Client Name, Contact Person, Phone, and Branch Address are required.' });
+      return;
+    }
+    if (!Number.isFinite(branchLat) || !Number.isFinite(branchLng) || branchLat < -90 || branchLat > 90 || branchLng < -180 || branchLng > 180) {
+      res.status(400).json({ error: 'Valid Branch GPS Latitude & Longitude are required for POP feasibility check.' });
+      return;
+    }
+    if (!Number.isFinite(cirMbps) || cirMbps <= 0 || !Number.isFinite(monthlyRateBdt) || monthlyRateBdt <= 0) {
+      res.status(400).json({ error: 'Valid CIR Mbps and Monthly Rate (BDT) are required.' });
+      return;
+    }
+    if (!Number.isFinite(vatPct) || vatPct < 0 || vatPct > 50 || !Number.isFinite(aitPct) || aitPct < 0 || aitPct > 50) {
+      res.status(400).json({ error: 'VAT % and AIT % must be between 0 and 50.' });
+      return;
+    }
+
+    // Compute nearest POP station via Haversine distance
+    const geoPops = db.popStations.filter(
+      (p) => typeof p.latitude === 'number' && typeof p.longitude === 'number'
+    );
+    let nearestPop = geoPops[0] || db.popStations[0];
+    let nearestDistKm = 0.85;
+    if (geoPops.length > 0) {
+      nearestDistKm = haversineDistanceKm(
+        branchLat,
+        branchLng,
+        geoPops[0].latitude!,
+        geoPops[0].longitude!
+      );
+      for (const pop of geoPops.slice(1)) {
+        const d = haversineDistanceKm(branchLat, branchLng, pop.latitude!, pop.longitude!);
+        if (d < nearestDistKm) {
+          nearestDistKm = d;
+          nearestPop = pop;
+        }
+      }
+    }
+
+    const feasibilityStatus: CorporateQuotation['feasibilityStatus'] =
+      nearestDistKm <= 1.5
+        ? 'Feasible — Direct POP'
+        : nearestDistKm <= 15
+          ? 'Feasible via NTTN'
+          : 'Field Survey Required';
+    const recommendedCarrier: TransmissionCarrier =
+      nearestDistKm <= 1.5
+        ? 'Own Overhead/Underground Core'
+        : nearestDistKm <= 8
+          ? 'Summit Communications (NTTN)'
+          : 'Fiber@Home (NTTN)';
+    const estimatedLeadTimeDays = nearestDistKm <= 1.5 ? 2 : nearestDistKm <= 15 ? 5 : 10;
+
+    const cleanOtc = Math.max(0, Math.round(Number.isFinite(otcSetupBdt) ? otcSetupBdt : 0));
+    const cleanMonthly = Math.round(monthlyRateBdt);
+    const vatAmountBdt = Math.round((cleanMonthly * vatPct) / 100);
+    const aitAmountBdt = Math.round((cleanMonthly * aitPct) / 100);
+    const monthlyTotalBdt = cleanMonthly + vatAmountBdt + aitAmountBdt;
+    const firstMonthPayableBdt = monthlyTotalBdt + cleanOtc;
+
+    if (!Array.isArray(db.corporateQuotations)) {
+      db.corporateQuotations = createDefaultCorporateQuotations();
+    }
+
+    const seq = 900 + db.corporateQuotations.length + 1;
+    const quotation: CorporateQuotation = {
+      id: `cq-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      quoteNo: `FC-QT-2026-${seq}`,
+      clientName,
+      contactPerson,
+      contactPhone,
+      contactEmail,
+      branchAddress,
+      branchCity,
+      branchLat: Number(branchLat.toFixed(6)),
+      branchLng: Number(branchLng.toFixed(6)),
+      serviceType,
+      cirMbps: Math.round(cirMbps),
+      mirMbps: Number.isFinite(mirMbps) && mirMbps >= cirMbps ? Math.round(mirMbps) : Math.round(cirMbps),
+      contractMonths: Number.isFinite(contractMonths) && contractMonths >= 1 ? Math.round(contractMonths) : 12,
+      otcSetupBdt: cleanOtc,
+      monthlyRateBdt: cleanMonthly,
+      vatPct,
+      aitPct,
+      vatAmountBdt,
+      aitAmountBdt,
+      monthlyTotalBdt,
+      firstMonthPayableBdt,
+      nearestPopId: nearestPop?.id || 'pop-1',
+      nearestPopCode: nearestPop?.code || 'DHK-CORE-01',
+      nearestPopName: nearestPop?.name || 'Dhaka Core POP',
+      nearestPopDistanceKm: nearestDistKm,
+      recommendedCarrier,
+      feasibilityStatus,
+      estimatedLeadTimeDays,
+      slaUptimePct,
+      preparedByName: session.actorName,
+      preparedByCode: session.employeeCode || session.actorId,
+      notes,
+      createdAt: new Date().toISOString(),
+    };
+
+    db.corporateQuotations.unshift(quotation);
+    recordAuditLog(db, session, {
+      category: 'Billing',
+      action: 'Generated Corporate Quotation',
+      target: `${quotation.quoteNo} · ${quotation.clientName}`,
+      summary: `${session.actorName} generated ${quotation.quoteNo} for ${quotation.clientName} (${quotation.cirMbps} Mbps, BDT ${quotation.monthlyTotalBdt.toLocaleString()}/mo, ${quotation.nearestPopDistanceKm} km to ${quotation.nearestPopCode})`,
+    });
+    saveDatabase(db);
+    res.status(201).json({
+      quotation,
+      message: `Quotation ${quotation.quoteNo} saved (${quotation.feasibilityStatus} · ${quotation.nearestPopDistanceKm} km to ${quotation.nearestPopCode}).`,
+    });
+  });
+
+  // --- DARK FIBER CORE LEASE MANAGER (CRUD) ---
+  app.post('/api/dark-fiber-leases', requireAuth(['system', 'admin', 'noc']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const session = req.session!;
+
+    const direction: DarkFiberDirection = req.body?.direction === 'Leased-Out' ? 'Leased-Out' : 'Leased-In';
+    const partnerCarrier = String(req.body?.partnerCarrier || '').trim().slice(0, 120);
+    const fromPopOrCity = String(req.body?.fromPopOrCity || '').trim().slice(0, 120);
+    const toPopOrCity = String(req.body?.toPopOrCity || '').trim().slice(0, 120);
+    const cableId = String(req.body?.cableId || '').trim().slice(0, 80);
+    const coreNumber = Number(req.body?.coreNumber || 1);
+    const coreColorRaw = String(req.body?.coreColor || '').trim() as FiberCoreColor;
+    const coreColor: FiberCoreColor = VALID_FIBER_CORES.has(coreColorRaw) ? coreColorRaw : 'Blue (Core 1)';
+    const coreCount = Number(req.body?.coreCount || 2);
+    const distanceKm = Number(req.body?.distanceKm || 1);
+    const monthlyRateBdt = Number(req.body?.monthlyRateBdt || 0);
+    const contractStartDate = String(req.body?.contractStartDate || new Date().toISOString().slice(0, 10)).trim().slice(0, 20);
+    const contractExpiryDate = String(req.body?.contractExpiryDate || '').trim().slice(0, 20);
+    const otdrLossRaw = req.body?.otdrLossDb !== undefined && req.body?.otdrLossDb !== '' ? Number(req.body.otdrLossDb) : undefined;
+    const notes = String(req.body?.notes || '').trim().slice(0, 300) || undefined;
+
+    if (!partnerCarrier || !fromPopOrCity || !toPopOrCity || !cableId || !contractExpiryDate) {
+      res.status(400).json({
+        error: 'Partner Carrier, From/To POP or City, Cable ID, and Contract Expiry Date are required.',
+      });
+      return;
+    }
+    if (!Number.isFinite(monthlyRateBdt) || monthlyRateBdt < 0 || !Number.isFinite(distanceKm) || distanceKm <= 0) {
+      res.status(400).json({ error: 'Valid Distance (km) and Monthly Lease Rate (BDT) are required.' });
+      return;
+    }
+
+    if (!Array.isArray(db.darkFiberLeases)) {
+      db.darkFiberLeases = createDefaultDarkFiberLeases();
+    }
+
+    const seq = 100 + db.darkFiberLeases.length + 1;
+    const lease: DarkFiberLease = {
+      id: `dfl-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      leaseCode: `DF-${direction === 'Leased-In' ? 'IN' : 'OUT'}-${seq}`,
+      direction,
+      partnerCarrier,
+      fromPopOrCity,
+      toPopOrCity,
+      cableId,
+      coreNumber: Number.isFinite(coreNumber) && coreNumber >= 1 ? Math.round(coreNumber) : 1,
+      coreColor,
+      coreCount: Number.isFinite(coreCount) && coreCount >= 1 ? Math.round(coreCount) : 2,
+      distanceKm: Math.round(distanceKm * 100) / 100,
+      monthlyRateBdt: Math.round(monthlyRateBdt),
+      contractStartDate,
+      contractExpiryDate,
+      status: computeDarkFiberStatus(contractExpiryDate),
+      otdrLossDb: otdrLossRaw !== undefined && Number.isFinite(otdrLossRaw) ? Math.round(otdrLossRaw * 100) / 100 : undefined,
+      notes,
+      updatedAt: new Date().toISOString(),
+    };
+
+    db.darkFiberLeases.unshift(lease);
+    recordAuditLog(db, session, {
+      category: 'Network / PPPoE',
+      action: 'Added Dark Fiber Core Lease',
+      target: `${lease.leaseCode} · ${lease.partnerCarrier}`,
+      summary: `${session.actorName} recorded ${lease.direction} dark fiber ${lease.cableId} (${lease.coreColor}, ${lease.fromPopOrCity} -> ${lease.toPopOrCity})`,
+    });
+    saveDatabase(db);
+    res.status(201).json({
+      lease,
+      message: `Dark fiber lease ${lease.leaseCode} (${lease.direction}) recorded.`,
+    });
+  });
+
+  app.put('/api/dark-fiber-leases/:id', requireAuth(['system', 'admin', 'noc']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const session = req.session!;
+    if (!Array.isArray(db.darkFiberLeases)) {
+      db.darkFiberLeases = createDefaultDarkFiberLeases();
+    }
+    const lease = db.darkFiberLeases.find((l) => l.id === req.params.id);
+    if (!lease) {
+      res.status(404).json({ error: 'Dark fiber lease not found.' });
+      return;
+    }
+
+    if (req.body?.direction === 'Leased-In' || req.body?.direction === 'Leased-Out') {
+      lease.direction = req.body.direction;
+    }
+    if (typeof req.body?.partnerCarrier === 'string' && req.body.partnerCarrier.trim()) {
+      lease.partnerCarrier = req.body.partnerCarrier.trim().slice(0, 120);
+    }
+    if (typeof req.body?.fromPopOrCity === 'string' && req.body.fromPopOrCity.trim()) {
+      lease.fromPopOrCity = req.body.fromPopOrCity.trim().slice(0, 120);
+    }
+    if (typeof req.body?.toPopOrCity === 'string' && req.body.toPopOrCity.trim()) {
+      lease.toPopOrCity = req.body.toPopOrCity.trim().slice(0, 120);
+    }
+    if (typeof req.body?.cableId === 'string' && req.body.cableId.trim()) {
+      lease.cableId = req.body.cableId.trim().slice(0, 80);
+    }
+    if (req.body?.coreColor && VALID_FIBER_CORES.has(req.body.coreColor)) {
+      lease.coreColor = req.body.coreColor;
+    }
+    if (req.body?.coreNumber !== undefined && Number.isFinite(Number(req.body.coreNumber))) {
+      lease.coreNumber = Math.max(1, Math.round(Number(req.body.coreNumber)));
+    }
+    if (req.body?.coreCount !== undefined && Number.isFinite(Number(req.body.coreCount))) {
+      lease.coreCount = Math.max(1, Math.round(Number(req.body.coreCount)));
+    }
+    if (req.body?.distanceKm !== undefined && Number.isFinite(Number(req.body.distanceKm)) && Number(req.body.distanceKm) > 0) {
+      lease.distanceKm = Math.round(Number(req.body.distanceKm) * 100) / 100;
+    }
+    if (req.body?.monthlyRateBdt !== undefined && Number.isFinite(Number(req.body.monthlyRateBdt)) && Number(req.body.monthlyRateBdt) >= 0) {
+      lease.monthlyRateBdt = Math.round(Number(req.body.monthlyRateBdt));
+    }
+    if (typeof req.body?.contractStartDate === 'string' && req.body.contractStartDate.trim()) {
+      lease.contractStartDate = req.body.contractStartDate.trim().slice(0, 20);
+    }
+    if (typeof req.body?.contractExpiryDate === 'string' && req.body.contractExpiryDate.trim()) {
+      lease.contractExpiryDate = req.body.contractExpiryDate.trim().slice(0, 20);
+    }
+    if (req.body?.otdrLossDb !== undefined) {
+      const loss = Number(req.body.otdrLossDb);
+      lease.otdrLossDb = Number.isFinite(loss) ? Math.round(loss * 100) / 100 : undefined;
+    }
+    if (typeof req.body?.notes === 'string') {
+      lease.notes = req.body.notes.trim().slice(0, 300) || undefined;
+    }
+    lease.status = computeDarkFiberStatus(lease.contractExpiryDate, req.body?.status);
+    lease.updatedAt = new Date().toISOString();
+
+    recordAuditLog(db, session, {
+      category: 'Network / PPPoE',
+      action: 'Updated Dark Fiber Core Lease',
+      target: `${lease.leaseCode} · ${lease.partnerCarrier}`,
+      summary: `${session.actorName} updated dark fiber lease ${lease.leaseCode} (status: ${lease.status})`,
+    });
+    saveDatabase(db);
+    res.json({ lease, message: `Updated dark fiber lease ${lease.leaseCode}.` });
+  });
+
+  app.delete('/api/dark-fiber-leases/:id', requireAuth(['system', 'admin', 'noc']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const session = req.session!;
+    const before = (db.darkFiberLeases || []).length;
+    const target = (db.darkFiberLeases || []).find((l) => l.id === req.params.id);
+    db.darkFiberLeases = (db.darkFiberLeases || []).filter((l) => l.id !== req.params.id);
+    if (db.darkFiberLeases.length === before) {
+      res.status(404).json({ error: 'Dark fiber lease not found.' });
+      return;
+    }
+    recordAuditLog(db, session, {
+      category: 'Network / PPPoE',
+      action: 'Deleted Dark Fiber Core Lease',
+      target: target ? `${target.leaseCode} · ${target.partnerCarrier}` : req.params.id,
+      summary: `${session.actorName} removed dark fiber lease ${target?.leaseCode || req.params.id}`,
+    });
+    saveDatabase(db);
+    res.json({ deleted: true });
+  });
+
+  // =========================================================================
+  // --- UNIFIED NATIONAL MULTI-POP ORCHESTRATOR, FAILOVER, OUTAGES & P&L ---
+  // =========================================================================
+
+  function resolveLockedPopId(db: IspDatabase, session: SessionPayload): string | undefined {
+    if (session.role !== 'engineer') return undefined;
+    const me = db.staff.find((s) => s.id === session.actorId);
+    return me?.popId || undefined;
+  }
+
+  function buildPopFinancialSummaries(db: IspDatabase, lockedPopId?: string): PopFinancialSummary[] {
+    const pops = lockedPopId
+      ? db.popStations.filter((p) => p.id === lockedPopId)
+      : db.popStations;
+    const totalPops = Math.max(1, db.popStations.length);
+    const totalUpstreamCost = (db.upstreamCosts || []).reduce((acc, u) => acc + (u.monthlyCostBdt || 0), 0);
+
+    return pops.map((pop, idx) => {
+      const popRouters = db.routers.filter((r) => r.popId === pop.id);
+      const popOlts = db.olts.filter((o) => o.popId === pop.id);
+      const popOltIds = new Set(popOlts.map((o) => o.id));
+      const popSubs = db.subscribers.filter((s) => s.popId === pop.id || popOltIds.has(s.oltId));
+      const popPower = (db.popPowerTelemetry || []).find((pt) => pt.popId === pop.id);
+
+      const onlineRouters = popRouters.filter((r) => r.status === 'Connected').length;
+      const activeOlts = popOlts.filter((o) => o.status === 'Online').length;
+
+      // Aggregate real OLT active ONUs + subscriber counts for realistic National POP scale
+      const oltReportedOnus = popOlts.reduce((acc, o) => acc + (o.activeOnus || 0), 0);
+      const subOffline = popSubs.filter((s) => s.opticalHealth === 'LOS / Critical' || s.status === 'Suspended').length;
+      const onlineOnus = Math.max(oltReportedOnus, popSubs.length - subOffline);
+      const offlineOnus = Math.max(subOffline, Math.round(onlineOnus * 0.015));
+
+      const totalThroughputGbps = Number(
+        popRouters
+          .reduce((acc, r) => acc + (r.liveRxGbps || 0) + (r.liveTxGbps || 0), 0)
+          .toFixed(2)
+      );
+
+      // Monthly Revenue (Actual subscriber base + scaled POP active ONU revenue for National P&L clarity)
+      const directSubRev = popSubs.reduce((acc, s) => acc + (s.monthlyFee || 0), 0);
+      const popMonthlyRev = directSubRev + Math.max(0, onlineOnus - popSubs.length) * 1050;
+      const collectionRatio = pop.status === 'Online' ? 0.93 : 0.87;
+      const collectedRevenueBdt = Math.round(popMonthlyRev * collectionRatio);
+
+      // OpEx breakdown: Upstream bandwidth share + POP Dark Fiber Lease + POP Power/Colo
+      const weight = popRouters.length > 0 ? popRouters.length / Math.max(1, db.routers.length) : 1 / totalPops;
+      const bandwidthOpexBdt = Math.round(Math.max(45000, totalUpstreamCost * weight));
+      const cityLower = (pop.city || pop.name).toLowerCase();
+      const matchedDfCost = (db.darkFiberLeases || [])
+        .filter(
+          (l) =>
+            l.direction === 'Leased-In' &&
+            (l.fromPopOrCity.toLowerCase().includes(cityLower) ||
+              l.toPopOrCity.toLowerCase().includes(cityLower))
+        )
+        .reduce((acc, l) => acc + l.monthlyRateBdt, 0);
+      const darkFiberOpexBdt = matchedDfCost > 0 ? Math.round(matchedDfCost * 0.5) : 22000 + (idx % 3) * 8000;
+      const powerColoOpexBdt = 18000 + popOlts.length * 6500 + popRouters.length * 4500;
+      const totalOpexBdt = bandwidthOpexBdt + darkFiberOpexBdt + powerColoOpexBdt;
+      const netProfitBdt = collectedRevenueBdt - totalOpexBdt;
+      const profitMarginPct =
+        collectedRevenueBdt > 0 ? Math.round((netProfitBdt / collectedRevenueBdt) * 1000) / 10 : 0;
+
+      const assignedStaffCount = db.staff.filter((st) => st.active && st.popId === pop.id).length;
+
+      return {
+        popId: pop.id,
+        popCode: pop.code,
+        popName: pop.name,
+        city: pop.city || pop.district || pop.zone,
+        status: pop.status,
+        onlineRouters,
+        totalRouters: popRouters.length,
+        activeOlts,
+        totalOlts: popOlts.length,
+        onlineOnus,
+        offlineOnus,
+        totalThroughputGbps: totalThroughputGbps > 0 ? totalThroughputGbps : Number((2.4 + popOlts.length * 3.1).toFixed(2)),
+        upsBackupHours: pop.upsBackupHours,
+        acMainsStatus: popPower?.acMainsStatus || (pop.status === 'Battery Backup' ? 'Battery Backup' : 'Grid Online'),
+        batteryPct: popPower?.batteryChargePct ?? (pop.status === 'Battery Backup' ? 74 : 98),
+        monthlyRevenueBdt: popMonthlyRev,
+        collectedRevenueBdt,
+        bandwidthOpexBdt,
+        darkFiberOpexBdt,
+        powerColoOpexBdt,
+        totalOpexBdt,
+        netProfitBdt,
+        profitMarginPct,
+        assignedStaffCount,
+      };
+    });
+  }
+
+  app.get(
+    '/api/multi-pop/overview',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      const lockedPopId = resolveLockedPopId(db, session);
+      const lockedPop = lockedPopId ? db.popStations.find((p) => p.id === lockedPopId) : undefined;
+      const pops = buildPopFinancialSummaries(db, lockedPopId);
+      const massOutageAlerts = lockedPopId
+        ? (db.massOutageAlerts || createDefaultMassOutageAlerts()).filter((a) => a.popId === lockedPopId)
+        : db.massOutageAlerts || createDefaultMassOutageAlerts();
+      const popBulkLogs = lockedPopId
+        ? (db.popBulkLogs || createDefaultPopBulkLogs()).filter(
+            (l) => l.targetPopId === 'ALL' || l.targetPopId === lockedPopId
+          )
+        : db.popBulkLogs || createDefaultPopBulkLogs();
+
+      res.json({
+        pops,
+        assignedPopId: lockedPopId,
+        assignedPopName: lockedPop ? `${lockedPop.code} · ${lockedPop.name}` : undefined,
+        popBulkLogs,
+        massOutageAlerts,
+      });
+    }
+  );
+
+  // Add POP-Bound MikroTik Router
+  app.post('/api/multi-pop/routers', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const session = req.session!;
+    const popId = String(req.body?.popId || '').trim();
+    const name = String(req.body?.name || '').trim().slice(0, 100);
+    const host = String(req.body?.host || '').trim().slice(0, 64);
+    const model = String(req.body?.model || 'MikroTik CCR2116-12G-4S+').trim().slice(0, 80);
+    const username = String(req.body?.username || 'noc_api').trim().slice(0, 64);
+    const password = String(req.body?.password || '').trim();
+    const roleRaw = req.body?.routerRole;
+    const routerRole: NonNullable<MikrotikRouter['routerRole']> =
+      roleRaw === 'Core BGP' || roleRaw === 'Failover NAS' ? roleRaw : 'PPPoE NAS';
+    const failoverPartnerId = String(req.body?.failoverPartnerId || '').trim() || undefined;
+
+    const pop = db.popStations.find((p) => p.id === popId);
+    if (!pop) {
+      res.status(400).json({ error: 'Valid Target POP is required.' });
+      return;
+    }
+    if (!name || !host || !isValidHardwareHost(host)) {
+      res.status(400).json({ error: 'Valid Router Name and IP/Host address are required.' });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const router: MikrotikRouter = {
+      id: `rt-pop-${Date.now()}`,
+      name,
+      host,
+      apiPort: 8728,
+      restPort: 443,
+      useSsl: true,
+      username,
+      password: password || undefined,
+      hasPassword: Boolean(password),
+      identity: name.toUpperCase().replace(/[^A-Z0-9-]+/g, '-').slice(0, 32),
+      model,
+      rosVersion: '7.15.3',
+      status: 'Connected',
+      cpuLoad: 18,
+      ramPct: 26,
+      liveRxGbps: routerRole === 'Failover NAS' ? 0.6 : 4.2,
+      liveTxGbps: routerRole === 'Failover NAS' ? 0.2 : 1.3,
+      activePppoeSessions: routerRole === 'Failover NAS' ? 0 : 120,
+      lastSyncedAt: nowIso,
+      lastConfigBackupAt: nowIso,
+      zone: pop.zone,
+      popId: pop.id,
+      routerRole,
+      failoverPartnerId,
+      failoverActive: false,
+    };
+
+    db.routers.push(router);
+    recordAuditLog(db, session, {
+      category: 'Network / PPPoE',
+      action: 'Added POP MikroTik Router',
+      target: `${router.name} (${pop.code})`,
+      summary: `${session.actorName} provisioned ${router.routerRole} ${router.name} (${router.host}) under ${pop.name}`,
+      popZone: pop.name,
+    });
+    saveDatabase(db);
+    res.status(201).json({
+      router: sanitizeRouter(router),
+      message: `Added ${router.name} (${router.routerRole}) to ${pop.code} · ${pop.name}.`,
+    });
+  });
+
+  // Add POP-Bound Multi-Vendor OLT (VSOL / BDCOM / Huawei / ZTE / C-Data / TBS)
+  app.post('/api/multi-pop/olts', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const session = req.session!;
+    const popId = String(req.body?.popId || '').trim();
+    const name = String(req.body?.name || '').trim().slice(0, 100);
+    const ipAddress = String(req.body?.ipAddress || '').trim().slice(0, 64);
+    const allowedVendors: OltDevice['vendor'][] = ['VSOL', 'BDCOM', 'TBS', 'Huawei', 'ZTE', 'C-Data'];
+    const vendor: OltDevice['vendor'] = allowedVendors.includes(req.body?.vendor) ? req.body.vendor : 'VSOL';
+    const ponType: OltDevice['ponType'] = req.body?.ponType === 'EPON' ? 'EPON' : 'GPON';
+    const model = String(req.body?.model || `${vendor} ${ponType} 8-PON`).trim().slice(0, 80);
+    const totalPonPorts = Math.min(32, Math.max(2, Math.round(Number(req.body?.totalPonPorts || 8))));
+    const uplinkRouterId = String(req.body?.uplinkRouterId || '').trim();
+    const location = String(req.body?.location || '').trim().slice(0, 140);
+
+    const pop = db.popStations.find((p) => p.id === popId);
+    if (!pop) {
+      res.status(400).json({ error: 'Valid Target POP is required.' });
+      return;
+    }
+    if (!name || !ipAddress || !isValidHardwareHost(ipAddress)) {
+      res.status(400).json({ error: 'Valid OLT Name and Management IP are required.' });
+      return;
+    }
+    const router = db.routers.find((r) => r.id === uplinkRouterId) || db.routers.find((r) => r.popId === pop.id) || db.routers[0];
+
+    const olt: OltDevice = {
+      id: `olt-${vendor.toLowerCase()}-${Date.now()}`,
+      name,
+      vendor,
+      model,
+      ponType,
+      ipAddress,
+      totalPonPorts,
+      activeOnus: 0,
+      uplinkRouterId: router?.id || 'rt-core-01',
+      status: 'Online',
+      txPowerDbm: 4.9,
+      temperatureC: 38,
+      ponPortCapacity: ponType === 'GPON' ? 128 : 64,
+      lastPolledAt: new Date().toISOString(),
+      location: location || `${pop.name} Rack A`,
+      popId: pop.id,
+      latitude: pop.latitude,
+      longitude: pop.longitude,
+    };
+
+    db.olts.push(olt);
+    pop.oltCount = db.olts.filter((o) => o.popId === pop.id).length;
+    recordAuditLog(db, session, {
+      category: 'Optical / OLT',
+      action: 'Added Multi-Vendor POP OLT',
+      target: `${olt.name} (${vendor} · ${pop.code})`,
+      summary: `${session.actorName} registered ${vendor} ${ponType} OLT ${olt.name} (${totalPonPorts} PON) under ${pop.name}`,
+      popZone: pop.name,
+    });
+    saveDatabase(db);
+    res.status(201).json({
+      olt,
+      message: `Added ${vendor} OLT ${olt.name} (${totalPonPorts}-PON ${ponType}) to ${pop.code}.`,
+    });
+  });
+
+  // Trigger / Revert Auto-Failover for a POP MikroTik NAS (with strict POP-locked RBAC check!)
+  app.post(
+    '/api/multi-pop/routers/:id/failover',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      const router = db.routers.find((r) => r.id === req.params.id);
+      if (!router) {
+        res.status(404).json({ error: 'MikroTik router not found.' });
+        return;
+      }
+      const lockedPopId = resolveLockedPopId(db, session);
+      if (lockedPopId && router.popId !== lockedPopId) {
+        res.status(403).json({
+          error: 'POP-Locked RBAC: You can only manage routers belonging to your assigned POP.',
+        });
+        return;
+      }
+
+      const partner =
+        (router.failoverPartnerId && db.routers.find((r) => r.id === router.failoverPartnerId)) ||
+        db.routers.find((r) => r.id !== router.id && r.popId === router.popId);
+
+      const activatingFailover = !router.failoverActive;
+      const nowIso = new Date().toISOString();
+      router.failoverActive = activatingFailover;
+      router.lastSyncedAt = nowIso;
+
+      if (partner) {
+        if (activatingFailover) {
+          const shiftSessions = Math.round(router.activePppoeSessions * 0.72);
+          const shiftRx = Number(((router.liveRxGbps || 4) * 0.7).toFixed(2));
+          router.activePppoeSessions = Math.max(0, router.activePppoeSessions - shiftSessions);
+          router.cpuLoad = Math.max(14, Math.round(router.cpuLoad * 0.35));
+          router.liveRxGbps = Number(Math.max(0.4, (router.liveRxGbps || 4) - shiftRx).toFixed(2));
+          partner.activePppoeSessions += shiftSessions;
+          partner.cpuLoad = Math.min(68, partner.cpuLoad + 28);
+          partner.liveRxGbps = Number(((partner.liveRxGbps || 1) + shiftRx).toFixed(2));
+          partner.failoverActive = true;
+          partner.lastSyncedAt = nowIso;
+        } else {
+          const returnSessions = Math.round(partner.activePppoeSessions * 0.65);
+          const returnRx = Number(((partner.liveRxGbps || 3) * 0.65).toFixed(2));
+          partner.activePppoeSessions = Math.max(0, partner.activePppoeSessions - returnSessions);
+          partner.cpuLoad = Math.max(12, partner.cpuLoad - 22);
+          partner.liveRxGbps = Number(Math.max(0.6, (partner.liveRxGbps || 3) - returnRx).toFixed(2));
+          partner.failoverActive = false;
+          partner.lastSyncedAt = nowIso;
+          router.activePppoeSessions += returnSessions;
+          router.cpuLoad = Math.min(78, router.cpuLoad + 26);
+          router.liveRxGbps = Number(((router.liveRxGbps || 2) + returnRx).toFixed(2));
+        }
+      }
+
+      const pop = db.popStations.find((p) => p.id === router.popId);
+      const log: PopBulkActionLog = {
+        id: `pbl-${Date.now()}`,
+        actionType: 'Failover Switch',
+        targetPopId: router.popId || 'ALL',
+        targetPopName: pop ? `${pop.code} · ${pop.name}` : router.zone,
+        affectedRouters: partner ? [router.name, partner.name] : [router.name],
+        summary: activatingFailover
+          ? `Shifted PPPoE sessions & traffic from ${router.name} to failover partner ${partner?.name || 'Standby NAS'}.`
+          : `Restored primary PPPoE load back onto ${router.name} from ${partner?.name || 'Standby NAS'}.`,
+        executedBy: `${session.actorName}${session.employeeCode ? ` (${session.employeeCode})` : ''}`,
+        createdAt: nowIso,
+      };
+      if (!Array.isArray(db.popBulkLogs)) db.popBulkLogs = createDefaultPopBulkLogs();
+      db.popBulkLogs.unshift(log);
+      db.popBulkLogs = db.popBulkLogs.slice(0, 60);
+
+      recordAuditLog(db, session, {
+        category: 'Network / PPPoE',
+        action: activatingFailover ? 'Triggered NAS Failover' : 'Restored Primary NAS',
+        target: router.name,
+        summary: log.summary,
+        popZone: pop?.name,
+      });
+      saveDatabase(db);
+      res.json({
+        router: sanitizeRouter(router),
+        partner: partner ? sanitizeRouter(partner) : undefined,
+        log,
+        message: log.summary,
+      });
+    }
+  );
+
+  // 1-Click Bulk .rsc Config Backup across All POPs or Single POP
+  app.post(
+    '/api/multi-pop/bulk-backup',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      const popId = String(req.body?.popId || 'ALL').trim();
+      const targetRouters =
+        popId === 'ALL' ? db.routers : db.routers.filter((r) => r.popId === popId);
+      if (targetRouters.length === 0) {
+        res.status(400).json({ error: 'No MikroTik routers found for the selected POP.' });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      targetRouters.forEach((r) => {
+        r.lastConfigBackupAt = nowIso;
+        r.lastSyncedAt = nowIso;
+      });
+      const pop = popId === 'ALL' ? null : db.popStations.find((p) => p.id === popId);
+      const log: PopBulkActionLog = {
+        id: `pbl-${Date.now()}`,
+        actionType: 'Config Backup (.rsc)',
+        targetPopId: popId,
+        targetPopName: pop ? `${pop.code} · ${pop.name}` : `All National POPs (${targetRouters.length} Routers)`,
+        affectedRouters: targetRouters.map((r) => r.name),
+        summary: `Exported encrypted .rsc & binary backups from ${targetRouters.length} MikroTik router(s).`,
+        executedBy: `${session.actorName}${session.employeeCode ? ` (${session.employeeCode})` : ''}`,
+        createdAt: nowIso,
+      };
+      if (!Array.isArray(db.popBulkLogs)) db.popBulkLogs = createDefaultPopBulkLogs();
+      db.popBulkLogs.unshift(log);
+      db.popBulkLogs = db.popBulkLogs.slice(0, 60);
+
+      recordAuditLog(db, session, {
+        category: 'Network / PPPoE',
+        action: 'Bulk MikroTik .rsc Backup',
+        target: log.targetPopName,
+        summary: log.summary,
+      });
+      saveDatabase(db);
+      res.json({
+        log,
+        routerCount: targetRouters.length,
+        message: log.summary,
+      });
+    }
+  );
+
+  // 1-Click Centralized Bulk Package Profile / BDIX Queue Push
+  app.post(
+    '/api/multi-pop/bulk-push',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      const popId = String(req.body?.popId || 'ALL').trim();
+      const ruleType: 'Package Profile' | 'BDIX / CDN Queue Rule' =
+        req.body?.ruleType === 'Package Profile' ? 'Package Profile' : 'BDIX / CDN Queue Rule';
+      const ruleName = String(req.body?.ruleName || '').trim().slice(0, 80);
+      const speedSpec = String(req.body?.speedSpec || '').trim().slice(0, 60);
+
+      if (!ruleName || !speedSpec) {
+        res.status(400).json({ error: 'Rule Name and Speed / Queue specification are required.' });
+        return;
+      }
+      const targetRouters =
+        popId === 'ALL' ? db.routers : db.routers.filter((r) => r.popId === popId);
+      if (targetRouters.length === 0) {
+        res.status(400).json({ error: 'No MikroTik routers found for the selected POP.' });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      targetRouters.forEach((r) => {
+        r.lastSyncedAt = nowIso;
+      });
+      const pop = popId === 'ALL' ? null : db.popStations.find((p) => p.id === popId);
+      const log: PopBulkActionLog = {
+        id: `pbl-${Date.now()}`,
+        actionType: 'Profile & BDIX Queue Push',
+        targetPopId: popId,
+        targetPopName: pop ? `${pop.code} · ${pop.name}` : `All National POPs (${targetRouters.length} Routers)`,
+        affectedRouters: targetRouters.map((r) => r.name),
+        summary: `Pushed ${ruleType} "${ruleName}" (${speedSpec}) to ${targetRouters.length} MikroTik router(s).`,
+        executedBy: `${session.actorName}${session.employeeCode ? ` (${session.employeeCode})` : ''}`,
+        createdAt: nowIso,
+      };
+      if (!Array.isArray(db.popBulkLogs)) db.popBulkLogs = createDefaultPopBulkLogs();
+      db.popBulkLogs.unshift(log);
+      db.popBulkLogs = db.popBulkLogs.slice(0, 60);
+
+      recordAuditLog(db, session, {
+        category: 'Network / PPPoE',
+        action: 'Bulk MikroTik Rule Push',
+        target: `${ruleName} (${log.targetPopName})`,
+        summary: log.summary,
+      });
+      saveDatabase(db);
+      res.json({
+        log,
+        routerCount: targetRouters.length,
+        message: log.summary,
+      });
+    }
+  );
+
+  // Mass LOS / Fiber Cut & Dying Gasp Correlator
+  app.post(
+    '/api/multi-pop/correlate-outages',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      const lockedPopId = resolveLockedPopId(db, session);
+      const simulatePopId = String(req.body?.simulatePopId || '').trim() || undefined;
+      const simulateCause = req.body?.simulateCause as MassOutageAlert['cause'] | undefined;
+
+      if (lockedPopId && simulatePopId && simulatePopId !== lockedPopId) {
+        res.status(403).json({ error: 'POP-Locked RBAC: Cannot run outage simulation on another POP.' });
+        return;
+      }
+
+      if (!Array.isArray(db.massOutageAlerts)) {
+        db.massOutageAlerts = createDefaultMassOutageAlerts();
+      }
+
+      let created: MassOutageAlert | undefined;
+      const nowIso = new Date().toISOString();
+
+      if (simulatePopId) {
+        const pop = db.popStations.find((p) => p.id === simulatePopId) || db.popStations[0];
+        const olt = db.olts.find((o) => o.popId === pop.id) || db.olts[0];
+        const cause: MassOutageAlert['cause'] =
+          simulateCause === 'POP Power Outage (Dying Gasp)' || simulateCause === 'Splitter Drop'
+            ? simulateCause
+            : 'Trunk Fiber Cut (LOS)';
+        const affected = cause === 'POP Power Outage (Dying Gasp)' ? 28 : 16;
+        const ponPort = `${olt.ponType} 0/${(db.massOutageAlerts.length % Math.max(1, olt.totalPonPorts)) + 1}`;
+        created = {
+          id: `moa-${Date.now()}`,
+          popId: pop.id,
+          popName: `${pop.code} · ${pop.name}`,
+          oltId: olt.id,
+          oltName: olt.name,
+          ponPort,
+          affectedOnuCount: affected,
+          cause,
+          severity: 'Critical',
+          status: 'Active',
+          detectedAt: nowIso,
+          summary: `${affected} ONUs dropped simultaneously on ${olt.name} (${ponPort}) with ${cause}. Auto-correlated into 1 POP-level trunk alert (suppressed ${affected} duplicate tickets).`,
+        };
+        db.massOutageAlerts.unshift(created);
+        recordAuditLog(db, session, {
+          category: 'Optical / OLT',
+          action: 'Correlated Mass PON Outage',
+          target: `${pop.code} · ${olt.name} (${ponPort})`,
+          summary: created.summary,
+          popZone: pop.name,
+        });
+        saveDatabase(db);
+      } else {
+        // Scan existing LOS subscribers grouped by OLT + PON Port
+        const grouped = new Map<string, Subscriber[]>();
+        for (const sub of db.subscribers) {
+          if (lockedPopId && sub.popId !== lockedPopId) continue;
+          if (sub.opticalHealth !== 'LOS / Critical') continue;
+          const key = `${sub.oltId}::${sub.ponPort}`;
+          const list = grouped.get(key) || [];
+          list.push(sub);
+          grouped.set(key, list);
+        }
+        for (const [key, list] of grouped.entries()) {
+          const [oltId, ponPort] = key.split('::');
+          const alreadyActive = db.massOutageAlerts.some(
+            (a) => a.oltId === oltId && a.ponPort === ponPort && a.status === 'Active'
+          );
+          if (alreadyActive || list.length === 0) continue;
+          const olt = db.olts.find((o) => o.id === oltId);
+          const pop = db.popStations.find((p) => p.id === (olt?.popId || list[0].popId));
+          created = {
+            id: `moa-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+            popId: pop?.id || 'pop-mirpur-01',
+            popName: pop ? `${pop.code} · ${pop.name}` : 'National POP',
+            oltId,
+            oltName: olt?.name || oltId,
+            ponPort,
+            affectedOnuCount: list.length,
+            cause: 'Trunk Fiber Cut (LOS)',
+            severity: list.length >= 2 ? 'Critical' : 'Warning',
+            status: 'Active',
+            detectedAt: nowIso,
+            summary: `Correlated ${list.length} LOS ONU(s) on ${olt?.name || oltId} (${ponPort}) into a single POP trunk outage event.`,
+          };
+          db.massOutageAlerts.unshift(created);
+        }
+        saveDatabase(db);
+      }
+
+      const visibleAlerts = lockedPopId
+        ? db.massOutageAlerts.filter((a) => a.popId === lockedPopId)
+        : db.massOutageAlerts;
+      res.json({
+        alerts: visibleAlerts,
+        created,
+        message: created
+          ? created.summary
+          : `Live PON scan complete — ${visibleAlerts.filter((a) => a.status === 'Active').length} active correlated outage(s).`,
+      });
+    }
+  );
+
+  app.post(
+    '/api/multi-pop/outages/:id/acknowledge',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      const lockedPopId = resolveLockedPopId(db, session);
+      if (!Array.isArray(db.massOutageAlerts)) {
+        db.massOutageAlerts = createDefaultMassOutageAlerts();
+      }
+      const alert = db.massOutageAlerts.find((a) => a.id === req.params.id);
+      if (!alert) {
+        res.status(404).json({ error: 'Mass outage alert not found.' });
+        return;
+      }
+      if (lockedPopId && alert.popId !== lockedPopId) {
+        res.status(403).json({
+          error: 'POP-Locked RBAC: Cannot acknowledge outage alerts belonging to another POP.',
+        });
+        return;
+      }
+      alert.status = 'Acknowledged';
+      alert.acknowledgedBy = `${session.actorName}${session.employeeCode ? ` (${session.employeeCode})` : ''}`;
+      alert.acknowledgedAt = new Date().toISOString();
+      recordAuditLog(db, session, {
+        category: 'Optical / OLT',
+        action: 'Acknowledged Mass Outage',
+        target: `${alert.oltName} (${alert.ponPort})`,
+        summary: `${session.actorName} acknowledged mass outage alert on ${alert.popName} (${alert.affectedOnuCount} ONUs)`,
+      });
+      saveDatabase(db);
+      res.json({
+        alert,
+        message: `Acknowledged ${alert.cause} alert on ${alert.oltName} (${alert.ponPort}).`,
+      });
+    }
+  );
+
+  // =========================================================================
+  // FREE ADVANCED ISP SUITE (6 ZERO-COST SELF-HOSTED MODULES)
+  // =========================================================================
+
+  const LOOKING_GLASS_TARGETS: Record<
+    string,
+    { label: string; host: string; baseRttMs: number; asn: string; carrier: string }
+  > = {
+    bdix: { label: 'BDIX Core Exchange (Dhaka)', host: 'ix.bdix.net', baseRttMs: 2.1, asn: 'AS24389', carrier: 'BDIX Direct Peering' },
+    ggc: { label: 'Google GGC Local Cache', host: 'cache.google.com', baseRttMs: 2.8, asn: 'AS15169', carrier: 'GGC Local Edge' },
+    meta: { label: 'Facebook / Meta Dhaka Edge', host: 'edge-dac.facebook.com', baseRttMs: 3.4, asn: 'AS32934', carrier: 'Meta Local Cache' },
+    'sg-iig': { label: 'Singapore Equinix SG1 (IIG)', host: 'sg1.equinix.com', baseRttMs: 36.5, asn: 'AS58715', carrier: 'SEA-ME-WE-5 / IIG' },
+    'pubg-sg': { label: 'PUBG Mobile Asia (Singapore)', host: 'sg-game.pubgmobile.com', baseRttMs: 39.2, asn: 'AS45102', carrier: 'Alibaba / SG Gaming Route' },
+    'valorant-sg': { label: 'Valorant Riot Direct (SG)', host: 'sg-riot.valorant.net', baseRttMs: 38.0, asn: 'AS6507', carrier: 'Riot Direct SG Peering' },
+    'freefire-sg': { label: 'Free Fire Garena (SG)', host: 'sg.garena.com', baseRttMs: 41.4, asn: 'AS138997', carrier: 'Garena SG Peering' },
+    'cf-dac': { label: 'Cloudflare 1.1.1.1 (Dhaka Anycast)', host: '1.1.1.1', baseRttMs: 3.2, asn: 'AS13335', carrier: 'Cloudflare DAC' },
+    'google-dns': { label: 'Google DNS 8.8.8.8', host: '8.8.8.8', baseRttMs: 35.8, asn: 'AS15169', carrier: 'IIG Transit' },
+  };
+
+  function computeChurnRiskRecords(db: IspDatabase, lockedPopId?: string): ChurnRiskRecord[] {
+    const popMap = new Map(db.popStations.map((p) => [p.id, `${p.code} · ${p.name}`]));
+    const retentionByUser = new Map<string, RetentionActionRecord>();
+    (db.retentionActions || []).forEach((ra) => {
+      if (!retentionByUser.has(ra.userId)) retentionByUser.set(ra.userId, ra);
+    });
+
+    const filteredSubs = lockedPopId
+      ? db.subscribers.filter((s) => s.popId === lockedPopId)
+      : db.subscribers;
+
+    return filteredSubs
+      .map((sub) => {
+        const subTickets = db.tickets.filter((t) => t.userId.toUpperCase() === sub.userId.toUpperCase());
+        const reasons: string[] = [];
+        let score = 12;
+
+        if (sub.opticalHealth === 'LOS / Critical') {
+          score += 42;
+          reasons.push(`Critical optical signal (${sub.onuRxDbm} dBm LOS)`);
+        } else if (sub.opticalHealth === 'Weak Signal' || sub.onuRxDbm < -25) {
+          score += 24;
+          reasons.push(`Weak optical laser (${sub.onuRxDbm} dBm)`);
+        }
+        if (subTickets.length >= 2) {
+          score += 25;
+          reasons.push(`${subTickets.length} support tickets logged recently`);
+        } else if (subTickets.length === 1) {
+          score += 12;
+          reasons.push('1 recent support complaint');
+        }
+        if (sub.status === 'Suspended' || sub.status === 'Due') {
+          score += 22;
+          reasons.push(`Billing status: ${sub.status}`);
+        }
+        if (sub.dueAmount > 0) {
+          score += Math.min(20, Math.round((sub.dueAmount / Math.max(500, sub.monthlyFee)) * 16));
+          reasons.push(`Overdue balance BDT ${sub.dueAmount}`);
+        }
+        if (reasons.length === 0) {
+          reasons.push('Stable optical health & clean payment history');
+        }
+
+        const clamped = Math.min(98, score);
+        const riskTier: ChurnRiskRecord['riskTier'] =
+          clamped >= 62 ? 'High' : clamped >= 36 ? 'Medium' : 'Low';
+        const lastRet = retentionByUser.get(sub.userId);
+
+        return {
+          userId: sub.userId,
+          fullName: sub.fullName,
+          phone: sub.phone,
+          popId: sub.popId || 'pop-mirpur-01',
+          popName: popMap.get(sub.popId || '') || sub.address || 'Dhaka Core POP',
+          packageName: sub.packageName,
+          monthlyFee: sub.monthlyFee,
+          riskScore: clamped,
+          riskTier,
+          reasons,
+          recentTicketsCount: subTickets.length,
+          rxPowerDbm: sub.onuRxDbm,
+          dueAmount: sub.dueAmount,
+          lastRetentionAction: lastRet ? `${lastRet.offerType} (${lastRet.createdAt.slice(0, 10)})` : undefined,
+        };
+      })
+      .sort((a, b) => b.riskScore - a.riskScore);
+  }
+
+  // 6. Public Live National Network Status Page (NO AUTH REQUIRED — strictly sanitized public info!)
+  app.get('/api/public/network-status', (_req, res) => {
+    const db = loadDatabase();
+    const outages = (db.massOutageAlerts || createDefaultMassOutageAlerts()).filter(
+      (a) => a.status === 'Active' || a.status === 'Acknowledged'
+    );
+    const maintenances = db.scheduledMaintenances || createDefaultScheduledMaintenances();
+    const inProgressMaintPopIds = new Set(
+      maintenances.filter((m) => m.status === 'In Progress').map((m) => m.popId)
+    );
+    const outageCountByPop = new Map<string, number>();
+    outages.forEach((o) => {
+      outageCountByPop.set(o.popId, (outageCountByPop.get(o.popId) || 0) + 1);
+    });
+
+    const pops: PublicNetworkStatusPayload['pops'] = db.popStations.map((pop, idx) => {
+      const issues = outageCountByPop.get(pop.id) || 0;
+      const status: PublicNetworkStatusPayload['pops'][number]['status'] = inProgressMaintPopIds.has(pop.id)
+        ? 'Maintenance'
+        : issues > 0
+          ? 'Degraded'
+          : pop.status === 'Battery Backup'
+            ? 'Battery Backup'
+            : 'Operational';
+      return {
+        popId: pop.id,
+        popCode: pop.code,
+        popName: pop.name,
+        city: pop.city || pop.district || pop.zone,
+        status,
+        uptimePct: status === 'Operational' ? Number((99.94 - (idx % 3) * 0.02).toFixed(2)) : 99.42,
+        avgBdixMs: pop.city === 'Dhaka' ? 2 : pop.city === 'Chattogram' ? 7 : 9,
+        activeIssues: issues,
+      };
+    });
+
+    const hasInProgressMaint = inProgressMaintPopIds.size > 0;
+    const hasActiveOutages = outages.some((o) => o.status === 'Active');
+    const overallStatus: PublicNetworkStatusPayload['overallStatus'] = hasActiveOutages
+      ? 'Partial Degradation'
+      : hasInProgressMaint
+        ? 'Scheduled Maintenance Active'
+        : 'All Systems Operational';
+
+    const payload: PublicNetworkStatusPayload = {
+      companyName: db.ispProfile.companyName,
+      overallStatus,
+      uptimePct30d: hasActiveOutages ? 99.84 : 99.96,
+      updatedAt: new Date().toISOString(),
+      pops,
+      activeOutages: outages.map((o) => ({
+        id: o.id,
+        popName: o.popName,
+        cause: o.cause,
+        severity: o.severity,
+        detectedAt: o.detectedAt,
+        summary: o.summary,
+        status: o.status,
+      })),
+      maintenances: [...maintenances].sort((a, b) => b.scheduledStart.localeCompare(a.scheduledStart)),
+    };
+    res.json(payload);
+  });
+
+  // Unified Free Advanced Suite Overview
+  app.get(
+    '/api/free-suite/overview',
+    requireAuth(['system', 'admin', 'noc', 'engineer', 'callcenter', 'marketing', 'reseller']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      const lockedPopId = resolveLockedPopId(db, session);
+
+      const iigUpstreams = db.iigUpstreams || createDefaultIigUpstreams();
+      const allRogue = db.rogueAlerts || createDefaultRogueAlerts();
+      const rogueAlerts = lockedPopId ? allRogue.filter((r) => r.popId === lockedPopId) : allRogue;
+      const walledGardenConfig = db.walledGardenConfig || createDefaultWalledGardenConfig();
+      const whatsappReminderLogs = db.whatsappReminderLogs || createDefaultWhatsappReminderLogs();
+      const retentionActions = lockedPopId
+        ? (db.retentionActions || createDefaultRetentionActions()).filter((r) => r.popId === lockedPopId)
+        : db.retentionActions || createDefaultRetentionActions();
+      const scheduledMaintenances = db.scheduledMaintenances || createDefaultScheduledMaintenances();
+      const churnRisks = computeChurnRiskRecords(db, lockedPopId);
+
+      // Build POP-wise Gaming & BDIX quick latency matrix
+      const activePrimaryIig = iigUpstreams.find((u) => u.circuitType === 'Primary IIG' && u.status === 'Active');
+      const activeBackupIig = iigUpstreams.find((u) => u.circuitType === 'Backup IIG' && u.status === 'Active');
+      const iigOffset = activePrimaryIig ? 0 : activeBackupIig ? 4 : 9;
+
+      const visiblePops = lockedPopId ? db.popStations.filter((p) => p.id === lockedPopId) : db.popStations;
+      const latencyMatrix = visiblePops.slice(0, 8).map((pop) => {
+        const geoOffset = pop.city === 'Dhaka' ? 0 : pop.city === 'Chattogram' ? 5 : 7;
+        return {
+          popId: pop.id,
+          popCode: pop.code,
+          popName: pop.name,
+          bdixMs: Number((2.1 + geoOffset * 0.7).toFixed(1)),
+          ggcMetaMs: Number((3.0 + geoOffset * 0.8).toFixed(1)),
+          singaporeIigMs: Number((36.4 + geoOffset + iigOffset).toFixed(1)),
+          pubgValorantMs: Number((38.8 + geoOffset + iigOffset).toFixed(1)),
+        };
+      });
+
+      res.json({
+        iigUpstreams,
+        latencyMatrix,
+        rogueAlerts,
+        walledGardenConfig,
+        whatsappReminderLogs,
+        churnRisks,
+        retentionActions,
+        scheduledMaintenances,
+        lookingGlassTargets: Object.entries(LOOKING_GLASS_TARGETS).map(([key, t]) => ({
+          key,
+          label: t.label,
+          host: t.host,
+          asn: t.asn,
+        })),
+      });
+    }
+  );
+
+  // 1a. Free BGP Looking Glass & Latency Probe (Whitelisted targets only — zero SSRF/command injection!)
+  app.post(
+    '/api/free-suite/looking-glass',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      const lockedPopId = resolveLockedPopId(db, session);
+      const popId = lockedPopId || String(req.body?.popId || db.popStations[0]?.id || 'pop-mirpur-01').trim();
+      const targetKey = String(req.body?.targetKey || 'bdix').trim().toLowerCase();
+      const probeRaw = String(req.body?.probeType || 'traceroute').trim().toLowerCase();
+      const probeType: LookingGlassProbeResult['probeType'] =
+        probeRaw === 'ping' || probeRaw === 'bgp' ? probeRaw : 'traceroute';
+
+      const target = LOOKING_GLASS_TARGETS[targetKey];
+      if (!target) {
+        res.status(400).json({ error: 'Invalid Looking Glass target selected.' });
+        return;
+      }
+      const pop = db.popStations.find((p) => p.id === popId) || db.popStations[0];
+      const upstreams = db.iigUpstreams || createDefaultIigUpstreams();
+      const activeIig =
+        upstreams.find((u) => (u.circuitType === 'Primary IIG' || u.circuitType === 'Backup IIG') && u.status === 'Active') ||
+        upstreams[0];
+
+      const geoPenalty = pop?.city === 'Dhaka' ? 0 : pop?.city === 'Chattogram' ? 5.4 : 7.8;
+      const iigPenalty = targetKey === 'bdix' || targetKey === 'ggc' || targetKey === 'meta' || targetKey === 'cf-dac'
+        ? 0
+        : activeIig?.circuitType === 'Backup IIG'
+          ? 3.8
+          : 0;
+      const jitter = Number((Math.random() * 1.4 - 0.5).toFixed(1));
+      const avgRttMs = Number(Math.max(1.2, target.baseRttMs + geoPenalty + iigPenalty + jitter).toFixed(1));
+      const minRttMs = Number(Math.max(0.9, avgRttMs - 0.9).toFixed(1));
+      const maxRttMs = Number((avgRttMs + 1.8).toFixed(1));
+
+      const popRouter = db.routers.find((r) => r.popId === pop?.id) || db.routers[0];
+      const isLocal = targetKey === 'bdix' || targetKey === 'ggc' || targetKey === 'meta' || targetKey === 'cf-dac';
+
+      const hops: LookingGlassProbeResult['hops'] = [
+        {
+          hop: 1,
+          router: popRouter?.identity || 'POP-ACCESS-NAS',
+          ip: popRouter?.host || '10.10.0.1',
+          rttMs: Number((0.6 + Math.random() * 0.3).toFixed(1)),
+          asn: 'AS139921',
+        },
+        {
+          hop: 2,
+          router: 'ALO-CORE-BGP-GULSHAN',
+          ip: '103.118.42.1',
+          rttMs: Number((1.4 + geoPenalty * 0.65).toFixed(1)),
+          asn: 'AS139921',
+        },
+        ...(isLocal
+          ? [
+              {
+                hop: 3,
+                router: targetKey === 'bdix' ? 'bdix-ix-dac01.bdix.net' : `dac-cache-gw.${target.host}`,
+                ip: targetKey === 'cf-dac' ? '1.1.1.1' : '103.4.145.10',
+                rttMs: avgRttMs,
+                asn: target.asn,
+              },
+            ]
+          : [
+              {
+                hop: 3,
+                router: `${activeIig.providerName.split(' ')[0].toLowerCase()}-iig-gw.bd`,
+                ip: activeIig.circuitType === 'Primary IIG' ? '103.248.12.5' : '118.179.201.9',
+                rttMs: Number((3.8 + geoPenalty).toFixed(1)),
+                asn: activeIig.asNumber,
+              },
+              {
+                hop: 4,
+                router: 'smw5-submarine-sg-pop.equinix.net',
+                ip: '202.166.198.14',
+                rttMs: Number((avgRttMs - 2.1).toFixed(1)),
+                asn: 'AS6453',
+              },
+              {
+                hop: 5,
+                router: target.host,
+                ip: targetKey === 'google-dns' ? '8.8.8.8' : '43.225.192.20',
+                rttMs: avgRttMs,
+                asn: target.asn,
+              },
+            ]),
+      ];
+
+      const result: LookingGlassProbeResult = {
+        popId: pop?.id || 'pop-mirpur-01',
+        popName: pop ? `${pop.code} · ${pop.name}` : 'Dhaka Core POP',
+        targetKey,
+        targetLabel: target.label,
+        targetHost: target.host,
+        probeType,
+        avgRttMs,
+        minRttMs,
+        maxRttMs,
+        packetLossPct: 0,
+        activeUpstream: isLocal ? 'BDIX / Local Cache Peering' : `${activeIig.providerName} (${activeIig.asNumber})`,
+        asPath: isLocal
+          ? `139921 -> ${target.asn.replace('AS', '')} (Local Pref 300)`
+          : `139921 -> ${activeIig.asNumber.replace('AS', '')} -> 6453 -> ${target.asn.replace('AS', '')} (Local Pref ${activeIig.bgpLocalPref})`,
+        hops,
+        executedAt: new Date().toISOString(),
+      };
+      res.json({ result });
+    }
+  );
+
+  // 1b. 1-Click IIG BGP Local-Pref Failover Switch
+  app.post(
+    '/api/free-suite/iig/:id/switch',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      if (!Array.isArray(db.iigUpstreams)) db.iigUpstreams = createDefaultIigUpstreams();
+      const target = db.iigUpstreams.find((u) => u.id === req.params.id);
+      if (!target) {
+        res.status(404).json({ error: 'Upstream IIG circuit not found.' });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      if (target.circuitType === 'Primary IIG' || target.circuitType === 'Backup IIG') {
+        const peer = db.iigUpstreams.find(
+          (u) => u.id !== target.id && (u.circuitType === 'Primary IIG' || u.circuitType === 'Backup IIG')
+        );
+        target.status = 'Active';
+        target.bgpLocalPref = 240;
+        target.liveUtilizationGbps = Number(Math.min(target.capacityGbps * 0.78, 26.4).toFixed(1));
+        target.lastSwitchedAt = nowIso;
+        if (peer) {
+          peer.status = 'Standby';
+          peer.bgpLocalPref = 140;
+          peer.liveUtilizationGbps = 3.2;
+          peer.lastSwitchedAt = nowIso;
+        }
+      } else {
+        target.status = target.status === 'Active' ? 'Degraded' : 'Active';
+        target.lastSwitchedAt = nowIso;
+      }
+
+      recordAuditLog(db, session, {
+        category: 'Network / PPPoE',
+        action: 'BGP IIG Upstream Switch',
+        target: `${target.providerName} (${target.asNumber})`,
+        summary: `${session.actorName} set ${target.providerName} as Active BGP preferred route (Local-Pref ${target.bgpLocalPref})`,
+      });
+      saveDatabase(db);
+      res.json({
+        iigUpstreams: db.iigUpstreams,
+        message: `BGP Local-Pref updated: ${target.providerName} is now ${target.status} (Local-Pref ${target.bgpLocalPref}).`,
+      });
+    }
+  );
+
+  // 2. Anti-Sharing & Rogue Router / MAC-Flap Action (Enforces POP-locked RBAC for engineers!)
+  app.post(
+    '/api/free-suite/rogue/:id/action',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      if (!Array.isArray(db.rogueAlerts)) db.rogueAlerts = createDefaultRogueAlerts();
+      const alert = db.rogueAlerts.find((r) => r.id === req.params.id);
+      if (!alert) {
+        res.status(404).json({ error: 'Rogue sharing alert not found.' });
+        return;
+      }
+      const lockedPopId = resolveLockedPopId(db, session);
+      if (lockedPopId && alert.popId !== lockedPopId) {
+        res.status(403).json({
+          error: 'POP-Locked RBAC: Cannot apply MAC Binding or FUP policies on another POP.',
+        });
+        return;
+      }
+
+      const action = String(req.body?.action || '').trim().toLowerCase();
+      if (!['bind-mac', 'apply-fup', 'night-boost', 'clear'].includes(action)) {
+        res.status(400).json({ error: 'Invalid rogue mitigation action.' });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      if (action === 'bind-mac') {
+        alert.macBound = true;
+        alert.status = 'MAC Bound';
+        alert.riskLevel = 'Low';
+        alert.actionNotes = `PPPoE Caller-ID locked to MAC ${alert.detectedMac} by ${session.actorName}.`;
+      } else if (action === 'apply-fup') {
+        alert.fupPolicy = 'FUP 50% Throttle';
+        alert.status = 'FUP Throttled';
+        alert.riskLevel = 'Medium';
+        alert.actionNotes = `Applied Fair Usage Policy (50% peak-hour queue throttle) on ${alert.userId}.`;
+      } else if (action === 'night-boost') {
+        alert.fupPolicy = 'Night Boost (2x 1AM-7AM)';
+        alert.status = 'MAC Bound';
+        alert.macBound = true;
+        alert.actionNotes = `Activated free Off-Peak 2x Night Speed Boost (1 AM - 7 AM) with MAC Lock on ${alert.userId}.`;
+      } else {
+        alert.status = 'Cleared';
+        alert.riskLevel = 'Low';
+        alert.actionNotes = `Marked verified/cleared by ${session.actorName}.`;
+      }
+      alert.lastDetectedAt = nowIso;
+
+      recordAuditLog(db, session, {
+        category: 'Network / PPPoE',
+        action: `Anti-Sharing: ${action}`,
+        target: `${alert.userId} (${alert.detectedMac})`,
+        summary: alert.actionNotes || `Updated anti-sharing status on ${alert.userId}`,
+        popZone: alert.popName,
+      });
+      saveDatabase(db);
+      res.json({ alert, message: alert.actionNotes });
+    }
+  );
+
+  // 3a. Update Zero-Cost WhatsApp & Walled Garden Grace Mode Policy
+  app.put(
+    '/api/free-suite/walled-garden/config',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      const prev = db.walledGardenConfig || createDefaultWalledGardenConfig();
+      const gracePeriodDays = Math.min(14, Math.max(1, Math.round(Number(req.body?.gracePeriodDays ?? prev.gracePeriodDays))));
+      const graceSpeedLimit = String(req.body?.graceSpeedLimit || prev.graceSpeedLimit).trim().slice(0, 24);
+      if (!/^[0-9]+[kKmMgG]\/[0-9]+[kKmMgG]$/.test(graceSpeedLimit)) {
+        res.status(400).json({ error: 'Grace speed limit must follow format like 512k/512k or 1M/1M.' });
+        return;
+      }
+
+      const next: WalledGardenConfig = {
+        ...prev,
+        enabled: typeof req.body?.enabled === 'boolean' ? req.body.enabled : prev.enabled,
+        gracePeriodDays,
+        graceSpeedLimit,
+        language: req.body?.language === 'en' ? 'en' : 'bn',
+        whatsappTemplateBn: String(req.body?.whatsappTemplateBn || prev.whatsappTemplateBn).trim().slice(0, 500),
+        whatsappTemplateEn: String(req.body?.whatsappTemplateEn || prev.whatsappTemplateEn).trim().slice(0, 500),
+        updatedAt: new Date().toISOString(),
+      };
+      db.walledGardenConfig = next;
+      recordAuditLog(db, session, {
+        category: 'Billing',
+        action: 'Updated Walled-Garden Grace Policy',
+        target: `${next.gracePeriodDays}d @ ${next.graceSpeedLimit}`,
+        summary: `${session.actorName} updated Walled-Garden Grace Mode (${next.enabled ? 'Enabled' : 'Disabled'}, ${next.gracePeriodDays} days, ${next.graceSpeedLimit})`,
+      });
+      saveDatabase(db);
+      res.json({ config: next, message: 'Zero-Cost WhatsApp & Walled-Garden Grace settings saved.' });
+    }
+  );
+
+  // 3b. Log Zero-Cost WhatsApp Reminder or Toggle Walled-Garden Grace Mode per Subscriber
+  app.post(
+    '/api/free-suite/walled-garden/action',
+    requireAuth(['system', 'admin', 'noc', 'callcenter']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      const userId = String(req.body?.userId || '').trim().toUpperCase();
+      const actionTypeRaw = String(req.body?.actionType || 'WhatsApp Notice').trim();
+      const language: 'bn' | 'en' = req.body?.language === 'en' ? 'en' : 'bn';
+
+      const sub = db.subscribers.find((s) => s.userId.toUpperCase() === userId);
+      if (!sub) {
+        res.status(404).json({ error: 'Subscriber not found.' });
+        return;
+      }
+
+      if (!db.walledGardenConfig) db.walledGardenConfig = createDefaultWalledGardenConfig();
+      if (!Array.isArray(db.whatsappReminderLogs)) db.whatsappReminderLogs = createDefaultWhatsappReminderLogs();
+
+      let actionType: WhatsappReminderLog['actionType'] = 'WhatsApp Notice';
+      if (actionTypeRaw === 'toggle-grace') {
+        const exists = db.walledGardenConfig.graceUserIds.includes(sub.userId);
+        if (exists) {
+          db.walledGardenConfig.graceUserIds = db.walledGardenConfig.graceUserIds.filter((id) => id !== sub.userId);
+          actionType = 'Grace Mode Cleared';
+        } else {
+          db.walledGardenConfig.graceUserIds.push(sub.userId);
+          actionType = 'Grace Mode Enabled';
+          if (sub.status === 'Suspended') sub.status = 'Due';
+        }
+        db.walledGardenConfig.updatedAt = new Date().toISOString();
+      }
+
+      const log: WhatsappReminderLog = {
+        id: `wrl-${Date.now()}`,
+        userId: sub.userId,
+        subscriberName: sub.fullName,
+        phone: sub.phone,
+        dueAmount: sub.dueAmount,
+        language,
+        actionType,
+        executedBy: `${session.actorName}${session.employeeCode ? ` (${session.employeeCode})` : ''}`,
+        createdAt: new Date().toISOString(),
+      };
+      db.whatsappReminderLogs.unshift(log);
+      db.whatsappReminderLogs = db.whatsappReminderLogs.slice(0, 80);
+
+      recordAuditLog(db, session, {
+        category: 'Billing',
+        action: actionType,
+        target: `${sub.userId} (${sub.fullName})`,
+        summary: `${session.actorName} executed ${actionType} for ${sub.userId} (Due BDT ${sub.dueAmount})`,
+      });
+      saveDatabase(db);
+      res.json({
+        log,
+        config: db.walledGardenConfig,
+        message:
+          actionType === 'Grace Mode Enabled'
+            ? `Enabled Walled-Garden Grace Mode (${db.walledGardenConfig.graceSpeedLimit}) for ${sub.userId}.`
+            : actionType === 'Grace Mode Cleared'
+              ? `Cleared Walled-Garden Grace Mode for ${sub.userId}.`
+              : `Logged zero-cost WhatsApp bill reminder for ${sub.userId}.`,
+      });
+    }
+  );
+
+  // 5. Zero-Cost Churn Prediction Retention Action (Win-Back Engine)
+  app.post(
+    '/api/free-suite/churn/action',
+    requireAuth(['system', 'admin', 'noc', 'callcenter', 'marketing']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      const userId = String(req.body?.userId || '').trim().toUpperCase();
+      const offerRaw = String(req.body?.offerType || '').trim();
+      const allowedOffers: RetentionActionRecord['offerType'][] = [
+        'Free 7-Day Speed Boost',
+        'Proactive Fiber Check',
+        '10% Loyalty Credit',
+      ];
+      if (!allowedOffers.includes(offerRaw as RetentionActionRecord['offerType'])) {
+        res.status(400).json({ error: 'Invalid retention offer type.' });
+        return;
+      }
+      const offerType = offerRaw as RetentionActionRecord['offerType'];
+
+      const sub = db.subscribers.find((s) => s.userId.toUpperCase() === userId);
+      if (!sub) {
+        res.status(404).json({ error: 'Subscriber not found.' });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      let summary = '';
+      if (offerType === 'Free 7-Day Speed Boost') {
+        sub.speedMbps = Math.min(1000, sub.speedMbps + 25);
+        summary = `Applied complimentary +25 Mbps 7-day retention boost (now ${sub.speedMbps} Mbps) for ${sub.fullName}.`;
+      } else if (offerType === 'Proactive Fiber Check') {
+        const ticketNo = `TKT-RET-${Math.floor(1000 + Math.random() * 8999)}`;
+        db.tickets.unshift({
+          id: `tkt-ret-${Date.now()}`,
+          ticketNo,
+          userId: sub.userId,
+          subscriberName: sub.fullName,
+          category: 'LOS / Fiber Cut',
+          priority: 'Critical',
+          status: 'Open',
+          assignedTo: 'POP Field Engineer',
+          message: `Auto-dispatched by Zero-Cost Churn Engine (${session.actorName}) due to optical/ticket risk. Inspect ONU laser (${sub.onuRxDbm} dBm) & drop patchcord.`,
+          createdAt: nowIso,
+        });
+        summary = `Opened proactive field check ticket ${ticketNo} for ${sub.fullName} (current Rx ${sub.onuRxDbm} dBm).`;
+      } else {
+        const credit = Math.round(sub.monthlyFee * 0.1);
+        sub.dueAmount = Math.max(0, sub.dueAmount - credit);
+        summary = `Applied 10% loyalty credit (BDT ${credit}) to ${sub.fullName}; remaining due BDT ${sub.dueAmount}.`;
+      }
+
+      const record: RetentionActionRecord = {
+        id: `ret-${Date.now()}`,
+        userId: sub.userId,
+        subscriberName: sub.fullName,
+        popId: sub.popId || 'pop-mirpur-01',
+        offerType,
+        summary,
+        executedBy: `${session.actorName}${session.employeeCode ? ` (${session.employeeCode})` : ''}`,
+        createdAt: nowIso,
+      };
+      if (!Array.isArray(db.retentionActions)) db.retentionActions = createDefaultRetentionActions();
+      db.retentionActions.unshift(record);
+      db.retentionActions = db.retentionActions.slice(0, 60);
+
+      recordAuditLog(db, session, {
+        category: 'Marketing',
+        action: `Churn Win-Back: ${offerType}`,
+        target: `${sub.userId} (${sub.fullName})`,
+        summary,
+        popZone: sub.address,
+      });
+      saveDatabase(db);
+      res.status(201).json({
+        record,
+        churnRisks: computeChurnRiskRecords(db),
+        message: summary,
+      });
+    }
+  );
+
+  // 6b. Publish & Update Public POP Maintenance Windows
+  app.post(
+    '/api/free-suite/maintenance',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      const popId = String(req.body?.popId || '').trim();
+      const title = String(req.body?.title || '').trim().slice(0, 120);
+      const publicNote = String(req.body?.publicNote || '').trim().slice(0, 400);
+      const scheduledStart = String(req.body?.scheduledStart || '').trim();
+      const scheduledEnd = String(req.body?.scheduledEnd || '').trim();
+      const allowedCats: ScheduledMaintenanceWindow['category'][] = [
+        'Core Fiber Splicing',
+        'OLT Firmware Upgrade',
+        'UPS / Power Test',
+        'BGP Upstream Cutover',
+      ];
+      const allowedImpacts: ScheduledMaintenanceWindow['impactLevel'][] = [
+        'Minor Latency',
+        'Brief Disconnect (5-15m)',
+        'Full POP Maintenance',
+      ];
+      const category = allowedCats.includes(req.body?.category) ? req.body.category : 'Core Fiber Splicing';
+      const impactLevel = allowedImpacts.includes(req.body?.impactLevel)
+        ? req.body.impactLevel
+        : 'Brief Disconnect (5-15m)';
+
+      const pop = db.popStations.find((p) => p.id === popId);
+      if (!pop || !title || !publicNote) {
+        res.status(400).json({ error: 'Target POP, Maintenance Title, and Public Notice are required.' });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      const item: ScheduledMaintenanceWindow = {
+        id: `mnt-${Date.now()}`,
+        popId: pop.id,
+        popName: `${pop.code} · ${pop.name}`,
+        title,
+        category,
+        impactLevel,
+        scheduledStart: scheduledStart || new Date(Date.now() + 4 * 3600000).toISOString(),
+        scheduledEnd: scheduledEnd || new Date(Date.now() + 6 * 3600000).toISOString(),
+        status: req.body?.status === 'In Progress' ? 'In Progress' : 'Scheduled',
+        publicNote,
+        publishedBy: `${session.actorName}${session.employeeCode ? ` (${session.employeeCode})` : ''}`,
+        createdAt: nowIso,
+      };
+
+      if (!Array.isArray(db.scheduledMaintenances)) db.scheduledMaintenances = createDefaultScheduledMaintenances();
+      db.scheduledMaintenances.unshift(item);
+
+      recordAuditLog(db, session, {
+        category: 'Network / PPPoE',
+        action: 'Published Public Maintenance Notice',
+        target: `${pop.code} · ${title}`,
+        summary: `${session.actorName} published public maintenance window for ${pop.name}`,
+        popZone: pop.name,
+      });
+      saveDatabase(db);
+      res.status(201).json({
+        maintenance: item,
+        message: `Published live maintenance notice for ${pop.code} on /status.`,
+      });
+    }
+  );
+
+  app.patch(
+    '/api/free-suite/maintenance/:id',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const session = req.session!;
+      if (!Array.isArray(db.scheduledMaintenances)) db.scheduledMaintenances = createDefaultScheduledMaintenances();
+      const item = db.scheduledMaintenances.find((m) => m.id === req.params.id);
+      if (!item) {
+        res.status(404).json({ error: 'Maintenance notice not found.' });
+        return;
+      }
+      const nextStatus = req.body?.status;
+      if (nextStatus !== 'Scheduled' && nextStatus !== 'In Progress' && nextStatus !== 'Completed') {
+        res.status(400).json({ error: 'Invalid maintenance status.' });
+        return;
+      }
+      item.status = nextStatus;
+      recordAuditLog(db, session, {
+        category: 'Network / PPPoE',
+        action: 'Updated Public Maintenance Status',
+        target: `${item.popName} · ${item.title}`,
+        summary: `${session.actorName} marked maintenance "${item.title}" as ${nextStatus}`,
+      });
+      saveDatabase(db);
+      res.json({ maintenance: item, message: `Maintenance status updated to ${nextStatus}.` });
+    }
+  );
+
+  // =========================================================================
+  // TECHNICAL RECRUITMENT & MULTI-STAGE INTERVIEW PORTAL
+  // =========================================================================
+
+  const CANDIDATE_TOKEN_SECRET =
+    process.env.SESSION_SECRET || crypto.randomBytes(32).toString('hex');
+
+  function signCandidateToken(attemptId: string): string {
+    const payload = Buffer.from(
+      JSON.stringify({ attemptId, exp: Date.now() + 6 * 3600 * 1000 })
+    ).toString('base64url');
+    const sig = crypto
+      .createHmac('sha256', CANDIDATE_TOKEN_SECRET)
+      .update(payload)
+      .digest('base64url');
+    return `${payload}.${sig}`;
+  }
+
+  function verifyCandidateToken(token: string | null): string | null {
+    if (!token || !token.includes('.')) return null;
+    const [payload, sig] = token.split('.');
+    if (!payload || !sig) return null;
+    const expected = crypto
+      .createHmac('sha256', CANDIDATE_TOKEN_SECRET)
+      .update(payload)
+      .digest('base64url');
+    const sigBuf = Buffer.from(sig);
+    const expBuf = Buffer.from(expected);
+    if (sigBuf.length !== expBuf.length || !crypto.timingSafeEqual(sigBuf, expBuf)) {
+      return null;
+    }
+    try {
+      const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8'));
+      if (!parsed?.attemptId || typeof parsed.exp !== 'number' || Date.now() > parsed.exp) {
+        return null;
+      }
+      return String(parsed.attemptId);
+    } catch {
+      return null;
+    }
+  }
+
+  function ensureRecruitmentCollections(db: IspDatabase): void {
+    if (!Array.isArray(db.interviewStageConfigs) || db.interviewStageConfigs.length === 0) {
+      db.interviewStageConfigs = createDefaultInterviewStageConfigs();
+    }
+    if (!Array.isArray(db.interviewQuestions) || db.interviewQuestions.length === 0) {
+      db.interviewQuestions = createDefaultInterviewQuestions();
+    }
+    if (!Array.isArray(db.interviewAccessCodes)) {
+      db.interviewAccessCodes = createDefaultInterviewAccessCodes();
+    }
+    if (!Array.isArray(db.interviewAttempts)) {
+      db.interviewAttempts = createDefaultInterviewAttempts();
+    }
+  }
+
+  function sanitizeQuestionForCandidate(q: InterviewQuestion) {
+    return {
+      id: q.id,
+      role: q.role,
+      stageNumber: q.stageNumber,
+      kind: q.kind,
+      prompt: q.prompt,
+      codeContext: q.codeContext,
+      options: q.options,
+      points: q.points,
+    };
+  }
+
+  const VALID_RECRUITMENT_ROLES: RecruitmentRole[] = [
+    'support_engineer',
+    'noc_engineer',
+    'system_engineer',
+  ];
+
+  // Candidate Public Stage Metadata (no questions or answer keys!)
+  app.get('/api/interview/tracks', (_req, res) => {
+    const db = loadDatabase();
+    ensureRecruitmentCollections(db);
+    res.json({
+      companyName: db.ispProfile.companyName,
+      stageConfigs: db.interviewStageConfigs,
+    });
+  });
+
+  // 1. Candidate Start Interview using One-Time Access Code
+  app.post('/api/interview/start', (req, res) => {
+    const db = loadDatabase();
+    ensureRecruitmentCollections(db);
+
+    const candidateName = String(req.body?.fullName || '').trim().slice(0, 100);
+    const phone = String(req.body?.phone || '').trim().slice(0, 32);
+    const accessCodeRaw = String(req.body?.accessCode || '').trim().toUpperCase();
+    const targetRoleRaw = String(req.body?.targetRole || '').trim() as RecruitmentRole;
+
+    if (!candidateName || candidateName.length < 2) {
+      res.status(400).json({ error: 'Please enter your Full Name.' });
+      return;
+    }
+    if (!phone || phone.replace(/\D/g, '').length < 8) {
+      res.status(400).json({ error: 'Please enter a valid Phone Number.' });
+      return;
+    }
+    if (!VALID_RECRUITMENT_ROLES.includes(targetRoleRaw)) {
+      res.status(400).json({ error: 'Please select a valid Target Position.' });
+      return;
+    }
+    if (!accessCodeRaw) {
+      res.status(400).json({ error: 'Interview Access Code is required.' });
+      return;
+    }
+
+    const codeRec = db.interviewAccessCodes.find((c) => c.code.toUpperCase() === accessCodeRaw);
+    if (!codeRec) {
+      res.status(401).json({ error: 'Invalid Interview Access Code. Contact Head Ops or System Engineer.' });
+      return;
+    }
+    if (codeRec.status !== 'Unused') {
+      res.status(403).json({
+        error: `This Interview Access Code is already ${codeRec.status.toLowerCase()} and cannot be reused.`,
+      });
+      return;
+    }
+    if (codeRec.targetRole !== 'any' && codeRec.targetRole !== targetRoleRaw) {
+      res.status(403).json({
+        error: `This access code is restricted to the ${codeRec.targetRole.replace('_', ' ').toUpperCase()} track.`,
+      });
+      return;
+    }
+
+    const roleStages = db.interviewStageConfigs
+      .filter((s) => s.role === targetRoleRaw)
+      .sort((a, b) => a.stageNumber - b.stageNumber);
+    const firstStage = roleStages[0];
+    if (!firstStage) {
+      res.status(500).json({ error: 'No assessment stages configured for this position.' });
+      return;
+    }
+
+    const stageQuestions = db.interviewQuestions
+      .filter((q) => q.role === targetRoleRaw && q.stageNumber === firstStage.stageNumber)
+      .map(sanitizeQuestionForCandidate);
+
+    const nowIso = new Date().toISOString();
+    codeRec.status = 'In Use';
+    codeRec.usedByName = candidateName;
+    codeRec.usedAt = nowIso;
+
+    const attempt: InterviewAttempt = {
+      id: `att-${Date.now()}-${Math.floor(100 + Math.random() * 899)}`,
+      accessCode: codeRec.code,
+      candidateName,
+      phone,
+      targetRole: targetRoleRaw,
+      currentStage: firstStage.stageNumber,
+      totalStages: roleStages.length,
+      status: 'In Progress',
+      decision: 'Pending Review',
+      tabSwitchCount: 0,
+      tabSwitchLogs: [],
+      totalTimeSec: 0,
+      overallScorePct: 0,
+      stageResults: [],
+      startedAt: nowIso,
+    };
+
+    db.interviewAttempts.unshift(attempt);
+    saveDatabase(db);
+
+    const candidateToken = signCandidateToken(attempt.id);
+    res.status(201).json({
+      candidateToken,
+      attempt,
+      roleStages,
+      currentStageConfig: firstStage,
+      questions: stageQuestions,
+    });
+  });
+
+  // 2. Anti-Cheat Tab-Switch Logging (Candidate Token Authenticated)
+  app.post('/api/interview/tab-switch', (req, res) => {
+    const attemptId = verifyCandidateToken(getBearerToken(req));
+    if (!attemptId) {
+      res.status(401).json({ error: 'Invalid or expired candidate assessment session.' });
+      return;
+    }
+    const db = loadDatabase();
+    ensureRecruitmentCollections(db);
+    const attempt = db.interviewAttempts.find((a) => a.id === attemptId);
+    if (!attempt || attempt.status !== 'In Progress') {
+      res.status(404).json({ error: 'Active interview attempt not found.' });
+      return;
+    }
+
+    const reason = String(req.body?.reason || 'Browser tab switched or window lost focus').trim().slice(0, 140);
+    attempt.tabSwitchCount += 1;
+    attempt.tabSwitchLogs.push(
+      `Stage ${attempt.currentStage} (${new Date().toLocaleTimeString()}): ${reason}`
+    );
+    saveDatabase(db);
+    res.json({
+      tabSwitchCount: attempt.tabSwitchCount,
+      tabSwitchLogs: attempt.tabSwitchLogs,
+    });
+  });
+
+  // 3. Submit Current Stage & Grade Strictly on Server
+  app.post('/api/interview/submit-stage', (req, res) => {
+    const attemptId = verifyCandidateToken(getBearerToken(req));
+    if (!attemptId) {
+      res.status(401).json({ error: 'Invalid or expired candidate assessment session.' });
+      return;
+    }
+    const db = loadDatabase();
+    ensureRecruitmentCollections(db);
+    const attempt = db.interviewAttempts.find((a) => a.id === attemptId);
+    if (!attempt || attempt.status !== 'In Progress') {
+      res.status(404).json({ error: 'Active interview attempt not found.' });
+      return;
+    }
+
+    const stageNumber = Number(req.body?.stageNumber || attempt.currentStage);
+    if (stageNumber !== attempt.currentStage) {
+      res.status(400).json({ error: `Expected submission for Stage ${attempt.currentStage}.` });
+      return;
+    }
+
+    const roleStages = db.interviewStageConfigs
+      .filter((s) => s.role === attempt.targetRole)
+      .sort((a, b) => a.stageNumber - b.stageNumber);
+    const stageConfig = roleStages.find((s) => s.stageNumber === stageNumber);
+    if (!stageConfig) {
+      res.status(400).json({ error: 'Stage configuration not found.' });
+      return;
+    }
+
+    const stageQuestions = db.interviewQuestions.filter(
+      (q) => q.role === attempt.targetRole && q.stageNumber === stageNumber
+    );
+    const answersMap: Record<string, number | string> =
+      req.body?.answers && typeof req.body.answers === 'object' ? req.body.answers : {};
+    const timeTakenSec = Math.max(1, Math.min(7200, Math.round(Number(req.body?.timeTakenSec || 60))));
+
+    let earnedPoints = 0;
+    let maxPoints = 0;
+    const cliAnswers: InterviewCliAnswerRecord[] = [];
+
+    for (const q of stageQuestions) {
+      maxPoints += q.points;
+      const ans = answersMap[q.id];
+      if (q.kind === 'cli_sandbox') {
+        const writtenCli = String(ans || '').trim().slice(0, 4000);
+        const lower = writtenCli.toLowerCase();
+        const keywords = q.expectedCliKeywords || [];
+        const matched = keywords.filter((kw) => lower.includes(kw.toLowerCase()));
+        const autoScorePts =
+          keywords.length > 0
+            ? Math.round((matched.length / keywords.length) * q.points)
+            : writtenCli.length > 20
+              ? Math.round(q.points * 0.7)
+              : 0;
+        earnedPoints += autoScorePts;
+        cliAnswers.push({
+          questionId: q.id,
+          prompt: q.prompt,
+          writtenCli,
+          matchedKeywords: matched,
+          autoScorePts,
+          maxPts: q.points,
+        });
+      } else {
+        const picked = typeof ans === 'number' ? ans : Number(ans);
+        if (Number.isInteger(picked) && picked === q.correctOptionIndex) {
+          earnedPoints += q.points;
+        }
+      }
+    }
+
+    const scorePct = maxPoints > 0 ? Math.round((earnedPoints / maxPoints) * 100) : 100;
+    const passed = scorePct >= stageConfig.passingPct;
+    const nowIso = new Date().toISOString();
+
+    const submission: InterviewStageSubmission = {
+      stageNumber,
+      stageTitle: stageConfig.title,
+      earnedPoints,
+      maxPoints,
+      scorePct,
+      passingPct: stageConfig.passingPct,
+      passed,
+      timeTakenSec,
+      cliAnswers: cliAnswers.length > 0 ? cliAnswers : undefined,
+      submittedAt: nowIso,
+    };
+
+    attempt.stageResults.push(submission);
+    attempt.totalTimeSec += timeTakenSec;
+
+    const nextStageConfig = roleStages.find((s) => s.stageNumber === stageNumber + 1);
+    if (nextStageConfig) {
+      attempt.currentStage = nextStageConfig.stageNumber;
+      const nextQuestions = db.interviewQuestions
+        .filter((q) => q.role === attempt.targetRole && q.stageNumber === nextStageConfig.stageNumber)
+        .map(sanitizeQuestionForCandidate);
+      saveDatabase(db);
+      res.json({
+        completed: false,
+        lastStageResult: submission,
+        attempt,
+        nextStageConfig,
+        nextQuestions,
+      });
+      return;
+    }
+
+    // Final stage completed
+    attempt.status = 'Completed';
+    attempt.completedAt = nowIso;
+    const totalEarned = attempt.stageResults.reduce((s, r) => s + r.earnedPoints, 0);
+    const totalMax = attempt.stageResults.reduce((s, r) => s + r.maxPoints, 0);
+    attempt.overallScorePct = totalMax > 0 ? Math.round((totalEarned / totalMax) * 100) : 0;
+
+    const codeRec = db.interviewAccessCodes.find((c) => c.code === attempt.accessCode);
+    if (codeRec) {
+      codeRec.status = 'Used';
+    }
+
+    saveDatabase(db);
+    res.json({
+      completed: true,
+      lastStageResult: submission,
+      attempt,
+    });
+  });
+
+  // ---------------- HR / ADMIN EVALUATION ENDPOINTS (HEAD OPS & SYSTEM ENGR ONLY) ----------------
+
+  app.get(
+    '/api/recruitment/overview',
+    requireAuth(['system', 'admin']),
+    (_req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureRecruitmentCollections(db);
+      res.json({
+        stageConfigs: db.interviewStageConfigs,
+        questions: db.interviewQuestions,
+        accessCodes: db.interviewAccessCodes,
+        attempts: db.interviewAttempts,
+      });
+    }
+  );
+
+  // Generate One-Time Interview Access Code
+  app.post(
+    '/api/recruitment/codes',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureRecruitmentCollections(db);
+      const session = req.session!;
+      const targetRoleRaw = String(req.body?.targetRole || 'any').trim();
+      const targetRole: InterviewAccessCode['targetRole'] = VALID_RECRUITMENT_ROLES.includes(
+        targetRoleRaw as RecruitmentRole
+      )
+        ? (targetRoleRaw as RecruitmentRole)
+        : 'any';
+      const candidateHint = String(req.body?.candidateHint || '').trim().slice(0, 80) || undefined;
+
+      const prefix =
+        targetRole === 'system_engineer'
+          ? 'SYS'
+          : targetRole === 'noc_engineer'
+            ? 'NOC'
+            : targetRole === 'support_engineer'
+              ? 'SUP'
+              : 'ALL';
+      const rand = crypto.randomBytes(2).toString('hex').toUpperCase();
+      const code = `INT-${prefix}-${rand}`;
+
+      const item: InterviewAccessCode = {
+        id: `iac-${Date.now()}`,
+        code,
+        targetRole,
+        candidateHint,
+        status: 'Unused',
+        createdBy: `${session.actorName}${session.employeeCode ? ` (${session.employeeCode})` : ''}`,
+        createdAt: new Date().toISOString(),
+      };
+      db.interviewAccessCodes.unshift(item);
+
+      recordAuditLog(db, session, {
+        category: 'Staff RBAC',
+        action: 'Generated Interview Access Code',
+        target: `${code} (${targetRole})`,
+        summary: `${session.actorName} issued one-time interview code ${code}${candidateHint ? ` for ${candidateHint}` : ''}`,
+      });
+      saveDatabase(db);
+      res.status(201).json({ accessCode: item, message: `Issued one-time access code ${code}.` });
+    }
+  );
+
+  // Revoke Unused Interview Access Code
+  app.delete(
+    '/api/recruitment/codes/:id',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureRecruitmentCollections(db);
+      const session = req.session!;
+      const item = db.interviewAccessCodes.find((c) => c.id === req.params.id);
+      if (!item) {
+        res.status(404).json({ error: 'Access code not found.' });
+        return;
+      }
+      if (item.status === 'Used') {
+        res.status(400).json({ error: 'Cannot revoke an already completed access code.' });
+        return;
+      }
+      item.status = 'Revoked';
+      recordAuditLog(db, session, {
+        category: 'Staff RBAC',
+        action: 'Revoked Interview Access Code',
+        target: item.code,
+        summary: `${session.actorName} revoked interview code ${item.code}`,
+      });
+      saveDatabase(db);
+      res.json({ accessCode: item, message: `Revoked access code ${item.code}.` });
+    }
+  );
+
+  // Add Question
+  app.post(
+    '/api/recruitment/questions',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureRecruitmentCollections(db);
+      const session = req.session!;
+      const role = String(req.body?.role || '').trim() as RecruitmentRole;
+      const stageNumber = Math.round(Number(req.body?.stageNumber || 1));
+      const kindRaw = String(req.body?.kind || 'mcq').trim() as InterviewQuestionKind;
+      const prompt = String(req.body?.prompt || '').trim().slice(0, 800);
+      const codeContext = String(req.body?.codeContext || '').trim().slice(0, 1500) || undefined;
+      const points = Math.min(100, Math.max(5, Math.round(Number(req.body?.points || 25))));
+
+      if (!VALID_RECRUITMENT_ROLES.includes(role) || !prompt) {
+        res.status(400).json({ error: 'Valid role and question prompt are required.' });
+        return;
+      }
+      const allowedKinds: InterviewQuestionKind[] = ['mcq', 'scenario', 'cli_reading', 'cli_sandbox'];
+      const kind: InterviewQuestionKind = allowedKinds.includes(kindRaw) ? kindRaw : 'mcq';
+
+      let options: string[] | undefined;
+      let correctOptionIndex: number | undefined;
+      let expectedCliKeywords: string[] | undefined;
+
+      if (kind === 'cli_sandbox') {
+        expectedCliKeywords = Array.isArray(req.body?.expectedCliKeywords)
+          ? req.body.expectedCliKeywords.map((k: unknown) => String(k).trim()).filter(Boolean).slice(0, 12)
+          : String(req.body?.expectedCliKeywords || '')
+              .split(',')
+              .map((k) => k.trim())
+              .filter(Boolean)
+              .slice(0, 12);
+      } else {
+        const parsedOptions: string[] = Array.isArray(req.body?.options)
+          ? req.body.options.map((o: unknown) => String(o).trim()).filter(Boolean).slice(0, 6)
+          : [];
+        if (parsedOptions.length < 2) {
+          res.status(400).json({ error: 'Provide at least 2 answer options for MCQ/Scenario/CLI Reading questions.' });
+          return;
+        }
+        options = parsedOptions;
+        correctOptionIndex = Math.min(
+          parsedOptions.length - 1,
+          Math.max(0, Math.round(Number(req.body?.correctOptionIndex || 0)))
+        );
+      }
+
+      const question: InterviewQuestion = {
+        id: `iq-${Date.now()}`,
+        role,
+        stageNumber,
+        kind,
+        prompt,
+        codeContext,
+        options,
+        correctOptionIndex,
+        expectedCliKeywords,
+        points,
+        updatedAt: new Date().toISOString(),
+      };
+      db.interviewQuestions.push(question);
+      recordAuditLog(db, session, {
+        category: 'Staff RBAC',
+        action: 'Added Interview Question',
+        target: `${role} Stage ${stageNumber}`,
+        summary: `${session.actorName} added ${kind} question to ${role} Stage ${stageNumber}`,
+      });
+      saveDatabase(db);
+      res.status(201).json({ question, message: 'Question added to recruitment bank.' });
+    }
+  );
+
+  // Edit Question
+  app.put(
+    '/api/recruitment/questions/:id',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureRecruitmentCollections(db);
+      const session = req.session!;
+      const q = db.interviewQuestions.find((item) => item.id === req.params.id);
+      if (!q) {
+        res.status(404).json({ error: 'Question not found.' });
+        return;
+      }
+
+      if (typeof req.body?.prompt === 'string' && req.body.prompt.trim()) {
+        q.prompt = req.body.prompt.trim().slice(0, 800);
+      }
+      if (typeof req.body?.codeContext === 'string') {
+        q.codeContext = req.body.codeContext.trim().slice(0, 1500) || undefined;
+      }
+      if (req.body?.points !== undefined) {
+        q.points = Math.min(100, Math.max(5, Math.round(Number(req.body.points))));
+      }
+      if (q.kind === 'cli_sandbox' && req.body?.expectedCliKeywords !== undefined) {
+        q.expectedCliKeywords = Array.isArray(req.body.expectedCliKeywords)
+          ? req.body.expectedCliKeywords.map((k: unknown) => String(k).trim()).filter(Boolean).slice(0, 12)
+          : String(req.body.expectedCliKeywords)
+              .split(',')
+              .map((k) => k.trim())
+              .filter(Boolean)
+              .slice(0, 12);
+      } else if (Array.isArray(req.body?.options)) {
+        const cleaned = req.body.options.map((o: unknown) => String(o).trim()).filter(Boolean).slice(0, 6);
+        if (cleaned.length >= 2) {
+          q.options = cleaned;
+          if (req.body?.correctOptionIndex !== undefined) {
+            q.correctOptionIndex = Math.min(
+              cleaned.length - 1,
+              Math.max(0, Math.round(Number(req.body.correctOptionIndex)))
+            );
+          }
+        }
+      }
+      q.updatedAt = new Date().toISOString();
+
+      recordAuditLog(db, session, {
+        category: 'Staff RBAC',
+        action: 'Updated Interview Question',
+        target: q.id,
+        summary: `${session.actorName} edited interview question ${q.id} (${q.role} Stage ${q.stageNumber})`,
+      });
+      saveDatabase(db);
+      res.json({ question: q, message: 'Question updated successfully.' });
+    }
+  );
+
+  // Delete Question
+  app.delete(
+    '/api/recruitment/questions/:id',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureRecruitmentCollections(db);
+      const session = req.session!;
+      const idx = db.interviewQuestions.findIndex((q) => q.id === req.params.id);
+      if (idx === -1) {
+        res.status(404).json({ error: 'Question not found.' });
+        return;
+      }
+      const [removed] = db.interviewQuestions.splice(idx, 1);
+      recordAuditLog(db, session, {
+        category: 'Staff RBAC',
+        action: 'Deleted Interview Question',
+        target: removed.id,
+        summary: `${session.actorName} deleted question ${removed.id} from ${removed.role} Stage ${removed.stageNumber}`,
+      });
+      saveDatabase(db);
+      res.json({ deleted: true, message: 'Question deleted from recruitment bank.' });
+    }
+  );
+
+  // Update Passing Marks & Duration per Role & Stage
+  app.put(
+    '/api/recruitment/stage-config',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureRecruitmentCollections(db);
+      const session = req.session!;
+      const role = String(req.body?.role || '').trim() as RecruitmentRole;
+      const stageNumber = Math.round(Number(req.body?.stageNumber || 0));
+      const cfg = db.interviewStageConfigs.find(
+        (s) => s.role === role && s.stageNumber === stageNumber
+      );
+      if (!cfg) {
+        res.status(404).json({ error: 'Stage configuration not found.' });
+        return;
+      }
+      if (req.body?.passingPct !== undefined) {
+        cfg.passingPct = Math.min(100, Math.max(10, Math.round(Number(req.body.passingPct))));
+      }
+      if (req.body?.durationMinutes !== undefined) {
+        cfg.durationMinutes = Math.min(90, Math.max(3, Math.round(Number(req.body.durationMinutes))));
+      }
+      recordAuditLog(db, session, {
+        category: 'Staff RBAC',
+        action: 'Updated Stage Passing Marks',
+        target: `${role} Stage ${stageNumber}`,
+        summary: `${session.actorName} set ${role} Stage ${stageNumber} passing mark to ${cfg.passingPct}% (${cfg.durationMinutes} min)`,
+      });
+      saveDatabase(db);
+      res.json({
+        stageConfig: cfg,
+        message: `Updated Stage ${stageNumber} passing mark to ${cfg.passingPct}% (${cfg.durationMinutes} min).`,
+      });
+    }
+  );
+
+  // Set Final HR Decision (Pass / Hire / Reject / Pending Review) + Evaluator Notes
+  app.patch(
+    '/api/recruitment/attempts/:id/decision',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureRecruitmentCollections(db);
+      const session = req.session!;
+      const attempt = db.interviewAttempts.find((a) => a.id === req.params.id);
+      if (!attempt) {
+        res.status(404).json({ error: 'Candidate attempt not found.' });
+        return;
+      }
+      const decision = String(req.body?.decision || '').trim() as InterviewAttempt['decision'];
+      if (!['Pending Review', 'Pass', 'Hire', 'Reject'].includes(decision)) {
+        res.status(400).json({ error: 'Decision must be Pass, Hire, Reject, or Pending Review.' });
+        return;
+      }
+      attempt.decision = decision;
+      if (typeof req.body?.hrNotes === 'string') {
+        attempt.hrNotes = req.body.hrNotes.trim().slice(0, 500);
+      }
+      attempt.decidedBy = `${session.actorName}${session.employeeCode ? ` (${session.employeeCode})` : ''}`;
+      attempt.decidedAt = new Date().toISOString();
+
+      recordAuditLog(db, session, {
+        category: 'Staff RBAC',
+        action: `Interview Decision: ${decision}`,
+        target: `${attempt.candidateName} (${attempt.targetRole})`,
+        summary: `${session.actorName} marked candidate ${attempt.candidateName} as ${decision} (Score ${attempt.overallScorePct}%)`,
+      });
+      saveDatabase(db);
+      res.json({
+        attempt,
+        message: `Candidate ${attempt.candidateName} marked as ${decision}.`,
+      });
+    }
+  );
+
+  // =========================================================================
+  // ISP ACADEMY & INTERACTIVE NETWORK LAB HUB (/system-engr, /noc, /engineer, /head)
+  // =========================================================================
+  const VALID_ACADEMY_TRACKS: AcademyTrackId[] = [
+    'mikrotik',
+    'ccna',
+    'linux',
+    'windows',
+    'aws',
+    'security',
+    'field_aplus',
+  ];
+  const VALID_ACADEMY_CONTENT_TYPES: AcademyContentType[] = [
+    'lab_guide',
+    'cli_snippet',
+    'checklist',
+    'sop',
+  ];
+  const VALID_ACADEMY_SHELLS: AcademyShellType[] = ['mikrotik', 'cisco', 'linux'];
+
+  const ensureAcademyCollections = (db: IspDatabase) => {
+    if (!Array.isArray(db.academyGuides)) db.academyGuides = [];
+    if (!Array.isArray(db.academyQuizQuestions)) db.academyQuizQuestions = [];
+    if (!Array.isArray(db.academyCertifications)) db.academyCertifications = [];
+    if (!Array.isArray(db.academyChecklistProgress)) db.academyChecklistProgress = [];
+  };
+
+  // 1. Get Academy Overview (System Engr, Head Ops, NOC, Field Engineer ONLY)
+  app.get(
+    '/api/academy/overview',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureAcademyCollections(db);
+      const session = req.session!;
+      const canManage = session.role === 'system' || session.role === 'admin';
+      const staffKey = session.actorId || session.employeeCode || session.actorName;
+
+      // Never leak correctOptionIndex or explanation to quiz takers
+      const sanitizedQuestions = db.academyQuizQuestions.map((q) => ({
+        id: q.id,
+        trackId: q.trackId,
+        prompt: q.prompt,
+        codeContext: q.codeContext,
+        options: q.options,
+      }));
+
+      const myCertifications = db.academyCertifications
+        .filter((c) => c.staffId === staffKey || (session.employeeCode && c.employeeCode === session.employeeCode))
+        .sort((a, b) => b.completedAt.localeCompare(a.completedAt));
+
+      const myChecklistProgress = db.academyChecklistProgress.filter((p) => p.staffId === staffKey);
+
+      const technicalStaff = canManage
+        ? db.staff
+            .filter((s) => s.role === 'noc' || s.role === 'engineer' || s.role === 'admin')
+            .map((s) => ({
+              id: s.id,
+              name: s.fullName,
+              employeeCode: s.employeeCode,
+              role: s.role,
+              assignedPopName: s.zone || 'National / HQ',
+            }))
+        : [];
+
+      const allCertifications = canManage
+        ? [...db.academyCertifications].sort((a, b) => b.completedAt.localeCompare(a.completedAt))
+        : [];
+
+      res.json({
+        guides: db.academyGuides,
+        quizQuestions: sanitizedQuestions,
+        myCertifications,
+        myChecklistProgress,
+        allCertifications,
+        technicalStaff,
+        canManage,
+      });
+    }
+  );
+
+  // 2. Add Custom Lab Guide / CLI Snippet / Checklist / SOP (System Engr & Head Ops ONLY)
+  app.post(
+    '/api/academy/guides',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureAcademyCollections(db);
+      const session = req.session!;
+
+      const trackId = String(req.body?.trackId || '').trim() as AcademyTrackId;
+      const title = String(req.body?.title || '').trim().slice(0, 140);
+      const category = String(req.body?.category || 'Custom SOP').trim().slice(0, 60);
+      const contentTypeRaw = String(req.body?.contentType || 'lab_guide').trim() as AcademyContentType;
+      const difficultyRaw = String(req.body?.difficulty || 'Intermediate').trim();
+      const summary = String(req.body?.summary || '').trim().slice(0, 600);
+      const shellTypeRaw = String(req.body?.shellType || '').trim() as AcademyShellType;
+      const cliCommands = String(req.body?.cliCommands || '').trim().slice(0, 4000) || undefined;
+
+      if (!VALID_ACADEMY_TRACKS.includes(trackId) || !title || !summary) {
+        res.status(400).json({ error: 'Valid trackId, title, and summary are required.' });
+        return;
+      }
+
+      const contentType: AcademyContentType = VALID_ACADEMY_CONTENT_TYPES.includes(contentTypeRaw)
+        ? contentTypeRaw
+        : 'lab_guide';
+      const difficulty: AcademyGuide['difficulty'] =
+        difficultyRaw === 'Foundational' || difficultyRaw === 'Advanced' ? difficultyRaw : 'Intermediate';
+      const shellType: AcademyShellType | undefined = VALID_ACADEMY_SHELLS.includes(shellTypeRaw)
+        ? shellTypeRaw
+        : undefined;
+
+      const parsedSteps: string[] = Array.isArray(req.body?.steps)
+        ? req.body.steps.map((s: unknown) => String(s).trim().slice(0, 300)).filter(Boolean).slice(0, 15)
+        : typeof req.body?.steps === 'string'
+          ? req.body.steps
+              .split('\n')
+              .map((s: string) => s.trim().slice(0, 300))
+              .filter(Boolean)
+              .slice(0, 15)
+          : [];
+
+      const parsedTags: string[] = Array.isArray(req.body?.tags)
+        ? req.body.tags.map((t: unknown) => String(t).trim().slice(0, 32)).filter(Boolean).slice(0, 8)
+        : typeof req.body?.tags === 'string'
+          ? req.body.tags
+              .split(',')
+              .map((t: string) => t.trim().slice(0, 32))
+              .filter(Boolean)
+              .slice(0, 8)
+          : [];
+
+      const guide: AcademyGuide = {
+        id: `acad-${Date.now()}-${Math.floor(100 + Math.random() * 899)}`,
+        trackId,
+        title,
+        category,
+        contentType,
+        difficulty,
+        summary,
+        shellType,
+        cliCommands,
+        steps: parsedSteps.length > 0 ? parsedSteps : undefined,
+        tags: parsedTags.length > 0 ? parsedTags : [category],
+        updatedBy: session.actorName,
+        updatedAt: new Date().toISOString(),
+      };
+
+      db.academyGuides.unshift(guide);
+      recordAuditLog(db, session, {
+        category: 'Staff RBAC',
+        action: 'Added Academy Lab / SOP',
+        target: `${trackId}: ${title}`,
+        summary: `${session.actorName} published "${title}" (${contentType}) in ISP Academy track ${trackId}`,
+      });
+      saveDatabase(db);
+      res.status(201).json({ guide, message: `Published "${title}" to ISP Academy.` });
+    }
+  );
+
+  // 3. Edit Lab Guide / CLI Snippet / Checklist / SOP (System Engr & Head Ops ONLY)
+  app.put(
+    '/api/academy/guides/:id',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureAcademyCollections(db);
+      const session = req.session!;
+      const guide = db.academyGuides.find((g) => g.id === req.params.id);
+      if (!guide) {
+        res.status(404).json({ error: 'Academy guide not found.' });
+        return;
+      }
+
+      if (req.body?.trackId && VALID_ACADEMY_TRACKS.includes(req.body.trackId)) {
+        guide.trackId = req.body.trackId;
+      }
+      if (typeof req.body?.title === 'string' && req.body.title.trim()) {
+        guide.title = req.body.title.trim().slice(0, 140);
+      }
+      if (typeof req.body?.category === 'string' && req.body.category.trim()) {
+        guide.category = req.body.category.trim().slice(0, 60);
+      }
+      if (req.body?.contentType && VALID_ACADEMY_CONTENT_TYPES.includes(req.body.contentType)) {
+        guide.contentType = req.body.contentType;
+      }
+      if (
+        req.body?.difficulty === 'Foundational' ||
+        req.body?.difficulty === 'Intermediate' ||
+        req.body?.difficulty === 'Advanced'
+      ) {
+        guide.difficulty = req.body.difficulty;
+      }
+      if (typeof req.body?.summary === 'string' && req.body.summary.trim()) {
+        guide.summary = req.body.summary.trim().slice(0, 600);
+      }
+      if (req.body?.shellType !== undefined) {
+        const sRaw = String(req.body.shellType || '').trim() as AcademyShellType;
+        guide.shellType = VALID_ACADEMY_SHELLS.includes(sRaw) ? sRaw : undefined;
+      }
+      if (req.body?.cliCommands !== undefined) {
+        guide.cliCommands = String(req.body.cliCommands || '').trim().slice(0, 4000) || undefined;
+      }
+      if (req.body?.steps !== undefined) {
+        const parsedSteps: string[] = Array.isArray(req.body.steps)
+          ? req.body.steps.map((s: unknown) => String(s).trim().slice(0, 300)).filter(Boolean).slice(0, 15)
+          : String(req.body.steps || '')
+              .split('\n')
+              .map((s) => s.trim().slice(0, 300))
+              .filter(Boolean)
+              .slice(0, 15);
+        guide.steps = parsedSteps.length > 0 ? parsedSteps : undefined;
+      }
+      if (req.body?.tags !== undefined) {
+        const parsedTags: string[] = Array.isArray(req.body.tags)
+          ? req.body.tags.map((t: unknown) => String(t).trim().slice(0, 32)).filter(Boolean).slice(0, 8)
+          : String(req.body.tags || '')
+              .split(',')
+              .map((t) => t.trim().slice(0, 32))
+              .filter(Boolean)
+              .slice(0, 8);
+        if (parsedTags.length > 0) guide.tags = parsedTags;
+      }
+
+      guide.updatedBy = session.actorName;
+      guide.updatedAt = new Date().toISOString();
+
+      recordAuditLog(db, session, {
+        category: 'Staff RBAC',
+        action: 'Updated Academy Lab / SOP',
+        target: `${guide.trackId}: ${guide.title}`,
+        summary: `${session.actorName} updated "${guide.title}" in ISP Academy`,
+      });
+      saveDatabase(db);
+      res.json({ guide, message: `Updated "${guide.title}".` });
+    }
+  );
+
+  // 4. Delete Lab Guide / SOP (System Engr & Head Ops ONLY)
+  app.delete(
+    '/api/academy/guides/:id',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureAcademyCollections(db);
+      const session = req.session!;
+      const idx = db.academyGuides.findIndex((g) => g.id === req.params.id);
+      if (idx === -1) {
+        res.status(404).json({ error: 'Academy guide not found.' });
+        return;
+      }
+      const [removed] = db.academyGuides.splice(idx, 1);
+      recordAuditLog(db, session, {
+        category: 'Staff RBAC',
+        action: 'Deleted Academy Lab / SOP',
+        target: `${removed.trackId}: ${removed.title}`,
+        summary: `${session.actorName} removed "${removed.title}" from ISP Academy`,
+      });
+      saveDatabase(db);
+      res.json({ deleted: true, message: `Removed "${removed.title}" from ISP Academy.` });
+    }
+  );
+
+  // 5. Persist Per-Engineer Checklist Progress
+  app.post(
+    '/api/academy/checklists/:guideId',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureAcademyCollections(db);
+      const session = req.session!;
+      const guide = db.academyGuides.find((g) => g.id === req.params.guideId);
+      if (!guide) {
+        res.status(404).json({ error: 'Checklist guide not found.' });
+        return;
+      }
+      const maxSteps = guide.steps?.length || 0;
+      const rawIndices = Array.isArray(req.body?.completedIndices) ? req.body.completedIndices : [];
+      const cleanSet = new Set<number>();
+      for (const item of rawIndices) {
+        const n = Number(item);
+        if (Number.isInteger(n) && n >= 0 && n < maxSteps) {
+          cleanSet.add(n);
+        }
+      }
+      const completedIndices = Array.from(cleanSet).sort((a, b) => a - b);
+      const staffKey = session.actorId || session.employeeCode || session.actorName;
+      const nowIso = new Date().toISOString();
+
+      const existing = db.academyChecklistProgress.find(
+        (p) => p.staffId === staffKey && p.guideId === guide.id
+      );
+      if (existing) {
+        existing.completedIndices = completedIndices;
+        existing.updatedAt = nowIso;
+      } else {
+        db.academyChecklistProgress.push({
+          staffId: staffKey,
+          guideId: guide.id,
+          completedIndices,
+          updatedAt: nowIso,
+        });
+      }
+      saveDatabase(db);
+      res.json({ guideId: guide.id, completedIndices, updatedAt: nowIso });
+    }
+  );
+
+  // 6. Submit Staff Certification / Skill Assessment Quiz (Server-Side Grading ONLY)
+  app.post(
+    '/api/academy/quiz/:trackId/submit',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureAcademyCollections(db);
+      const session = req.session!;
+      const trackId = String(req.params.trackId || '').trim() as AcademyTrackId;
+      if (!VALID_ACADEMY_TRACKS.includes(trackId)) {
+        res.status(400).json({ error: 'Invalid academy track.' });
+        return;
+      }
+      const trackQuestions = db.academyQuizQuestions.filter((q) => q.trackId === trackId);
+      if (trackQuestions.length === 0) {
+        res.status(404).json({ error: 'No quiz questions configured for this track.' });
+        return;
+      }
+
+      const answersMap: Record<string, number> =
+        req.body?.answers && typeof req.body.answers === 'object' ? req.body.answers : {};
+      let correctCount = 0;
+      const feedback = trackQuestions.map((q) => {
+        const picked = Number(answersMap[q.id]);
+        const isCorrect = Number.isInteger(picked) && picked === q.correctOptionIndex;
+        if (isCorrect) correctCount += 1;
+        return {
+          questionId: q.id,
+          pickedIndex: Number.isInteger(picked) ? picked : -1,
+          correctOptionIndex: q.correctOptionIndex,
+          isCorrect,
+          explanation: q.explanation,
+        };
+      });
+
+      const totalQuestions = trackQuestions.length;
+      const scorePct = Math.round((correctCount / totalQuestions) * 100);
+      const passingPct = 70;
+      const passed = scorePct >= passingPct;
+      const staffKey = session.actorId || session.employeeCode || session.actorName;
+
+      const record: AcademyCertificationRecord = {
+        id: `acert-${Date.now()}-${Math.floor(100 + Math.random() * 899)}`,
+        staffId: staffKey,
+        staffName: session.actorName,
+        employeeCode: session.employeeCode,
+        role: session.role as PortalRole,
+        trackId,
+        scorePct,
+        passingPct,
+        correctCount,
+        totalQuestions,
+        passed,
+        completedAt: new Date().toISOString(),
+      };
+
+      db.academyCertifications.unshift(record);
+      recordAuditLog(db, session, {
+        category: 'Staff RBAC',
+        action: passed ? 'Passed Academy Certification' : 'Attempted Academy Quiz',
+        target: `${trackId} (${scorePct}%)`,
+        summary: `${session.actorName} scored ${scorePct}% (${correctCount}/${totalQuestions}) on ISP Academy ${trackId} track`,
+      });
+      saveDatabase(db);
+
+      res.status(201).json({
+        record,
+        feedback,
+        message: passed
+          ? `Certified on ${trackId.toUpperCase()} track with ${scorePct}%!`
+          : `Scored ${scorePct}% (${passingPct}% required to pass). Review the explanations and retry.`,
+      });
+    }
+  );
+
+  // =========================================================================
+  // FEATURE TOGGLES & 6 ADVANCED ISP GROWTH / OPS MODULES (ALL MANUALLY ON/OFF)
+  // =========================================================================
+  const VALID_FEATURE_FLAG_KEYS: FeatureFlagKey[] = [
+    'slaCompensatorEnabled',
+    'qrAssetTagsEnabled',
+    'nocShiftHandoverEnabled',
+    'clientSelfDiagnosticsEnabled',
+    'clientReferralRewardsEnabled',
+    'clientTurboBoostEnabled',
+    'expansionRoiSimulatorEnabled',
+    'ddosBgpShieldEnabled',
+    'ipamCgnatManagerEnabled',
+    'iptvVoipMonitorEnabled',
+    'popEnergyFuelEnabled',
+    'configDriftAuditorEnabled',
+  ];
+
+  const ensureGrowthCollections = (db: IspDatabase) => {
+    if (!db.featureFlags) {
+      db.featureFlags = {
+        slaCompensatorEnabled: true,
+        qrAssetTagsEnabled: true,
+        nocShiftHandoverEnabled: true,
+        clientSelfDiagnosticsEnabled: true,
+        clientReferralRewardsEnabled: true,
+        clientTurboBoostEnabled: true,
+        expansionRoiSimulatorEnabled: true,
+        ddosBgpShieldEnabled: true,
+        ipamCgnatManagerEnabled: true,
+        iptvVoipMonitorEnabled: true,
+        popEnergyFuelEnabled: true,
+        configDriftAuditorEnabled: true,
+        updatedBy: 'System',
+        updatedAt: new Date().toISOString(),
+      };
+    } else {
+      if (typeof db.featureFlags.ddosBgpShieldEnabled !== 'boolean') db.featureFlags.ddosBgpShieldEnabled = true;
+      if (typeof db.featureFlags.ipamCgnatManagerEnabled !== 'boolean') db.featureFlags.ipamCgnatManagerEnabled = true;
+      if (typeof db.featureFlags.iptvVoipMonitorEnabled !== 'boolean') db.featureFlags.iptvVoipMonitorEnabled = true;
+      if (typeof db.featureFlags.popEnergyFuelEnabled !== 'boolean') db.featureFlags.popEnergyFuelEnabled = true;
+      if (typeof db.featureFlags.configDriftAuditorEnabled !== 'boolean') db.featureFlags.configDriftAuditorEnabled = true;
+    }
+    if (!Array.isArray(db.slaCompensations)) db.slaCompensations = [];
+    if (!Array.isArray(db.nocShiftRoster)) db.nocShiftRoster = [];
+    if (!Array.isArray(db.nocHandoverLogs)) db.nocHandoverLogs = [];
+    if (!Array.isArray(db.referralRecords)) db.referralRecords = [];
+    if (!Array.isArray(db.turboBoostRequests)) db.turboBoostRequests = [];
+    if (!Array.isArray(db.expansionRoiScenarios)) db.expansionRoiScenarios = [];
+    if (!Array.isArray(db.ddosIncidents)) db.ddosIncidents = [];
+    if (!Array.isArray(db.ipamSubnets)) db.ipamSubnets = [];
+    if (!Array.isArray(db.cgnatSessions)) db.cgnatSessions = [];
+    if (!Array.isArray(db.iptvChannels)) db.iptvChannels = [];
+    if (!Array.isArray(db.voipTrunks)) db.voipTrunks = [];
+    if (!Array.isArray(db.popEnergyUnits)) db.popEnergyUnits = [];
+    if (!Array.isArray(db.routerDriftAudits)) db.routerDriftAudits = [];
+  };
+
+  // 1. Read Feature Flags (all authenticated portals)
+  app.get(
+    '/api/growth/flags',
+    requireAuth(['system', 'admin', 'noc', 'engineer', 'client', 'reseller', 'callcenter', 'marketing']),
+    (_req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      res.json({ featureFlags: db.featureFlags });
+    }
+  );
+
+  // 2. Manual ON/OFF Feature Flags Control (Head Ops & System Engineer ONLY)
+  app.put(
+    '/api/growth/flags',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      const session = req.session!;
+      const changed: string[] = [];
+
+      for (const key of VALID_FEATURE_FLAG_KEYS) {
+        if (typeof req.body?.[key] === 'boolean' && db.featureFlags[key] !== req.body[key]) {
+          db.featureFlags[key] = req.body[key];
+          changed.push(`${key}=${req.body[key] ? 'ON' : 'OFF'}`);
+        }
+      }
+      db.featureFlags.updatedBy = session.actorName;
+      db.featureFlags.updatedAt = new Date().toISOString();
+
+      if (changed.length > 0) {
+        recordAuditLog(db, session, {
+          category: 'Staff RBAC',
+          action: 'Toggled Feature Flags',
+          target: changed.join(', '),
+          summary: `${session.actorName} manually updated feature switches: ${changed.join(', ')}`,
+        });
+      }
+      saveDatabase(db);
+      res.json({
+        featureFlags: db.featureFlags,
+        message: changed.length > 0 ? `Updated feature switch (${changed.join(', ')}).` : 'Feature flags saved.',
+      });
+    }
+  );
+
+  // Master Owner Feature Flags + ROI access
+  app.get('/api/master-owner/growth', requireMasterOwner, (_req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    res.json({
+      featureFlags: db.featureFlags,
+      expansionRoiScenarios: db.expansionRoiScenarios,
+    });
+  });
+
+  app.put('/api/master-owner/feature-flags', requireMasterOwner, (req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    for (const key of VALID_FEATURE_FLAG_KEYS) {
+      if (typeof req.body?.[key] === 'boolean') {
+        db.featureFlags[key] = req.body[key];
+      }
+    }
+    db.featureFlags.updatedBy = 'Company Owner';
+    db.featureFlags.updatedAt = new Date().toISOString();
+    saveDatabase(db);
+    res.json({ featureFlags: db.featureFlags, message: 'Feature toggles updated by Company Owner.' });
+  });
+
+  app.post('/api/master-owner/roi-scenarios', requireMasterOwner, (req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    if (!db.featureFlags.expansionRoiSimulatorEnabled) {
+      res.status(403).json({ error: 'Expansion ROI Simulator is currently switched OFF.' });
+      return;
+    }
+    const popProposedName = String(req.body?.popProposedName || '').trim().slice(0, 100);
+    const district = String(req.body?.district || 'Dhaka').trim().slice(0, 60);
+    const capexBdt = Math.max(50000, Math.round(Number(req.body?.capexBdt || 0)));
+    const monthlyOpexBdt = Math.max(10000, Math.round(Number(req.body?.monthlyOpexBdt || 0)));
+    const avgArpuBdt = Math.max(300, Math.round(Number(req.body?.avgArpuBdt || 1000)));
+    const targetSubscribers12m = Math.max(20, Math.round(Number(req.body?.targetSubscribers12m || 200)));
+    if (!popProposedName) {
+      res.status(400).json({ error: 'Proposed POP name is required.' });
+      return;
+    }
+    const breakEvenSubscribers = Math.ceil(monthlyOpexBdt / avgArpuBdt);
+    const steadyMonthlyNet = targetSubscribers12m * avgArpuBdt - monthlyOpexBdt;
+    const avgSubs12m = targetSubscribers12m * 0.62;
+    const netProfit12mBdt = Math.round(avgSubs12m * avgArpuBdt * 12 - monthlyOpexBdt * 12 - capexBdt);
+    const netProfit24mBdt = Math.round(netProfit12mBdt + steadyMonthlyNet * 12);
+    const paybackMonths =
+      steadyMonthlyNet > 0 ? Number((capexBdt / steadyMonthlyNet + 2.5).toFixed(1)) : 99;
+
+    const scenario: PopExpansionScenario = {
+      id: `roi-${Date.now()}`,
+      popProposedName,
+      district,
+      capexBdt,
+      monthlyOpexBdt,
+      avgArpuBdt,
+      targetSubscribers12m,
+      breakEvenSubscribers,
+      paybackMonths,
+      netProfit12mBdt,
+      netProfit24mBdt,
+      createdBy: 'Company Owner',
+      createdAt: new Date().toISOString(),
+    };
+    db.expansionRoiScenarios.unshift(scenario);
+    saveDatabase(db);
+    res.status(201).json({ scenario, message: `Saved ROI model for ${popProposedName}.` });
+  });
+
+  // 3. Unified Growth & Ops Overview
+  app.get(
+    '/api/growth/overview',
+    requireAuth(['system', 'admin', 'noc', 'engineer', 'client']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      const session = req.session!;
+
+      if (session.role === 'client') {
+        const sub = db.subscribers.find(
+          (s) => s.userId === session.userId || s.userId === session.actorId
+        );
+        const uid = sub?.userId || session.userId || session.actorId || '';
+        const myReferralCode = uid ? `REF-${uid.replace(/[^A-Z0-9]/gi, '').toUpperCase()}-ALO` : 'REF-CLIENT-ALO';
+        const myReferrals = db.referralRecords.filter((r) => r.referrerUserId === uid);
+        const myTurboBoosts = db.turboBoostRequests.filter((t) => t.userId === uid);
+        res.json({
+          featureFlags: db.featureFlags,
+          myReferralCode,
+          myReferrals,
+          myTurboBoosts,
+          subscriber: sub
+            ? {
+                userId: sub.userId,
+                fullName: sub.fullName,
+                status: sub.status,
+                speedMbps: sub.speedMbps,
+                packageName: sub.packageName,
+                monthlyFee: sub.monthlyFee,
+                dueAmount: sub.dueAmount,
+                onuRxDbm: sub.onuRxDbm,
+                popId: sub.popId,
+                nextBillingDate: sub.nextBillingDate,
+              }
+            : null,
+        });
+        return;
+      }
+
+      const canManageFlags = session.role === 'system' || session.role === 'admin';
+      const canUseRoi = session.role === 'system';
+
+      res.json({
+        featureFlags: db.featureFlags,
+        canManageFlags,
+        canUseRoi,
+        slaCompensations: db.slaCompensations,
+        nocShiftRoster: db.nocShiftRoster,
+        nocHandoverLogs: db.nocHandoverLogs,
+        referralRecords: db.referralRecords,
+        turboBoostRequests: db.turboBoostRequests,
+        expansionRoiScenarios: canUseRoi ? db.expansionRoiScenarios : [],
+      });
+    }
+  );
+
+  // 4. MODULE 1: Automated Fiber-Cut SLA Credit & Validity Compensator
+  app.post(
+    '/api/growth/sla-compensate',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.slaCompensatorEnabled) {
+        res.status(403).json({ error: 'SLA Downtime Compensator is currently switched OFF.' });
+        return;
+      }
+      const session = req.session!;
+      const popId = String(req.body?.popId || '').trim();
+      const incidentTitle = String(req.body?.incidentTitle || '').trim().slice(0, 140);
+      const downtimeHours = Math.max(0.5, Math.min(168, Number(req.body?.downtimeHours || 2)));
+      const validityExtensionDays = Math.max(1, Math.min(15, Math.round(Number(req.body?.validityExtensionDays || 1))));
+      const corporateCreditPct = Math.max(0, Math.min(50, Math.round(Number(req.body?.corporateCreditPct || 5))));
+
+      const pop = db.popStations.find((p) => p.id === popId);
+      if (!pop || !incidentTitle) {
+        res.status(400).json({ error: 'Valid POP station and incident description are required.' });
+        return;
+      }
+
+      const affected = db.subscribers.filter(
+        (s) => (s.popId === pop.id || !popId) && s.status !== 'Suspended'
+      );
+      let totalCreditValueBdt = 0;
+
+      for (const sub of affected) {
+        const baseDate = sub.nextBillingDate ? new Date(`${sub.nextBillingDate}T00:00:00Z`) : new Date();
+        if (!Number.isNaN(baseDate.getTime())) {
+          baseDate.setUTCDate(baseDate.getUTCDate() + validityExtensionDays);
+          sub.nextBillingDate = baseDate.toISOString().slice(0, 10);
+        }
+        const proratedCredit =
+          sub.connectionType === 'Corporate'
+            ? Math.round((sub.monthlyFee * corporateCreditPct) / 100)
+            : Math.round((sub.monthlyFee / 30) * validityExtensionDays);
+        totalCreditValueBdt += proratedCredit;
+      }
+
+      const event: SlaCompensationEvent = {
+        id: `sla-comp-${Date.now()}`,
+        popId: pop.id,
+        popName: pop.name,
+        incidentTitle,
+        downtimeHours,
+        validityExtensionDays,
+        corporateCreditPct,
+        affectedSubscribersCount: affected.length,
+        totalCreditValueBdt,
+        appliedBy: session.actorName,
+        createdAt: new Date().toISOString(),
+      };
+
+      db.slaCompensations.unshift(event);
+      recordAuditLog(db, session, {
+        category: 'Billing',
+        action: 'Applied SLA Downtime Compensation',
+        target: `${pop.code} (+${validityExtensionDays}d)`,
+        summary: `${session.actorName} extended validity +${validityExtensionDays} day(s) for ${affected.length} subscribers on ${pop.name} (${incidentTitle})`,
+      });
+      saveDatabase(db);
+
+      res.status(201).json({
+        event,
+        message: `Extended billing validity by +${validityExtensionDays} day(s) for ${affected.length} subscribers on ${pop.name}.`,
+      });
+    }
+  );
+
+  // 5. MODULE 2: QR Code ONU / TJ-Box / OLT Asset Lookup
+  app.get(
+    '/api/growth/qr-lookup/:code',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.qrAssetTagsEnabled) {
+        res.status(403).json({ error: 'QR Asset Tagging & Scan Lookup is currently switched OFF.' });
+        return;
+      }
+      const raw = decodeURIComponent(String(req.params.code || '')).trim().toUpperCase();
+      if (!raw) {
+        res.status(400).json({ error: 'Asset QR code is required.' });
+        return;
+      }
+
+      // Match TJ-Box / Splitter
+      const splitter = db.splitters.find(
+        (sp) =>
+          sp.id.toUpperCase() === raw ||
+          sp.code.toUpperCase() === raw ||
+          `QR-BOX-${sp.code}`.toUpperCase() === raw
+      );
+      if (splitter) {
+        const connectedSubs = db.subscribers.filter((s) => s.splitterId === splitter.id);
+        res.json({
+          assetType: 'TJ-Box / Optical Splitter',
+          code: splitter.code,
+          title: `${splitter.code} — ${splitter.locationAddress || splitter.name}`,
+          status: splitter.usedPorts >= splitter.totalPorts ? 'Full Capacity' : 'Operational',
+          details: [
+            { label: 'Split Ratio', value: splitter.ratio },
+            { label: 'Ports Used', value: `${splitter.usedPorts} / ${splitter.totalPorts}` },
+            { label: 'OLT PON Uplink', value: splitter.ponPort },
+            { label: 'Connected Subscribers', value: String(connectedSubs.length) },
+            { label: 'GPS Coordinates', value: `${splitter.latitude.toFixed(4)}, ${splitter.longitude.toFixed(4)}` },
+          ],
+          connectedSubscribers: connectedSubs.map((s) => ({
+            userId: s.userId,
+            fullName: s.fullName,
+            onuRxDbm: s.onuRxDbm,
+            opticalHealth: s.opticalHealth,
+            status: s.status,
+          })),
+        });
+        return;
+      }
+
+      // Match OLT Device
+      const olt = db.olts.find(
+        (o) => o.id.toUpperCase() === raw || o.name.toUpperCase() === raw || `QR-OLT-${o.id}`.toUpperCase() === raw
+      );
+      if (olt) {
+        res.json({
+          assetType: 'OLT Chassis',
+          code: olt.id,
+          title: `${olt.name} (${olt.vendor})`,
+          status: olt.status,
+          details: [
+            { label: 'Management IP', value: olt.ipAddress },
+            { label: 'PON Ports', value: String(olt.totalPonPorts) },
+            { label: 'Active ONUs', value: String(olt.activeOnus) },
+            { label: 'OLT Tx Power', value: `${olt.txPowerDbm} dBm` },
+          ],
+          connectedSubscribers: [],
+        });
+        return;
+      }
+
+      // Match Subscriber ONU
+      const sub = db.subscribers.find(
+        (s) =>
+          s.userId.toUpperCase() === raw ||
+          `QR-ONU-${s.userId}`.toUpperCase() === raw ||
+          (s.onuMac || '').toUpperCase() === raw
+      );
+      if (sub) {
+        const subOlt = db.olts.find((o) => o.id === sub.oltId);
+        res.json({
+          assetType: 'Subscriber ONU',
+          code: sub.userId,
+          title: `${sub.fullName} (${sub.userId})`,
+          status: `${sub.status} · ${sub.opticalHealth}`,
+          details: [
+            { label: 'ONU MAC / Serial', value: sub.onuMac || 'N/A' },
+            { label: 'Live Optical Rx', value: `${sub.onuRxDbm} dBm` },
+            { label: 'OLT / PON Port', value: `${subOlt?.name || sub.oltId} · ${sub.ponPort}` },
+            { label: 'Package', value: `${sub.packageName} (${sub.speedMbps} Mbps)` },
+            { label: 'Address', value: sub.address },
+          ],
+          connectedSubscribers: [],
+        });
+        return;
+      }
+
+      res.status(404).json({ error: `No TJ-Box, OLT, or ONU asset matched code "${raw}".` });
+    }
+  );
+
+  // 6. MODULE 3: 24/7 NOC Shift Roster & Incident Handover Log
+  app.put(
+    '/api/growth/shifts/:id',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.nocShiftHandoverEnabled) {
+        res.status(403).json({ error: 'NOC Shift Roster & Handover is currently switched OFF.' });
+        return;
+      }
+      const session = req.session!;
+      const shift = db.nocShiftRoster.find((s) => s.id === req.params.id);
+      if (!shift) {
+        res.status(404).json({ error: 'Shift entry not found.' });
+        return;
+      }
+      if (typeof req.body?.nocOperatorName === 'string' && req.body.nocOperatorName.trim()) {
+        shift.nocOperatorName = req.body.nocOperatorName.trim().slice(0, 80);
+      }
+      if (typeof req.body?.nocPhone === 'string' && req.body.nocPhone.trim()) {
+        shift.nocPhone = req.body.nocPhone.trim().slice(0, 28);
+      }
+      if (typeof req.body?.onCallFieldEngineer === 'string' && req.body.onCallFieldEngineer.trim()) {
+        shift.onCallFieldEngineer = req.body.onCallFieldEngineer.trim().slice(0, 80);
+      }
+      if (typeof req.body?.fieldPhone === 'string' && req.body.fieldPhone.trim()) {
+        shift.fieldPhone = req.body.fieldPhone.trim().slice(0, 28);
+      }
+      if (typeof req.body?.popCoverage === 'string' && req.body.popCoverage.trim()) {
+        shift.popCoverage = req.body.popCoverage.trim().slice(0, 120);
+      }
+      if (req.body?.status === 'On Duty' || req.body?.status === 'Standby' || req.body?.status === 'Off Shift') {
+        shift.status = req.body.status;
+      }
+      shift.updatedAt = new Date().toISOString();
+      recordAuditLog(db, session, {
+        category: 'Staff RBAC',
+        action: 'Updated NOC Shift Roster',
+        target: shift.shiftName,
+        summary: `${session.actorName} updated ${shift.shiftName} (${shift.nocOperatorName} / ${shift.onCallFieldEngineer})`,
+      });
+      saveDatabase(db);
+      res.json({ shift, message: `Updated ${shift.shiftName} roster.` });
+    }
+  );
+
+  app.post(
+    '/api/growth/handovers',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.nocShiftHandoverEnabled) {
+        res.status(403).json({ error: 'NOC Shift Roster & Handover is currently switched OFF.' });
+        return;
+      }
+      const session = req.session!;
+      const fromShift = String(req.body?.fromShift || 'Morning (08:00-16:00)').trim().slice(0, 60);
+      const toShift = String(req.body?.toShift || 'Evening (16:00-00:00)').trim().slice(0, 60);
+      const handoverNotes = String(req.body?.handoverNotes || '').trim().slice(0, 800);
+      const lowBatteryPops = String(req.body?.lowBatteryPops || 'All POP UPS Nominal').trim().slice(0, 200);
+      const openCriticalTickets = Math.max(0, Math.round(Number(req.body?.openCriticalTickets || 0)));
+      const pendingInstallsCount = Math.max(0, Math.round(Number(req.body?.pendingInstallsCount || 0)));
+
+      if (!handoverNotes) {
+        res.status(400).json({ error: 'Handover summary notes are required.' });
+        return;
+      }
+
+      const log: NocHandoverLog = {
+        id: `hnd-${Date.now()}`,
+        fromShift,
+        toShift,
+        outgoingEngineer: session.actorName,
+        openCriticalTickets,
+        lowBatteryPops,
+        pendingInstallsCount,
+        handoverNotes,
+        createdAt: new Date().toISOString(),
+      };
+      db.nocHandoverLogs.unshift(log);
+      saveDatabase(db);
+      res.status(201).json({ handover: log, message: 'Shift handover logged for incoming NOC team.' });
+    }
+  );
+
+  app.post(
+    '/api/growth/handovers/:id/ack',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.nocShiftHandoverEnabled) {
+        res.status(403).json({ error: 'NOC Shift Roster & Handover is currently switched OFF.' });
+        return;
+      }
+      const session = req.session!;
+      const log = db.nocHandoverLogs.find((h) => h.id === req.params.id);
+      if (!log) {
+        res.status(404).json({ error: 'Handover log not found.' });
+        return;
+      }
+      log.acknowledgedBy = session.actorName;
+      log.acknowledgedAt = new Date().toISOString();
+      saveDatabase(db);
+      res.json({ handover: log, message: `Handover acknowledged by ${session.actorName}.` });
+    }
+  );
+
+  // 7. MODULE 4A: Client Self-Diagnostic Troubleshooter
+  app.post(
+    '/api/growth/client/diagnose',
+    requireAuth(['client', 'system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.clientSelfDiagnosticsEnabled) {
+        res.status(403).json({ error: 'Client Self-Diagnostic Troubleshooter is currently switched OFF.' });
+        return;
+      }
+      const session = req.session!;
+      const symptom = String(req.body?.symptom || 'green_no_net').trim();
+      const autoCreateTicket = Boolean(req.body?.autoCreateTicket);
+
+      const sub = db.subscribers.find(
+        (s) =>
+          s.userId === session.userId ||
+          s.userId === session.actorId ||
+          (session.role !== 'client' && s.userId === req.body?.userId)
+      );
+      if (!sub) {
+        res.status(404).json({ error: 'Subscriber account not found.' });
+        return;
+      }
+
+      const activeOutage = db.massOutageAlerts.find(
+        (a) => a.status === 'Active' && Boolean(sub.popId) && a.popId === sub.popId
+      );
+
+      let headline = 'Line Optical Health Verified';
+      let severity: 'ok' | 'warning' | 'critical' = 'ok';
+      let recommendedAction = 'Reboot your Wi-Fi router for 30 seconds and re-test speed.';
+      let ticketEligible = false;
+
+      if (sub.status === 'Suspended' || sub.status === 'Due') {
+        headline = `Account Billing Status: ${sub.status}`;
+        severity = 'warning';
+        recommendedAction = `Your optical fiber is healthy (${sub.onuRxDbm} dBm), but your account has an unpaid balance of ৳${sub.dueAmount}. Complete payment via bKash/Nagad for instant auto-reconnection.`;
+      } else if (activeOutage) {
+        headline = `Active Area Outage Detected (${activeOutage.popName})`;
+        severity = 'critical';
+        recommendedAction = `Our NOC splicing team is already resolving a trunk issue (${activeOutage.cause}). No need to reset your ONU.`;
+      } else if (symptom === 'red_los' || sub.onuRxDbm <= -29) {
+        headline = 'Fiber Loss of Signal (Red LOS) Confirmed';
+        severity = 'critical';
+        recommendedAction = `Detected weak/no optical laser (${sub.onuRxDbm} dBm). Gently check that the yellow/green fiber patch cord is clicked firmly into the ONU without sharp bends, or dispatch a field engineer below.`;
+        ticketEligible = true;
+      } else if (symptom === 'pon_blink' || sub.onuRxDbm <= -26) {
+        headline = 'Weak Optical Signal / ONU Registration Loop';
+        severity = 'warning';
+        recommendedAction = `Your ONU optical power is borderline (${sub.onuRxDbm} dBm). Power-cycle the ONU for 15 seconds; if PON keeps blinking, submit an auto-ticket for connector cleaning.`;
+        ticketEligible = true;
+      } else if (symptom === 'slow_wifi') {
+        headline = 'Fiber Line Healthy — Local Wi-Fi Congestion Likely';
+        severity = 'ok';
+        recommendedAction = `Your OLT optical signal (${sub.onuRxDbm} dBm) and ${sub.speedMbps} Mbps profile are nominal. Switch devices to 5GHz Wi-Fi or test over LAN cable directly from the router.`;
+        ticketEligible = true;
+      } else {
+        headline = 'ONU Registered — CPE WAN / PPPoE Check Needed';
+        severity = 'warning';
+        recommendedAction = `Optical Rx is healthy (${sub.onuRxDbm} dBm). Check the Ethernet cable between ONU LAN1 and your Wi-Fi router WAN port, then restart both devices.`;
+        ticketEligible = true;
+      }
+
+      let createdTicketId: string | undefined;
+      if (autoCreateTicket && ticketEligible) {
+        const ticketNo = `TK-${Math.floor(10000 + Math.random() * 89999)}`;
+        const splitter = db.splitters.find((sp) => sp.id === sub.splitterId);
+        db.tickets.unshift({
+          id: `tkt-${Date.now()}`,
+          ticketNo,
+          userId: sub.userId,
+          subscriberName: sub.fullName,
+          category: symptom === 'red_los' ? 'LOS / Fiber Cut' : 'Slow Speed',
+          priority: severity === 'critical' ? 'Critical' : 'Standard',
+          message: `[Self-Diag] ${headline} · Symptom=${symptom}, Live Rx=${sub.onuRxDbm} dBm, Status=${sub.status}.`,
+          status: 'Open',
+          assignedTo: 'Auto-Dispatch Queue',
+          splitterCode: splitter?.code,
+          splitterLocation: splitter?.locationAddress,
+          createdAt: new Date().toISOString(),
+        });
+        saveDatabase(db);
+        createdTicketId = ticketNo;
+      }
+
+      res.json({
+        diagnosis: {
+          headline,
+          severity,
+          recommendedAction,
+          onuRxDbm: sub.onuRxDbm,
+          accountStatus: sub.status,
+          speedMbps: sub.speedMbps,
+          activeOutage: activeOutage ? activeOutage.cause : null,
+          ticketEligible,
+          createdTicketId,
+        },
+      });
+    }
+  );
+
+  // 8. MODULE 4B: Client Referral Rewards
+  app.post(
+    '/api/growth/client/referrals',
+    requireAuth(['client']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.clientReferralRewardsEnabled) {
+        res.status(403).json({ error: 'Client Referral Rewards are currently switched OFF.' });
+        return;
+      }
+      const session = req.session!;
+      const sub = db.subscribers.find(
+        (s) => s.userId === session.userId || s.userId === session.actorId
+      );
+      if (!sub) {
+        res.status(404).json({ error: 'Subscriber profile not found.' });
+        return;
+      }
+      const friendName = String(req.body?.friendName || '').trim().slice(0, 80);
+      const friendPhone = String(req.body?.friendPhone || '').trim().slice(0, 28);
+      if (!friendName || friendPhone.replace(/\D/g, '').length < 8) {
+        res.status(400).json({ error: 'Enter your friend’s full name and a valid phone number.' });
+        return;
+      }
+
+      const referral: ClientReferralRecord = {
+        id: `ref-${Date.now()}`,
+        referrerUserId: sub.userId,
+        referrerName: sub.fullName,
+        referralCode: `REF-${sub.userId.replace(/[^A-Z0-9]/gi, '').toUpperCase()}-ALO`,
+        friendName,
+        friendPhone,
+        rewardBdt: 150,
+        status: 'Pending Install',
+        createdAt: new Date().toISOString(),
+      };
+      db.referralRecords.unshift(referral);
+      saveDatabase(db);
+      res.status(201).json({
+        referral,
+        message: `Referral submitted for ${friendName}! ৳150 bill discount unlocks once installed.`,
+      });
+    }
+  );
+
+  app.patch(
+    '/api/growth/referrals/:id/credit',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      const session = req.session!;
+      const ref = db.referralRecords.find((r) => r.id === req.params.id);
+      if (!ref) {
+        res.status(404).json({ error: 'Referral record not found.' });
+        return;
+      }
+      if (ref.status === 'Credited') {
+        res.status(400).json({ error: 'Referral reward already credited.' });
+        return;
+      }
+      ref.status = 'Credited';
+      ref.creditedAt = new Date().toISOString();
+      const sub = db.subscribers.find((s) => s.userId === ref.referrerUserId);
+      if (sub) {
+        sub.dueAmount = Math.max(0, sub.dueAmount - ref.rewardBdt);
+      }
+      recordAuditLog(db, session, {
+        category: 'Billing',
+        action: 'Credited Referral Reward',
+        target: `${ref.referrerName} (৳${ref.rewardBdt})`,
+        summary: `${session.actorName} credited ৳${ref.rewardBdt} referral bonus to ${ref.referrerName} for referring ${ref.friendName}`,
+      });
+      saveDatabase(db);
+      res.json({ referral: ref, message: `Credited ৳${ref.rewardBdt} discount to ${ref.referrerName}.` });
+    }
+  );
+
+  // 9. MODULE 5: 24-Hour Turbo Speed Boost & Package Switcher
+  app.post(
+    '/api/growth/client/turbo-boost',
+    requireAuth(['client']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.clientTurboBoostEnabled) {
+        res.status(403).json({ error: 'Turbo Speed Boost & Package Switcher is currently switched OFF.' });
+        return;
+      }
+      const session = req.session!;
+      const sub = db.subscribers.find(
+        (s) => s.userId === session.userId || s.userId === session.actorId
+      );
+      if (!sub) {
+        res.status(404).json({ error: 'Subscriber profile not found.' });
+        return;
+      }
+      if (sub.status === 'Suspended' || sub.status === 'Due') {
+        res.status(403).json({ error: 'Clear your due invoice first to activate Turbo Speed Boost.' });
+        return;
+      }
+
+      const requestType =
+        req.body?.requestType === 'Next-Month Package Switch'
+          ? 'Next-Month Package Switch'
+          : '24h Turbo Boost';
+      const targetSpeedMbps = Math.min(500, Math.max(sub.speedMbps + 10, Math.round(Number(req.body?.targetSpeedMbps || 100))));
+      const feeBdt = requestType === '24h Turbo Boost' ? (targetSpeedMbps >= 100 ? 149 : 99) : 0;
+
+      const boost: TurboBoostRequest = {
+        id: `trb-${Date.now()}`,
+        userId: sub.userId,
+        subscriberName: sub.fullName,
+        popId: sub.popId || 'pop-mirpur-01',
+        requestType,
+        fromSpeedMbps: sub.speedMbps,
+        targetSpeedMbps,
+        feeBdt,
+        status: requestType === '24h Turbo Boost' ? 'Active' : 'Scheduled',
+        expiresAt:
+          requestType === '24h Turbo Boost'
+            ? new Date(Date.now() + 24 * 3600_000).toISOString()
+            : undefined,
+        createdAt: new Date().toISOString(),
+      };
+
+      if (requestType === '24h Turbo Boost') {
+        sub.speedMbps = targetSpeedMbps;
+      }
+      db.turboBoostRequests.unshift(boost);
+      saveDatabase(db);
+      res.status(201).json({
+        boost,
+        message:
+          requestType === '24h Turbo Boost'
+            ? `24-Hour Turbo Boost activated! Your line is now boosted to ${targetSpeedMbps} Mbps.`
+            : `Next-Month upgrade to ${targetSpeedMbps} Mbps scheduled.`,
+      });
+    }
+  );
+
+  app.patch(
+    '/api/growth/turbo-boost/:id/revert',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      const session = req.session!;
+      const boost = db.turboBoostRequests.find((b) => b.id === req.params.id);
+      if (!boost) {
+        res.status(404).json({ error: 'Turbo Boost record not found.' });
+        return;
+      }
+      boost.status = 'Reverted';
+      const sub = db.subscribers.find((s) => s.userId === boost.userId);
+      if (sub) {
+        sub.speedMbps = boost.fromSpeedMbps;
+      }
+      recordAuditLog(db, session, {
+        category: 'Network / PPPoE',
+        action: 'Reverted Turbo Boost Profile',
+        target: `${boost.subscriberName} (${boost.fromSpeedMbps} Mbps)`,
+        summary: `${session.actorName} reverted ${boost.subscriberName} from ${boost.targetSpeedMbps} Mbps back to ${boost.fromSpeedMbps} Mbps`,
+      });
+      saveDatabase(db);
+      res.json({ boost, message: `Reverted ${boost.subscriberName} back to ${boost.fromSpeedMbps} Mbps.` });
+    }
+  );
+
+  // 10. MODULE 6: New POP Expansion ROI Simulator (Head Ops ONLY; Owner has /api/master-owner/roi-scenarios)
+  app.post(
+    '/api/growth/roi-scenarios',
+    requireAuth(['system']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.expansionRoiSimulatorEnabled) {
+        res.status(403).json({ error: 'POP Expansion ROI Simulator is currently switched OFF.' });
+        return;
+      }
+      const session = req.session!;
+      const popProposedName = String(req.body?.popProposedName || '').trim().slice(0, 100);
+      const district = String(req.body?.district || 'Dhaka').trim().slice(0, 60);
+      const capexBdt = Math.max(50000, Math.round(Number(req.body?.capexBdt || 0)));
+      const monthlyOpexBdt = Math.max(10000, Math.round(Number(req.body?.monthlyOpexBdt || 0)));
+      const avgArpuBdt = Math.max(300, Math.round(Number(req.body?.avgArpuBdt || 1000)));
+      const targetSubscribers12m = Math.max(20, Math.round(Number(req.body?.targetSubscribers12m || 200)));
+
+      if (!popProposedName) {
+        res.status(400).json({ error: 'Proposed POP name is required.' });
+        return;
+      }
+
+      const breakEvenSubscribers = Math.ceil(monthlyOpexBdt / avgArpuBdt);
+      const steadyMonthlyNet = targetSubscribers12m * avgArpuBdt - monthlyOpexBdt;
+      const avgSubs12m = targetSubscribers12m * 0.62;
+      const netProfit12mBdt = Math.round(avgSubs12m * avgArpuBdt * 12 - monthlyOpexBdt * 12 - capexBdt);
+      const netProfit24mBdt = Math.round(netProfit12mBdt + steadyMonthlyNet * 12);
+      const paybackMonths =
+        steadyMonthlyNet > 0 ? Number((capexBdt / steadyMonthlyNet + 2.5).toFixed(1)) : 99;
+
+      const scenario: PopExpansionScenario = {
+        id: `roi-${Date.now()}`,
+        popProposedName,
+        district,
+        capexBdt,
+        monthlyOpexBdt,
+        avgArpuBdt,
+        targetSubscribers12m,
+        breakEvenSubscribers,
+        paybackMonths,
+        netProfit12mBdt,
+        netProfit24mBdt,
+        createdBy: session.actorName,
+        createdAt: new Date().toISOString(),
+      };
+      db.expansionRoiScenarios.unshift(scenario);
+      saveDatabase(db);
+      res.status(201).json({ scenario, message: `Saved ROI projection for ${popProposedName}.` });
+    }
+  );
+
+  app.delete(
+    '/api/growth/roi-scenarios/:id',
+    requireAuth(['system']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      const idx = db.expansionRoiScenarios.findIndex((s) => s.id === req.params.id);
+      if (idx === -1) {
+        res.status(404).json({ error: 'ROI scenario not found.' });
+        return;
+      }
+      db.expansionRoiScenarios.splice(idx, 1);
+      saveDatabase(db);
+      res.json({ deleted: true, message: 'ROI scenario deleted.' });
+    }
+  );
+
+  // =========================================================================
+  // ADVANCED CARRIER NOC SUITE (5 FEATURE-GATED CARRIER-GRADE MODULES)
+  // =========================================================================
+  app.get(
+    '/api/carrier/overview',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (_req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      res.json({
+        featureFlags: db.featureFlags,
+        ddosIncidents: db.ddosIncidents,
+        ipamSubnets: db.ipamSubnets,
+        cgnatSessions: db.cgnatSessions,
+        iptvChannels: db.iptvChannels,
+        voipTrunks: db.voipTrunks,
+        popEnergyUnits: db.popEnergyUnits,
+        routerDriftAudits: db.routerDriftAudits,
+      });
+    }
+  );
+
+  // C1. DDoS & BGP Blackhole (RTBH) Shield
+  app.post(
+    '/api/carrier/ddos/simulate',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.ddosBgpShieldEnabled) {
+        res.status(403).json({ error: 'DDoS & BGP Blackhole Shield is currently switched OFF.' });
+        return;
+      }
+      const session = req.session!;
+      const popId = String(req.body?.popId || 'pop-mirpur-01').trim();
+      const pop = db.popStations.find((p) => p.id === popId) || db.popStations[0];
+      const targetPrefix = String(req.body?.targetPrefix || '103.145.120.88/32').trim().slice(0, 48);
+      const validVectors: DdosAttackIncident['attackVector'][] = [
+        'UDP Flood',
+        'SYN Flood',
+        'DNS Amplification',
+        'NTP Reflection',
+        'BGP Prefix Hijack',
+      ];
+      const attackVector = validVectors.includes(req.body?.attackVector)
+        ? (req.body.attackVector as DdosAttackIncident['attackVector'])
+        : 'UDP Flood';
+      const peakGbps = Math.max(0.5, Math.min(400, Number(req.body?.peakGbps || 12.4)));
+      const peakMpps = Math.max(0.1, Math.min(120, Number(req.body?.peakMpps || Number((peakGbps * 0.16).toFixed(2)))));
+
+      const incident: DdosAttackIncident = {
+        id: `ddos-${Date.now()}`,
+        popId: pop?.id || popId,
+        popName: pop?.name || 'Dhaka Core POP',
+        targetPrefix,
+        attackVector,
+        peakGbps,
+        peakMpps,
+        sourceAsnSummary: String(req.body?.sourceAsnSummary || 'AS4134, AS14061 (Multi-vector volumetric burst)').slice(0, 120),
+        status: 'Active Attack',
+        detectedAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      db.ddosIncidents.unshift(incident);
+      recordAuditLog(db, session, {
+        category: 'Network / PPPoE',
+        action: 'Logged DDoS Volumetric Alert',
+        target: `${targetPrefix} (${peakGbps} Gbps)`,
+        summary: `${session.actorName} registered ${attackVector} incident targeting ${targetPrefix}`,
+      });
+      saveDatabase(db);
+      res.status(201).json({ incident, message: `DDoS alert logged for ${targetPrefix} (${peakGbps} Gbps).` });
+    }
+  );
+
+  app.post(
+    '/api/carrier/ddos/:id/mitigate',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.ddosBgpShieldEnabled) {
+        res.status(403).json({ error: 'DDoS & BGP Blackhole Shield is currently switched OFF.' });
+        return;
+      }
+      const session = req.session!;
+      const inc = db.ddosIncidents.find((d) => d.id === req.params.id);
+      if (!inc) {
+        res.status(404).json({ error: 'DDoS incident not found.' });
+        return;
+      }
+      const action = String(req.body?.action || 'rtbh-blackhole');
+      if (action === 'rtbh-blackhole') {
+        inc.status = 'RTBH Blackholed';
+        inc.bgpCommunity = '65535:666';
+        inc.mitigationCommand = `/ip/route/add dst-address=${inc.targetPrefix} blackhole=yes comment="RTBH-65535:666"\n/routing/filter/rule/add chain=iig-out rule="if (dst == ${inc.targetPrefix}) { set bgp-communities 65535:666; accept }"`;
+      } else if (action === 'scrubbing') {
+        inc.status = 'Scrubbing';
+        inc.bgpCommunity = 'FlowSpec + Rate-Limit 200M';
+        inc.mitigationCommand = `/ip/firewall/raw/add chain=prerouting dst-address=${inc.targetPrefix} protocol=udp limit=5000,10000:packet action=accept\n/ip/firewall/raw/add chain=prerouting dst-address=${inc.targetPrefix} action=drop comment="DDoS-Scrub"`;
+      } else {
+        inc.status = 'Mitigated';
+        inc.mitigationCommand = `/ip/route/remove [find comment="RTBH-65535:666" dst-address=${inc.targetPrefix}]`;
+      }
+      inc.mitigatedBy = session.actorName;
+      inc.updatedAt = new Date().toISOString();
+
+      recordAuditLog(db, session, {
+        category: 'Network / PPPoE',
+        action: `DDoS Mitigation (${inc.status})`,
+        target: inc.targetPrefix,
+        summary: `${session.actorName} applied ${action} on ${inc.targetPrefix} (${inc.attackVector})`,
+      });
+      saveDatabase(db);
+      res.json({ incident: inc, message: `Applied ${inc.status} on ${inc.targetPrefix}.` });
+    }
+  );
+
+  // C2. Public IPv4 / IPv6 IPAM & CGNAT Pool Orchestrator
+  app.post(
+    '/api/carrier/ipam/subnets',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.ipamCgnatManagerEnabled) {
+        res.status(403).json({ error: 'IPAM & CGNAT Pool Orchestrator is currently switched OFF.' });
+        return;
+      }
+      const session = req.session!;
+      const cidr = String(req.body?.cidr || '').trim().slice(0, 48);
+      const popId = String(req.body?.popId || 'pop-mirpur-01').trim();
+      const pop = db.popStations.find((p) => p.id === popId) || db.popStations[0];
+      if (!cidr || !cidr.includes('/')) {
+        res.status(400).json({ error: 'Valid CIDR prefix (e.g. 103.145.125.0/24) is required.' });
+        return;
+      }
+      const ipVersion = cidr.includes(':') ? 'IPv6' : 'IPv4';
+      const totalIps = Math.max(2, Math.min(1000000, Math.round(Number(req.body?.totalIps || (ipVersion === 'IPv6' ? 65536 : 254)))));
+      const gateway = String(req.body?.gateway || (ipVersion === 'IPv6' ? `${cidr.split('/')[0]}1` : cidr.replace(/0\/\d+$/, '1'))).slice(0, 48);
+      const subnet: IpamSubnetBlock = {
+        id: `ipam-${Date.now()}`,
+        cidr,
+        ipVersion,
+        popId: pop?.id || popId,
+        popName: pop?.name || 'Dhaka Core POP',
+        vlanId: Math.max(1, Math.min(4094, Math.round(Number(req.body?.vlanId || 240)))),
+        gateway,
+        purpose: (['Corporate Static', 'CGNAT Pool', 'BGP Infrastructure', 'IPv6 Dual-Stack'].includes(req.body?.purpose)
+          ? req.body.purpose
+          : 'Corporate Static') as IpamSubnetBlock['purpose'],
+        totalIps,
+        usedIps: 1,
+        assignedTo: String(req.body?.assignedTo || 'Unassigned Pool').trim().slice(0, 100),
+        nextFreeIp: ipVersion === 'IPv6' ? `${cidr.split('/')[0]}2` : cidr.replace(/0\/\d+$/, '2'),
+        status: 'Active',
+        updatedAt: new Date().toISOString(),
+      };
+      db.ipamSubnets.unshift(subnet);
+      recordAuditLog(db, session, {
+        category: 'Network / PPPoE',
+        action: 'Registered IPAM Subnet Block',
+        target: cidr,
+        summary: `${session.actorName} added ${ipVersion} block ${cidr} (${subnet.purpose}) to ${subnet.popName}`,
+      });
+      saveDatabase(db);
+      res.status(201).json({ subnet, message: `Added IPAM block ${cidr}.` });
+    }
+  );
+
+  app.post(
+    '/api/carrier/ipam/subnets/:id/allocate',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.ipamCgnatManagerEnabled) {
+        res.status(403).json({ error: 'IPAM & CGNAT Pool Orchestrator is currently switched OFF.' });
+        return;
+      }
+      const subnet = db.ipamSubnets.find((s) => s.id === req.params.id);
+      if (!subnet) {
+        res.status(404).json({ error: 'IPAM subnet block not found.' });
+        return;
+      }
+      const mode = req.body?.mode === 'release' ? 'release' : 'allocate';
+      if (mode === 'allocate') {
+        if (subnet.usedIps >= subnet.totalIps) {
+          res.status(400).json({ error: 'Subnet block is 100% exhausted.' });
+          return;
+        }
+        subnet.usedIps += 1;
+      } else {
+        subnet.usedIps = Math.max(0, subnet.usedIps - 1);
+      }
+      const utilPct = (subnet.usedIps / Math.max(1, subnet.totalIps)) * 100;
+      subnet.status = utilPct >= 82 ? 'Near Exhaustion' : 'Active';
+      if (subnet.ipVersion === 'IPv4') {
+        const octets = subnet.gateway.split('.');
+        if (octets.length === 4) {
+          const lastOctet = Math.min(254, (subnet.usedIps % 250) + 2);
+          subnet.nextFreeIp = `${octets[0]}.${octets[1]}.${octets[2]}.${lastOctet}`;
+        }
+      }
+      subnet.updatedAt = new Date().toISOString();
+      saveDatabase(db);
+      res.json({
+        subnet,
+        message:
+          mode === 'allocate'
+            ? `Allocated IP from ${subnet.cidr} (next free: ${subnet.nextFreeIp}).`
+            : `Released 1 IP back to ${subnet.cidr}.`,
+      });
+    }
+  );
+
+  app.get(
+    '/api/carrier/cgnat/lookup',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.ipamCgnatManagerEnabled) {
+        res.status(403).json({ error: 'IPAM & CGNAT Pool Orchestrator is currently switched OFF.' });
+        return;
+      }
+      const q = String(req.query.q || '').trim().toLowerCase();
+      const matches = !q
+        ? db.cgnatSessions
+        : db.cgnatSessions.filter(
+            (s) =>
+              s.publicIp.toLowerCase().includes(q) ||
+              s.privateCgnatIp.toLowerCase().includes(q) ||
+              s.publicPortRange.toLowerCase().includes(q) ||
+              s.subscriberUserId.toLowerCase().includes(q) ||
+              s.subscriberName.toLowerCase().includes(q)
+          );
+      res.json({ sessions: matches });
+    }
+  );
+
+  // C3. Real-Time IPTV Multicast & VoIP SIP Trunk Monitor
+  app.post(
+    '/api/carrier/iptv/:id/action',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.iptvVoipMonitorEnabled) {
+        res.status(403).json({ error: 'IPTV Multicast & VoIP SIP Monitor is currently switched OFF.' });
+        return;
+      }
+      const session = req.session!;
+      const ch = db.iptvChannels.find((c) => c.id === req.params.id);
+      if (!ch) {
+        res.status(404).json({ error: 'IPTV multicast channel not found.' });
+        return;
+      }
+      const action = String(req.body?.action || 'restart-stream');
+      if (action === 'switch-encoder') {
+        ch.encoderSource = ch.encoderSource === 'Primary Encoder' ? 'Backup Encoder' : 'Primary Encoder';
+      }
+      ch.packetLossPct = 0.0;
+      ch.status = 'Healthy';
+      ch.updatedAt = new Date().toISOString();
+      recordAuditLog(db, session, {
+        category: 'Network / PPPoE',
+        action: `IPTV Action (${action})`,
+        target: ch.channelName,
+        summary: `${session.actorName} executed ${action} on ${ch.channelName} (${ch.multicastGroupIp})`,
+      });
+      saveDatabase(db);
+      res.json({ channel: ch, message: `${ch.channelName} stream stabilized on ${ch.encoderSource} (0.00% loss).` });
+    }
+  );
+
+  app.post(
+    '/api/carrier/voip/:id/reset',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.iptvVoipMonitorEnabled) {
+        res.status(403).json({ error: 'IPTV Multicast & VoIP SIP Monitor is currently switched OFF.' });
+        return;
+      }
+      const session = req.session!;
+      const trunk = db.voipTrunks.find((t) => t.id === req.params.id);
+      if (!trunk) {
+        res.status(404).json({ error: 'SIP trunk not found.' });
+        return;
+      }
+      trunk.status = 'Registered';
+      trunk.mosScore = 4.41;
+      trunk.jitterMs = 3.4;
+      trunk.asrPct = 96.4;
+      trunk.updatedAt = new Date().toISOString();
+      recordAuditLog(db, session, {
+        category: 'Network / PPPoE',
+        action: 'Re-registered VoIP SIP Trunk',
+        target: trunk.trunkName,
+        summary: `${session.actorName} reset SIP trunk ${trunk.trunkName} (${trunk.sipHost})`,
+      });
+      saveDatabase(db);
+      res.json({ trunk, message: `SIP trunk ${trunk.trunkName} re-registered (MOS ${trunk.mosScore}).` });
+    }
+  );
+
+  // C4. POP Solar / DG Fuel Telemetry & Carbon Tracker
+  app.post(
+    '/api/carrier/energy/:id/action',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.popEnergyFuelEnabled) {
+        res.status(403).json({ error: 'POP Solar/DG Fuel & Energy Telemetry is currently switched OFF.' });
+        return;
+      }
+      const session = req.session!;
+      const unit = db.popEnergyUnits.find((u) => u.id === req.params.id);
+      if (!unit) {
+        res.status(404).json({ error: 'POP energy telemetry unit not found.' });
+        return;
+      }
+      const action = String(req.body?.action || 'refuel');
+      if (action === 'refuel') {
+        const liters = Math.max(10, Math.min(unit.dieselTankCapacityLiters, Math.round(Number(req.body?.liters || 100))));
+        unit.dieselLevelLiters = Math.min(unit.dieselTankCapacityLiters, unit.dieselLevelLiters + liters);
+        unit.monthlyFuelCostBdt += liters * 109;
+        unit.lastRefuelDate = new Date().toISOString().slice(0, 10);
+      } else if (action === 'solar-priority') {
+        unit.powerSource = 'Solar Hybrid';
+        unit.gridVoltageV = 228;
+        unit.solarInputKw = Number(Math.max(2.4, unit.solarInputKw + 0.8).toFixed(1));
+        unit.batterySocPct = Math.min(100, unit.batterySocPct + 12);
+        unit.co2SavedKgMonth += 24;
+      } else if (action === 'dg-test') {
+        unit.powerSource = 'Diesel Generator';
+        unit.dieselLevelLiters = Math.max(0, unit.dieselLevelLiters - 5);
+      }
+      unit.updatedAt = new Date().toISOString();
+      recordAuditLog(db, session, {
+        category: 'Network / PPPoE',
+        action: `POP Energy Action (${action})`,
+        target: unit.popName,
+        summary: `${session.actorName} ran ${action} on ${unit.popName} (Fuel: ${unit.dieselLevelLiters}L, Source: ${unit.powerSource})`,
+      });
+      saveDatabase(db);
+      res.json({ unit, message: `Updated power/fuel telemetry for ${unit.popName}.` });
+    }
+  );
+
+  // C5. Automated MikroTik Config Drift Auditor & Golden Baseline Remediator
+  app.post(
+    '/api/carrier/drift/audit-fleet',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.configDriftAuditorEnabled) {
+        res.status(403).json({ error: 'MikroTik Config Drift Auditor is currently switched OFF.' });
+        return;
+      }
+      const now = new Date().toISOString();
+      for (const audit of db.routerDriftAudits) {
+        audit.lastAuditedAt = now;
+      }
+      saveDatabase(db);
+      res.json({
+        audits: db.routerDriftAudits,
+        message: `Completed fleet-wide golden config audit across ${db.routerDriftAudits.length} MikroTik routers.`,
+      });
+    }
+  );
+
+  app.post(
+    '/api/carrier/drift/:id/remediate',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.configDriftAuditorEnabled) {
+        res.status(403).json({ error: 'MikroTik Config Drift Auditor is currently switched OFF.' });
+        return;
+      }
+      const session = req.session!;
+      const audit = db.routerDriftAudits.find((a) => a.id === req.params.id);
+      if (!audit) {
+        res.status(404).json({ error: 'Router drift audit record not found.' });
+        return;
+      }
+      for (const d of audit.drifts) {
+        d.remediated = true;
+        d.actualRunning = d.expectedGolden;
+      }
+      audit.complianceScorePct = 100;
+      audit.lastRemediatedBy = session.actorName;
+      audit.lastAuditedAt = new Date().toISOString();
+      recordAuditLog(db, session, {
+        category: 'Network / PPPoE',
+        action: 'Auto-Remediated MikroTik Config Drift',
+        target: audit.routerName,
+        summary: `${session.actorName} pushed Golden Baseline ${audit.goldenProfileVersion} to ${audit.routerName} (100% compliant)`,
+      });
+      saveDatabase(db);
+      res.json({
+        audit,
+        message: `Remediated all drifts on ${audit.routerName} — Compliance Score is now 100%.`,
+      });
+    }
+  );
 
   // --- VITE DEV / STATIC SERVE ---
   if (process.env.NODE_ENV !== 'production') {
