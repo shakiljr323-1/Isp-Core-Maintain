@@ -31,6 +31,22 @@ import {
   createDefaultRouterDriftAudits,
   createDefaultVoipTrunks,
 } from './carrierSeed.ts';
+import {
+  createDefaultChannelPartners,
+  createDefaultSaasProspectLeads,
+  createDefaultSaasSubscriptionInvoices,
+  createDefaultTenantModuleMatrix,
+  createDefaultTenantOnboardingPlans,
+} from './masterSalesSeed.ts';
+import {
+  createDefaultBtrcSubmissionReports,
+  createDefaultFranchiseAccounts,
+  createDefaultHardwareRmaAssets,
+  createDefaultOltFirmwareRollouts,
+  createDefaultOtdrFaultEvents,
+  createDefaultRpkiPrefixes,
+  createDefaultTenantB2bTickets,
+} from './telcoAdvancedSeed.ts';
 import type {
   AlertBotConfig,
   AlertLog,
@@ -3742,6 +3758,18 @@ function createDefaultHardwareSettings(): HardwareIntegrationSettings {
     voipTrunks: createDefaultVoipTrunks(),
     popEnergyUnits: createDefaultPopEnergyUnits(),
     routerDriftAudits: createDefaultRouterDriftAudits(),
+    saasProspectLeads: createDefaultSaasProspectLeads(),
+    tenantModuleMatrix: createDefaultTenantModuleMatrix(),
+    saasSubscriptionInvoices: createDefaultSaasSubscriptionInvoices(),
+    channelPartners: createDefaultChannelPartners(),
+    tenantOnboardingPlans: createDefaultTenantOnboardingPlans(),
+    btrcSubmissionReports: createDefaultBtrcSubmissionReports(),
+    otdrFaultEvents: createDefaultOtdrFaultEvents(),
+    rpkiPrefixes: createDefaultRpkiPrefixes(),
+    oltFirmwareRollouts: createDefaultOltFirmwareRollouts(),
+    franchiseAccounts: createDefaultFranchiseAccounts(),
+    hardwareRmaAssets: createDefaultHardwareRmaAssets(),
+    tenantB2bTickets: createDefaultTenantB2bTickets(),
   };
 }
 
@@ -5485,6 +5513,54 @@ function migrateDatabase(rawDb: Partial<IspDatabase>): IspDatabase {
       Array.isArray(rawDb.routerDriftAudits) && rawDb.routerDriftAudits.length > 0
         ? rawDb.routerDriftAudits
         : seed.routerDriftAudits,
+    saasProspectLeads:
+      Array.isArray(rawDb.saasProspectLeads) && rawDb.saasProspectLeads.length > 0
+        ? rawDb.saasProspectLeads
+        : seed.saasProspectLeads,
+    tenantModuleMatrix:
+      rawDb.tenantModuleMatrix && typeof rawDb.tenantModuleMatrix === 'object'
+        ? { ...seed.tenantModuleMatrix, ...rawDb.tenantModuleMatrix }
+        : seed.tenantModuleMatrix,
+    saasSubscriptionInvoices:
+      Array.isArray(rawDb.saasSubscriptionInvoices) && rawDb.saasSubscriptionInvoices.length > 0
+        ? rawDb.saasSubscriptionInvoices
+        : seed.saasSubscriptionInvoices,
+    channelPartners:
+      Array.isArray(rawDb.channelPartners) && rawDb.channelPartners.length > 0
+        ? rawDb.channelPartners
+        : seed.channelPartners,
+    tenantOnboardingPlans:
+      Array.isArray(rawDb.tenantOnboardingPlans) && rawDb.tenantOnboardingPlans.length > 0
+        ? rawDb.tenantOnboardingPlans
+        : seed.tenantOnboardingPlans,
+    btrcSubmissionReports:
+      Array.isArray(rawDb.btrcSubmissionReports) && rawDb.btrcSubmissionReports.length > 0
+        ? rawDb.btrcSubmissionReports
+        : seed.btrcSubmissionReports,
+    otdrFaultEvents:
+      Array.isArray(rawDb.otdrFaultEvents) && rawDb.otdrFaultEvents.length > 0
+        ? rawDb.otdrFaultEvents
+        : seed.otdrFaultEvents,
+    rpkiPrefixes:
+      Array.isArray(rawDb.rpkiPrefixes) && rawDb.rpkiPrefixes.length > 0
+        ? rawDb.rpkiPrefixes
+        : seed.rpkiPrefixes,
+    oltFirmwareRollouts:
+      Array.isArray(rawDb.oltFirmwareRollouts) && rawDb.oltFirmwareRollouts.length > 0
+        ? rawDb.oltFirmwareRollouts
+        : seed.oltFirmwareRollouts,
+    franchiseAccounts:
+      Array.isArray(rawDb.franchiseAccounts) && rawDb.franchiseAccounts.length > 0
+        ? rawDb.franchiseAccounts
+        : seed.franchiseAccounts,
+    hardwareRmaAssets:
+      Array.isArray(rawDb.hardwareRmaAssets) && rawDb.hardwareRmaAssets.length > 0
+        ? rawDb.hardwareRmaAssets
+        : seed.hardwareRmaAssets,
+    tenantB2bTickets:
+      Array.isArray(rawDb.tenantB2bTickets) && rawDb.tenantB2bTickets.length > 0
+        ? rawDb.tenantB2bTickets
+        : seed.tenantB2bTickets,
   };
 }
 

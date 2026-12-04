@@ -983,6 +983,18 @@ export interface IspDatabase {
   voipTrunks: VoipSipTrunk[];
   popEnergyUnits: PopEnergyTelemetry[];
   routerDriftAudits: RouterConfigDriftAudit[];
+  saasProspectLeads: SaasProspectLead[];
+  tenantModuleMatrix: Record<string, Record<TenantAddonModuleKey, boolean>>;
+  saasSubscriptionInvoices: SaasSubscriptionInvoice[];
+  channelPartners: ChannelPartnerRecord[];
+  tenantOnboardingPlans: TenantOnboardingPlan[];
+  btrcSubmissionReports: BtrcSubmissionReport[];
+  otdrFaultEvents: OtdrFaultEvent[];
+  rpkiPrefixes: RpkiPrefixRecord[];
+  oltFirmwareRollouts: OltFirmwareRolloutJob[];
+  franchiseAccounts: FranchisePartnerAccount[];
+  hardwareRmaAssets: HardwareRmaAsset[];
+  tenantB2bTickets: TenantB2bTicket[];
 }
 
 export type MarketingLeadStatus =
@@ -1570,7 +1582,21 @@ export type FeatureFlagKey =
   | 'ipamCgnatManagerEnabled'
   | 'iptvVoipMonitorEnabled'
   | 'popEnergyFuelEnabled'
-  | 'configDriftAuditorEnabled';
+  | 'configDriftAuditorEnabled'
+  | 'publicShowcaseEnabled'
+  | 'saasSalesCrmEnabled'
+  | 'salesPitchBroadcasterEnabled'
+  | 'perTenantModulesEnabled'
+  | 'saasInvoicingGraceEnabled'
+  | 'channelPartnersEnabled'
+  | 'clientOnboardingTrackerEnabled'
+  | 'btrcCompliancePackEnabled'
+  | 'otdrFaultLocatorEnabled'
+  | 'bgpRpkiWatchdogEnabled'
+  | 'oltFirmwareRolloutEnabled'
+  | 'franchiseSettlementEnabled'
+  | 'hardwareRmaTrackerEnabled'
+  | 'masterB2bSupportOverageEnabled';
 
 export interface FeatureFlagsConfig {
   slaCompensatorEnabled: boolean;
@@ -1585,6 +1611,20 @@ export interface FeatureFlagsConfig {
   iptvVoipMonitorEnabled: boolean;
   popEnergyFuelEnabled: boolean;
   configDriftAuditorEnabled: boolean;
+  publicShowcaseEnabled: boolean;
+  saasSalesCrmEnabled: boolean;
+  salesPitchBroadcasterEnabled: boolean;
+  perTenantModulesEnabled: boolean;
+  saasInvoicingGraceEnabled: boolean;
+  channelPartnersEnabled: boolean;
+  clientOnboardingTrackerEnabled: boolean;
+  btrcCompliancePackEnabled: boolean;
+  otdrFaultLocatorEnabled: boolean;
+  bgpRpkiWatchdogEnabled: boolean;
+  oltFirmwareRolloutEnabled: boolean;
+  franchiseSettlementEnabled: boolean;
+  hardwareRmaTrackerEnabled: boolean;
+  masterB2bSupportOverageEnabled: boolean;
   updatedBy: string;
   updatedAt: string;
 }
@@ -1787,6 +1827,235 @@ export interface RouterConfigDriftAudit {
   lastAuditedAt: string;
   lastRemediatedBy?: string;
 }
+
+export type SaasLeadStage =
+  | 'New Lead'
+  | 'Demo Sent'
+  | 'Technical Audit'
+  | 'Negotiation'
+  | 'Closed Won'
+  | 'Lost';
+
+export interface SaasProspectLead {
+  id: string;
+  ispCompanyName: string;
+  contactName: string;
+  contactPhone: string;
+  contactEmail?: string;
+  cityOrDivision: string;
+  estimatedOnus: number;
+  popCount: number;
+  recommendedPlan: SaasPlan;
+  quotedMonthlyBdt: number;
+  stage: SaasLeadStage;
+  source: 'Public Showcase' | 'WhatsApp Pitch' | 'Partner Referral' | 'Direct Outreach';
+  referralPartnerCode?: string;
+  pitchSentCount: number;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type TenantAddonModuleKey =
+  | 'ddosShield'
+  | 'ipamCgnat'
+  | 'iptvVoip'
+  | 'popEnergy'
+  | 'ispAcademy'
+  | 'recruitmentPortal'
+  | 'clientTurboBoost'
+  | 'mushakFinanceErp';
+
+export interface SaasSubscriptionInvoice {
+  id: string;
+  invoiceNo: string;
+  tenantId: string;
+  tenantName: string;
+  plan: SaasPlan;
+  billingPeriod: string;
+  baseAmountBdt: number;
+  vatBdt: number;
+  totalBdt: number;
+  dueDate: string;
+  status: 'Paid' | 'Unpaid' | 'Grace Period';
+  graceBannerActive: boolean;
+  paidAt?: string;
+  createdAt: string;
+}
+
+export interface ChannelPartnerRecord {
+  id: string;
+  partnerName: string;
+  companyOrRole: string;
+  phone: string;
+  referralCode: string;
+  commissionPct: number;
+  closedDealsCount: number;
+  totalEarnedBdt: number;
+  totalPaidBdt: number;
+  status: 'Active' | 'Paused';
+  createdAt: string;
+}
+
+export interface TenantOnboardingStep {
+  key: string;
+  label: string;
+  completed: boolean;
+  completedAt?: string;
+}
+
+export interface TenantOnboardingPlan {
+  id: string;
+  tenantId: string;
+  tenantName: string;
+  customDomain: string;
+  assignedEngineer: string;
+  goLiveTargetDate: string;
+  steps: TenantOnboardingStep[];
+  updatedAt: string;
+}
+
+export interface BtrcDistrictRow {
+  district: string;
+  popCount: number;
+  activeUsers: number;
+  monthlyRevenueBdt: number;
+}
+
+export interface BtrcTariffRow {
+  packageName: string;
+  speedMbps: number;
+  monthlyFeeBdt: number;
+  subscriberCount: number;
+}
+
+export interface BtrcSubmissionReport {
+  id: string;
+  reportingMonth: string;
+  totalActiveSubscribers: number;
+  corporateSubscribers: number;
+  retailSubscribers: number;
+  totalIigGbps: number;
+  totalBdixGbps: number;
+  districtBreakdown: BtrcDistrictRow[];
+  tariffSummary: BtrcTariffRow[];
+  status: 'Draft' | 'Submitted to BTRC';
+  referenceNo: string;
+  preparedBy: string;
+  createdAt: string;
+  submittedAt?: string;
+}
+
+export interface OtdrFaultEvent {
+  id: string;
+  oltId: string;
+  oltName: string;
+  ponPort: string;
+  splitterCode: string;
+  affectedOnuCount: number;
+  estimatedDistanceMeters: number;
+  attenuationDb: number;
+  probableLocation: string;
+  nearestTjBox: string;
+  assignedEngineer?: string;
+  status: 'Detected' | 'Dispatched' | 'Spliced & Resolved';
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface RpkiPrefixRecord {
+  id: string;
+  prefix: string;
+  ipVersion: 'IPv4' | 'IPv6';
+  originAsn: string;
+  maxLength: number;
+  roaStatus: 'Valid' | 'Invalid' | 'NotFound';
+  irrRegistered: boolean;
+  hijackAlert: boolean;
+  rogueAsnDetected?: string;
+  rovMitigated: boolean;
+  lastCheckedAt: string;
+}
+
+export interface OltFirmwareRolloutJob {
+  id: string;
+  oltId: string;
+  oltName: string;
+  vendor: string;
+  currentFirmware: string;
+  targetFirmware: string;
+  maintenanceWindow: string;
+  canaryBatchPct: number;
+  backupVerified: boolean;
+  status: 'Scheduled' | 'Canary Active' | 'Completed' | 'Rolled Back';
+  createdBy: string;
+  updatedAt: string;
+}
+
+export interface FranchisePartnerAccount {
+  id: string;
+  franchiseName: string;
+  ownerName: string;
+  phone: string;
+  district: string;
+  revenueSharePct: number;
+  creditLimitBdt: number;
+  usedCreditBdt: number;
+  monthlyGrossBdt: number;
+  franchisePayoutBdt: number;
+  ispNetShareBdt: number;
+  status: 'Active' | 'Credit Warning' | 'Auto-Locked';
+  lastSettledMonth: string;
+  updatedAt: string;
+}
+
+export type HardwareRmaType = 'ONU' | 'MikroTik Router' | 'OLT SFP' | 'Media Converter';
+export type HardwareRmaStatus =
+  | 'In Warehouse'
+  | 'Deployed'
+  | 'RMA Sent to Vendor'
+  | 'Replaced'
+  | 'Scrapped';
+
+export interface HardwareRmaAsset {
+  id: string;
+  serialNo: string;
+  macAddress: string;
+  hardwareType: HardwareRmaType;
+  vendorName: string;
+  model: string;
+  purchaseDate: string;
+  warrantyMonths: number;
+  warrantyExpiresAt: string;
+  assignedSubscriberId?: string;
+  status: HardwareRmaStatus;
+  rmaTicketNo?: string;
+  notes?: string;
+  updatedAt: string;
+}
+
+export type TenantB2bTicketCategory =
+  | 'License / Upgrade'
+  | 'MikroTik / OLT Sync'
+  | 'Custom Domain / SSL'
+  | 'Billing / Invoice';
+
+export interface TenantB2bTicket {
+  id: string;
+  tenantId: string;
+  tenantName: string;
+  subject: string;
+  category: TenantB2bTicketCategory;
+  priority: 'Normal' | 'High' | 'Urgent';
+  description: string;
+  submittedBy: string;
+  status: 'Open' | 'In Progress' | 'Resolved';
+  vendorReply?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+
 
 
 

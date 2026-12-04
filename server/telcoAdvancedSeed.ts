@@ -1,0 +1,331 @@
+import type {
+  BtrcSubmissionReport,
+  FranchisePartnerAccount,
+  HardwareRmaAsset,
+  OltFirmwareRolloutJob,
+  OtdrFaultEvent,
+  RpkiPrefixRecord,
+  TenantB2bTicket,
+} from './types.ts';
+
+export function createDefaultBtrcSubmissionReports(): BtrcSubmissionReport[] {
+  const now = Date.now();
+  return [
+    {
+      id: 'btrc-2026-11',
+      reportingMonth: '2026-11',
+      totalActiveSubscribers: 4820,
+      corporateSubscribers: 164,
+      retailSubscribers: 4656,
+      totalIigGbps: 42.5,
+      totalBdixGbps: 88.0,
+      districtBreakdown: [
+        { district: 'Dhaka', popCount: 4, activeUsers: 2940, monthlyRevenueBdt: 3420000 },
+        { district: 'Chattogram', popCount: 1, activeUsers: 980, monthlyRevenueBdt: 1125000 },
+        { district: 'Sylhet', popCount: 1, activeUsers: 510, monthlyRevenueBdt: 580000 },
+        { district: 'Gazipur', popCount: 1, activeUsers: 390, monthlyRevenueBdt: 418000 },
+      ],
+      tariffSummary: [
+        { packageName: 'Starter 20 Mbps + BDIX', speedMbps: 20, monthlyFeeBdt: 800, subscriberCount: 1680 },
+        { packageName: 'Family 40 Mbps + 4K Cache', speedMbps: 40, monthlyFeeBdt: 1200, subscriberCount: 1850 },
+        { packageName: 'Pro Gamer 80 Mbps', speedMbps: 80, monthlyFeeBdt: 2000, subscriberCount: 1126 },
+        { packageName: 'Corporate DIA 200 Mbps', speedMbps: 200, monthlyFeeBdt: 18500, subscriberCount: 164 },
+      ],
+      status: 'Submitted to BTRC',
+      referenceNo: 'BTRC/NISP/2026-11/ALO-4820',
+      preparedBy: 'Head of Operations',
+      createdAt: new Date(now - 9 * 86400_000).toISOString(),
+      submittedAt: new Date(now - 8 * 86400_000).toISOString(),
+    },
+  ];
+}
+
+export function createDefaultOtdrFaultEvents(): OtdrFaultEvent[] {
+  const now = Date.now();
+  return [
+    {
+      id: 'otdr-evt-01',
+      oltId: 'olt-mirpur-vsol-01',
+      oltName: 'VSOL V1600G2-B — Mirpur-10 Core',
+      ponPort: 'GPON 0/3',
+      splitterCode: 'SPL-M10-B12 (1:16)',
+      affectedOnuCount: 14,
+      estimatedDistanceMeters: 1840,
+      attenuationDb: 31.8,
+      probableLocation: 'Mirpur-11.5 Pallabi Main Road — Overhead Electric Pole #44',
+      nearestTjBox: 'TJ-M11-P44 (1.82 km from OLT)',
+      status: 'Detected',
+      createdAt: new Date(now - 38 * 60_000).toISOString(),
+      updatedAt: new Date(now - 38 * 60_000).toISOString(),
+    },
+    {
+      id: 'otdr-evt-02',
+      oltId: 'olt-uttara-bdcom-01',
+      oltName: 'BDCOM GP3600-08 — Uttara Sec-7',
+      ponPort: 'GPON 0/5',
+      splitterCode: 'SPL-UTT-S7-04 (1:8)',
+      affectedOnuCount: 6,
+      estimatedDistanceMeters: 920,
+      attenuationDb: 28.4,
+      probableLocation: 'Uttara Sector-7 Road-18 Junction — Fiber Loop Slack',
+      nearestTjBox: 'TJ-UTT-R18 (0.91 km from OLT)',
+      assignedEngineer: 'Rafiqul Islam (ENG-04)',
+      status: 'Dispatched',
+      createdAt: new Date(now - 110 * 60_000).toISOString(),
+      updatedAt: new Date(now - 65 * 60_000).toISOString(),
+    },
+  ];
+}
+
+export function createDefaultRpkiPrefixes(): RpkiPrefixRecord[] {
+  const now = Date.now();
+  return [
+    {
+      id: 'rpki-01',
+      prefix: '103.148.210.0/23',
+      ipVersion: 'IPv4',
+      originAsn: 'AS139842',
+      maxLength: 24,
+      roaStatus: 'Valid',
+      irrRegistered: true,
+      hijackAlert: false,
+      rovMitigated: false,
+      lastCheckedAt: new Date(now - 15 * 60_000).toISOString(),
+    },
+    {
+      id: 'rpki-02',
+      prefix: '103.148.212.0/24',
+      ipVersion: 'IPv4',
+      originAsn: 'AS139842',
+      maxLength: 24,
+      roaStatus: 'Valid',
+      irrRegistered: true,
+      hijackAlert: false,
+      rovMitigated: false,
+      lastCheckedAt: new Date(now - 15 * 60_000).toISOString(),
+    },
+    {
+      id: 'rpki-03',
+      prefix: '2401:e840::/32',
+      ipVersion: 'IPv6',
+      originAsn: 'AS139842',
+      maxLength: 48,
+      roaStatus: 'Valid',
+      irrRegistered: true,
+      hijackAlert: false,
+      rovMitigated: false,
+      lastCheckedAt: new Date(now - 15 * 60_000).toISOString(),
+    },
+    {
+      id: 'rpki-04',
+      prefix: '103.192.44.0/24',
+      ipVersion: 'IPv4',
+      originAsn: 'AS139842',
+      maxLength: 24,
+      roaStatus: 'NotFound',
+      irrRegistered: false,
+      hijackAlert: false,
+      rovMitigated: false,
+      lastCheckedAt: new Date(now - 90 * 60_000).toISOString(),
+    },
+  ];
+}
+
+export function createDefaultOltFirmwareRollouts(): OltFirmwareRolloutJob[] {
+  const now = Date.now();
+  return [
+    {
+      id: 'fw-job-01',
+      oltId: 'olt-mirpur-vsol-01',
+      oltName: 'VSOL V1600G2-B — Mirpur-10 Core',
+      vendor: 'VSOL',
+      currentFirmware: 'V2.03.85R',
+      targetFirmware: 'V2.03.92R-SEC',
+      maintenanceWindow: '02:30 – 04:30 BST (Off-Peak)',
+      canaryBatchPct: 20,
+      backupVerified: true,
+      status: 'Scheduled',
+      createdBy: 'System Engr (SYS-01)',
+      updatedAt: new Date(now - 4 * 3600_000).toISOString(),
+    },
+    {
+      id: 'fw-job-02',
+      oltId: 'olt-uttara-bdcom-01',
+      oltName: 'BDCOM GP3600-08 — Uttara Sec-7',
+      vendor: 'BDCOM',
+      currentFirmware: '10.1.0F Build 94210',
+      targetFirmware: '10.1.0F Build 98804',
+      maintenanceWindow: '02:00 – 04:00 BST (Off-Peak)',
+      canaryBatchPct: 25,
+      backupVerified: true,
+      status: 'Canary Active',
+      createdBy: 'Head of Operations',
+      updatedAt: new Date(now - 90 * 60_000).toISOString(),
+    },
+    {
+      id: 'fw-job-03',
+      oltId: 'olt-ctg-huawei-01',
+      oltName: 'Huawei MA5800-X7 — Chattogram Agrabad',
+      vendor: 'Huawei',
+      currentFirmware: 'V800R021C10SPH205',
+      targetFirmware: 'V800R022C00SPH112',
+      maintenanceWindow: '03:00 – 05:00 BST (Off-Peak)',
+      canaryBatchPct: 100,
+      backupVerified: true,
+      status: 'Completed',
+      createdBy: 'System Engr (SYS-01)',
+      updatedAt: new Date(now - 3 * 86400_000).toISOString(),
+    },
+  ];
+}
+
+export function createDefaultFranchiseAccounts(): FranchisePartnerAccount[] {
+  const now = Date.now();
+  return [
+    {
+      id: 'frn-01',
+      franchiseName: 'Savaria Fiber Net (Sub-ISP)',
+      ownerName: 'Kamrul Hasan',
+      phone: '01712-884410',
+      district: 'Savar, Dhaka',
+      revenueSharePct: 70,
+      creditLimitBdt: 350000,
+      usedCreditBdt: 218000,
+      monthlyGrossBdt: 540000,
+      franchisePayoutBdt: 378000,
+      ispNetShareBdt: 162000,
+      status: 'Active',
+      lastSettledMonth: '2026-11',
+      updatedAt: new Date(now - 2 * 86400_000).toISOString(),
+    },
+    {
+      id: 'frn-02',
+      franchiseName: 'Narayanganj Link Broadband',
+      ownerName: 'Mizanur Rahman',
+      phone: '01819-552290',
+      district: 'Narayanganj',
+      revenueSharePct: 68,
+      creditLimitBdt: 250000,
+      usedCreditBdt: 232000,
+      monthlyGrossBdt: 395000,
+      franchisePayoutBdt: 268600,
+      ispNetShareBdt: 126400,
+      status: 'Credit Warning',
+      lastSettledMonth: '2026-10',
+      updatedAt: new Date(now - 18 * 3600_000).toISOString(),
+    },
+    {
+      id: 'frn-03',
+      franchiseName: 'Gazipur SpeedWay Partner',
+      ownerName: 'Shahadat Hossain',
+      phone: '01911-661142',
+      district: 'Gazipur',
+      revenueSharePct: 72,
+      creditLimitBdt: 180000,
+      usedCreditBdt: 186000,
+      monthlyGrossBdt: 260000,
+      franchisePayoutBdt: 187200,
+      ispNetShareBdt: 72800,
+      status: 'Auto-Locked',
+      lastSettledMonth: '2026-10',
+      updatedAt: new Date(now - 6 * 3600_000).toISOString(),
+    },
+  ];
+}
+
+export function createDefaultHardwareRmaAssets(): HardwareRmaAsset[] {
+  const now = Date.now();
+  return [
+    {
+      id: 'rma-01',
+      serialNo: 'VSOL26018841A',
+      macAddress: 'C8:3A:35:4B:12:09',
+      hardwareType: 'ONU',
+      vendorName: 'VSOL Bangladesh Dist.',
+      model: 'V2802D Dual-Band XPON',
+      purchaseDate: '2026-04-12',
+      warrantyMonths: 12,
+      warrantyExpiresAt: '2027-04-12',
+      assignedSubscriberId: 'ALO-1002',
+      status: 'Deployed',
+      notes: 'Installed at Mirpur-10 Block-C',
+      updatedAt: new Date(now - 12 * 86400_000).toISOString(),
+    },
+    {
+      id: 'rma-02',
+      serialNo: 'MT-CCR2116-99420',
+      macAddress: 'D4:01:C3:88:21:44',
+      hardwareType: 'MikroTik Router',
+      vendorName: 'StarTech Enterprise BD',
+      model: 'CCR2116-12G-4S+',
+      purchaseDate: '2025-12-20',
+      warrantyMonths: 24,
+      warrantyExpiresAt: '2027-12-20',
+      status: 'Deployed',
+      notes: 'Uttara NAS-1 Primary Core',
+      updatedAt: new Date(now - 24 * 86400_000).toISOString(),
+    },
+    {
+      id: 'rma-03',
+      serialNo: 'SFP-GPON-C++7721',
+      macAddress: '00:1A:79:FA:04:81',
+      hardwareType: 'OLT SFP',
+      vendorName: 'BDCOM Authorized BD',
+      model: 'GPON OLT C++ 7dBm Module',
+      purchaseDate: '2026-02-05',
+      warrantyMonths: 12,
+      warrantyExpiresAt: '2027-02-05',
+      status: 'RMA Sent to Vendor',
+      rmaTicketNo: 'RMA-BDCOM-2026-084',
+      notes: 'TX laser drifted below +1.5 dBm on PON 0/4',
+      updatedAt: new Date(now - 2 * 86400_000).toISOString(),
+    },
+    {
+      id: 'rma-04',
+      serialNo: 'VSOL26099104F',
+      macAddress: 'C8:3A:35:90:E2:1A',
+      hardwareType: 'ONU',
+      vendorName: 'VSOL Bangladesh Dist.',
+      model: 'V2801SG Gigabit XPON',
+      purchaseDate: '2026-09-18',
+      warrantyMonths: 12,
+      warrantyExpiresAt: '2027-09-18',
+      status: 'In Warehouse',
+      notes: 'Central Mirpur Warehouse Rack-B',
+      updatedAt: new Date(now - 5 * 86400_000).toISOString(),
+    },
+  ];
+}
+
+export function createDefaultTenantB2bTickets(): TenantB2bTicket[] {
+  const now = Date.now();
+  return [
+    {
+      id: 'b2b-tkt-01',
+      tenantId: 'tenant-alo',
+      tenantName: 'Alo Communications Limited',
+      subject: 'Request +1,500 ONU License Capacity Burst for Mirpur Expansion',
+      category: 'License / Upgrade',
+      priority: 'High',
+      description: 'Planning new 16-port GPON OLT rollout in Mirpur-12 next week. Need pro-rata overage or tier upgrade quote.',
+      submittedBy: 'Head of Operations',
+      status: 'In Progress',
+      vendorReply: 'Master Owner Desk reviewing pro-rata upgrade from National ISP Pro to Carrier Unlimited tier.',
+      createdAt: new Date(now - 14 * 3600_000).toISOString(),
+      updatedAt: new Date(now - 4 * 3600_000).toISOString(),
+    },
+    {
+      id: 'b2b-tkt-02',
+      tenantId: 'tenant-sylhet',
+      tenantName: 'Sylhet FiberLink ISP',
+      subject: 'Custom Domain SSL Certificate Renewal (portal.sylhetfiber.net)',
+      category: 'Custom Domain / SSL',
+      priority: 'Normal',
+      description: 'CNAME pointed to edge proxy; please verify automated TLS issuance and white-label favicon sync.',
+      submittedBy: 'NOC Lead — Sylhet',
+      status: 'Open',
+      createdAt: new Date(now - 5 * 3600_000).toISOString(),
+      updatedAt: new Date(now - 5 * 3600_000).toISOString(),
+    },
+  ];
+}

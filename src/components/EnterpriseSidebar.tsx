@@ -145,7 +145,8 @@ export type EnterpriseNavKey =
   | 'marketing-routes'
   | 'marketing-leads'
   | 'marketing-sms'
-  | 'marketing-analytics';
+  | 'marketing-analytics'
+  | 'telco-advanced-suite';
 
 interface NavItem {
   key: EnterpriseNavKey;
@@ -173,6 +174,7 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
       { key: 'free-advanced-suite', label: 'Free Pro NOC & Toolkit', icon: Sparkles, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'marketing'] },
       { key: 'growth-ops-suite', label: 'Smart Ops & Feature Switches', icon: Sliders, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'carrier-noc-suite', label: 'Carrier DDoS, IPAM & Energy', icon: ShieldAlert, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'telco-advanced-suite', label: 'Telco BTRC, OTDR, RPKI & RMA', icon: ShieldCheck, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'optical-toolkit', label: 'Field Optical Calculator', icon: Calculator, roles: ['engineer', 'noc', 'system', 'admin'] },
       { key: 'isp-academy', label: 'ISP Academy & Lab Hub', icon: BookOpen, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'network-status', label: 'Live POP Status & Notices', icon: Activity, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller', 'marketing'] },

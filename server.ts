@@ -76,19 +76,37 @@ import type {
   BackboneRoute,
   BackboneWaypoint,
   BillingTransaction,
+  BtrcDistrictRow,
+  BtrcSubmissionReport,
+  BtrcTariffRow,
   ClientReferralRecord,
   CgnatMappingSession,
+  ChannelPartnerRecord,
   ConnectionOrder,
   DdosAttackIncident,
   FeatureFlagKey,
   FeatureFlagsConfig,
+  FranchisePartnerAccount,
+  HardwareRmaAsset,
+  HardwareRmaStatus,
+  HardwareRmaType,
   IpamSubnetBlock,
   IptvMulticastChannel,
   NocHandoverLog,
+  OltFirmwareRolloutJob,
+  OtdrFaultEvent,
   PopEnergyTelemetry,
   PopExpansionScenario,
   RouterConfigDriftAudit,
+  RpkiPrefixRecord,
+  SaasLeadStage,
+  SaasProspectLead,
+  SaasSubscriptionInvoice,
   SlaCompensationEvent,
+  TenantAddonModuleKey,
+  TenantB2bTicket,
+  TenantB2bTicketCategory,
+  TenantOnboardingPlan,
   TurboBoostRequest,
   VoipSipTrunk,
   ConnectionRequest,
@@ -10185,6 +10203,20 @@ async function startServer() {
     'iptvVoipMonitorEnabled',
     'popEnergyFuelEnabled',
     'configDriftAuditorEnabled',
+    'publicShowcaseEnabled',
+    'saasSalesCrmEnabled',
+    'salesPitchBroadcasterEnabled',
+    'perTenantModulesEnabled',
+    'saasInvoicingGraceEnabled',
+    'channelPartnersEnabled',
+    'clientOnboardingTrackerEnabled',
+    'btrcCompliancePackEnabled',
+    'otdrFaultLocatorEnabled',
+    'bgpRpkiWatchdogEnabled',
+    'oltFirmwareRolloutEnabled',
+    'franchiseSettlementEnabled',
+    'hardwareRmaTrackerEnabled',
+    'masterB2bSupportOverageEnabled',
   ];
 
   const ensureGrowthCollections = (db: IspDatabase) => {
@@ -10202,15 +10234,29 @@ async function startServer() {
         iptvVoipMonitorEnabled: true,
         popEnergyFuelEnabled: true,
         configDriftAuditorEnabled: true,
+        publicShowcaseEnabled: true,
+        saasSalesCrmEnabled: true,
+        salesPitchBroadcasterEnabled: true,
+        perTenantModulesEnabled: true,
+        saasInvoicingGraceEnabled: true,
+        channelPartnersEnabled: true,
+        clientOnboardingTrackerEnabled: true,
+        btrcCompliancePackEnabled: true,
+        otdrFaultLocatorEnabled: true,
+        bgpRpkiWatchdogEnabled: true,
+        oltFirmwareRolloutEnabled: true,
+        franchiseSettlementEnabled: true,
+        hardwareRmaTrackerEnabled: true,
+        masterB2bSupportOverageEnabled: true,
         updatedBy: 'System',
         updatedAt: new Date().toISOString(),
       };
     } else {
-      if (typeof db.featureFlags.ddosBgpShieldEnabled !== 'boolean') db.featureFlags.ddosBgpShieldEnabled = true;
-      if (typeof db.featureFlags.ipamCgnatManagerEnabled !== 'boolean') db.featureFlags.ipamCgnatManagerEnabled = true;
-      if (typeof db.featureFlags.iptvVoipMonitorEnabled !== 'boolean') db.featureFlags.iptvVoipMonitorEnabled = true;
-      if (typeof db.featureFlags.popEnergyFuelEnabled !== 'boolean') db.featureFlags.popEnergyFuelEnabled = true;
-      if (typeof db.featureFlags.configDriftAuditorEnabled !== 'boolean') db.featureFlags.configDriftAuditorEnabled = true;
+      for (const k of VALID_FEATURE_FLAG_KEYS) {
+        if (typeof db.featureFlags[k] !== 'boolean') {
+          db.featureFlags[k] = true;
+        }
+      }
     }
     if (!Array.isArray(db.slaCompensations)) db.slaCompensations = [];
     if (!Array.isArray(db.nocShiftRoster)) db.nocShiftRoster = [];
@@ -10225,6 +10271,18 @@ async function startServer() {
     if (!Array.isArray(db.voipTrunks)) db.voipTrunks = [];
     if (!Array.isArray(db.popEnergyUnits)) db.popEnergyUnits = [];
     if (!Array.isArray(db.routerDriftAudits)) db.routerDriftAudits = [];
+    if (!Array.isArray(db.saasProspectLeads)) db.saasProspectLeads = [];
+    if (!db.tenantModuleMatrix || typeof db.tenantModuleMatrix !== 'object') db.tenantModuleMatrix = {};
+    if (!Array.isArray(db.saasSubscriptionInvoices)) db.saasSubscriptionInvoices = [];
+    if (!Array.isArray(db.channelPartners)) db.channelPartners = [];
+    if (!Array.isArray(db.tenantOnboardingPlans)) db.tenantOnboardingPlans = [];
+    if (!Array.isArray(db.btrcSubmissionReports)) db.btrcSubmissionReports = [];
+    if (!Array.isArray(db.otdrFaultEvents)) db.otdrFaultEvents = [];
+    if (!Array.isArray(db.rpkiPrefixes)) db.rpkiPrefixes = [];
+    if (!Array.isArray(db.oltFirmwareRollouts)) db.oltFirmwareRollouts = [];
+    if (!Array.isArray(db.franchiseAccounts)) db.franchiseAccounts = [];
+    if (!Array.isArray(db.hardwareRmaAssets)) db.hardwareRmaAssets = [];
+    if (!Array.isArray(db.tenantB2bTickets)) db.tenantB2bTickets = [];
   };
 
   // 1. Read Feature Flags (all authenticated portals)
@@ -11436,6 +11494,1244 @@ async function startServer() {
       });
     }
   );
+
+  // =========================================================================
+  // PUBLIC SAAS SHOWCASE & MASTER OWNER SALES / DISTRIBUTION SUITE (7 MODULES)
+  // =========================================================================
+  app.get('/api/public/showcase', (_req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    res.json({
+      enabled: Boolean(db.featureFlags.publicShowcaseEnabled),
+      vendorCompany: db.saasVendor?.vendorCompany || 'FiberCore Enterprise Technologies Ltd.',
+      supportEmail: db.saasVendor?.supportEmail || 'sales@fibercore-noc.net',
+      supportHotline: db.saasVendor?.supportHotline || '+880 1700-000000',
+      activeIspTenantsCount: db.tenants.filter((t) => t.licenseStatus === 'Active').length,
+      managedOnuCapacity: db.tenants.reduce((acc, t) => acc + t.maxOnuLimit, 0),
+    });
+  });
+
+  app.post('/api/public/showcase/lead', (req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    if (!db.featureFlags.publicShowcaseEnabled) {
+      res.status(403).json({ error: 'Public SaaS Showcase & Demo Requests are currently paused by Master Owner.' });
+      return;
+    }
+    const ispCompanyName = String(req.body?.ispCompanyName || '').trim().slice(0, 120);
+    const contactName = String(req.body?.contactName || '').trim().slice(0, 80);
+    const contactPhone = String(req.body?.contactPhone || '').trim().slice(0, 28);
+    const contactEmail = String(req.body?.contactEmail || '').trim().slice(0, 100);
+    const cityOrDivision = String(req.body?.cityOrDivision || 'Dhaka').trim().slice(0, 80);
+    const estimatedOnus = Math.max(50, Math.min(200000, Math.round(Number(req.body?.estimatedOnus || 1000))));
+    const popCount = Math.max(1, Math.min(500, Math.round(Number(req.body?.popCount || 2))));
+    const referralPartnerCode = String(req.body?.referralPartnerCode || '').trim().toUpperCase().slice(0, 32) || undefined;
+    const notes = String(req.body?.notes || '').trim().slice(0, 500);
+
+    if (!ispCompanyName || !contactName || contactPhone.replace(/\D/g, '').length < 8) {
+      res.status(400).json({ error: 'Please provide ISP company name, contact person, and a valid phone number.' });
+      return;
+    }
+
+    const recommendedPlan: SaasPlan =
+      estimatedOnus > 10000 ? 'NTTN Carrier Unlimited' : estimatedOnus > 1000 ? 'National ISP Pro' : 'Starter';
+    const quotedMonthlyBdt =
+      recommendedPlan === 'NTTN Carrier Unlimited' ? 120000 : recommendedPlan === 'National ISP Pro' ? 55000 : 18000;
+
+    const lead: SaasProspectLead = {
+      id: `lead-${Date.now()}`,
+      ispCompanyName,
+      contactName,
+      contactPhone,
+      contactEmail: contactEmail || undefined,
+      cityOrDivision,
+      estimatedOnus,
+      popCount,
+      recommendedPlan,
+      quotedMonthlyBdt,
+      stage: 'New Lead',
+      source: referralPartnerCode ? 'Partner Referral' : 'Public Showcase',
+      referralPartnerCode,
+      pitchSentCount: 0,
+      notes: notes || `Submitted via Public SaaS Showcase (${estimatedOnus} ONUs / ${popCount} POPs).`,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+
+    db.saasProspectLeads.unshift(lead);
+    saveDatabase(db);
+    res.status(201).json({
+      lead,
+      message: `Thank you! Your 7-Day Branded Demo request for ${ispCompanyName} has been sent to our Enterprise Sales team.`,
+    });
+  });
+
+  app.get('/api/master-owner/sales-suite', requireMasterOwner, (_req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    res.json({
+      featureFlags: db.featureFlags,
+      vendorCompany: db.saasVendor?.vendorCompany || 'FiberCore Enterprise Technologies Ltd.',
+      tenants: db.tenants,
+      saasProspectLeads: db.saasProspectLeads,
+      tenantModuleMatrix: db.tenantModuleMatrix,
+      saasSubscriptionInvoices: db.saasSubscriptionInvoices,
+      channelPartners: db.channelPartners,
+      tenantOnboardingPlans: db.tenantOnboardingPlans,
+    });
+  });
+
+  // M1. Prospect CRM Pipeline CRUD
+  app.post('/api/master-owner/prospects', requireMasterOwner, (req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    if (!db.featureFlags.saasSalesCrmEnabled) {
+      res.status(403).json({ error: 'ISP Prospect CRM & Proposal Generator is switched OFF.' });
+      return;
+    }
+    const ispCompanyName = String(req.body?.ispCompanyName || '').trim().slice(0, 120);
+    const contactName = String(req.body?.contactName || '').trim().slice(0, 80);
+    const contactPhone = String(req.body?.contactPhone || '').trim().slice(0, 28);
+    if (!ispCompanyName || !contactName || !contactPhone) {
+      res.status(400).json({ error: 'ISP name, contact person, and phone are required.' });
+      return;
+    }
+    const estimatedOnus = Math.max(50, Math.min(200000, Math.round(Number(req.body?.estimatedOnus || 2500))));
+    const popCount = Math.max(1, Math.min(500, Math.round(Number(req.body?.popCount || 4))));
+    const recommendedPlan: SaasPlan =
+      req.body?.recommendedPlan === 'Starter' ||
+      req.body?.recommendedPlan === 'National ISP Pro' ||
+      req.body?.recommendedPlan === 'NTTN Carrier Unlimited'
+        ? req.body.recommendedPlan
+        : estimatedOnus > 10000
+          ? 'NTTN Carrier Unlimited'
+          : estimatedOnus > 1000
+            ? 'National ISP Pro'
+            : 'Starter';
+    const quotedMonthlyBdt = Math.max(
+      5000,
+      Math.round(
+        Number(
+          req.body?.quotedMonthlyBdt ||
+            (recommendedPlan === 'NTTN Carrier Unlimited'
+              ? 120000
+              : recommendedPlan === 'National ISP Pro'
+                ? 55000
+                : 18000)
+        )
+      )
+    );
+
+    const lead: SaasProspectLead = {
+      id: `lead-${Date.now()}`,
+      ispCompanyName,
+      contactName,
+      contactPhone,
+      contactEmail: String(req.body?.contactEmail || '').trim().slice(0, 100) || undefined,
+      cityOrDivision: String(req.body?.cityOrDivision || 'Dhaka').trim().slice(0, 80),
+      estimatedOnus,
+      popCount,
+      recommendedPlan,
+      quotedMonthlyBdt,
+      stage: 'New Lead',
+      source: 'Direct Outreach',
+      referralPartnerCode: String(req.body?.referralPartnerCode || '').trim().toUpperCase().slice(0, 32) || undefined,
+      pitchSentCount: 0,
+      notes: String(req.body?.notes || '').trim().slice(0, 500) || undefined,
+      createdAt: new Date().toISOString(),
+      updatedAt: new Date().toISOString(),
+    };
+    db.saasProspectLeads.unshift(lead);
+    saveDatabase(db);
+    res.status(201).json({ lead, message: `Added ${ispCompanyName} to Master Sales CRM.` });
+  });
+
+  app.put('/api/master-owner/prospects/:id', requireMasterOwner, (req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    if (!db.featureFlags.saasSalesCrmEnabled) {
+      res.status(403).json({ error: 'ISP Prospect CRM & Proposal Generator is switched OFF.' });
+      return;
+    }
+    const lead = db.saasProspectLeads.find((l) => l.id === req.params.id);
+    if (!lead) {
+      res.status(404).json({ error: 'Prospect lead not found.' });
+      return;
+    }
+    const validStages: SaasLeadStage[] = ['New Lead', 'Demo Sent', 'Technical Audit', 'Negotiation', 'Closed Won', 'Lost'];
+    if (validStages.includes(req.body?.stage)) {
+      lead.stage = req.body.stage as SaasLeadStage;
+    }
+    if (typeof req.body?.quotedMonthlyBdt === 'number' && req.body.quotedMonthlyBdt >= 5000) {
+      lead.quotedMonthlyBdt = Math.round(req.body.quotedMonthlyBdt);
+    }
+    if (typeof req.body?.notes === 'string') {
+      lead.notes = req.body.notes.trim().slice(0, 500);
+    }
+    lead.updatedAt = new Date().toISOString();
+    saveDatabase(db);
+    res.json({ lead, message: `Updated ${lead.ispCompanyName} → ${lead.stage}.` });
+  });
+
+  app.delete('/api/master-owner/prospects/:id', requireMasterOwner, (req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    const idx = db.saasProspectLeads.findIndex((l) => l.id === req.params.id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Prospect lead not found.' });
+      return;
+    }
+    db.saasProspectLeads.splice(idx, 1);
+    saveDatabase(db);
+    res.json({ deleted: true, message: 'Prospect removed from CRM.' });
+  });
+
+  // M2. Pitch Broadcaster Tracking
+  app.post('/api/master-owner/prospects/:id/pitch', requireMasterOwner, (req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    if (!db.featureFlags.salesPitchBroadcasterEnabled) {
+      res.status(403).json({ error: 'WhatsApp / Email Sales Pitch Kit is switched OFF.' });
+      return;
+    }
+    const lead = db.saasProspectLeads.find((l) => l.id === req.params.id);
+    if (!lead) {
+      res.status(404).json({ error: 'Prospect lead not found.' });
+      return;
+    }
+    lead.pitchSentCount = (lead.pitchSentCount || 0) + 1;
+    if (lead.stage === 'New Lead') lead.stage = 'Demo Sent';
+    lead.updatedAt = new Date().toISOString();
+    saveDatabase(db);
+    res.json({ lead, message: `Logged pitch #${lead.pitchSentCount} sent to ${lead.ispCompanyName}.` });
+  });
+
+  // M3. Per-Tenant Add-On Module Switchboard
+  app.put('/api/master-owner/tenants/:tenantId/modules', requireMasterOwner, (req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    if (!db.featureFlags.perTenantModulesEnabled) {
+      res.status(403).json({ error: 'Per-Tenant Module Switchboard is switched OFF.' });
+      return;
+    }
+    const tenantId = String(req.params.tenantId || '').trim();
+    const validAddonKeys: TenantAddonModuleKey[] = [
+      'ddosShield',
+      'ipamCgnat',
+      'iptvVoip',
+      'popEnergy',
+      'ispAcademy',
+      'recruitmentPortal',
+      'clientTurboBoost',
+      'mushakFinanceErp',
+    ];
+    const existing = db.tenantModuleMatrix[tenantId];
+    const current: Record<TenantAddonModuleKey, boolean> = {
+      ddosShield: existing?.ddosShield ?? true,
+      ipamCgnat: existing?.ipamCgnat ?? true,
+      iptvVoip: existing?.iptvVoip ?? true,
+      popEnergy: existing?.popEnergy ?? true,
+      ispAcademy: existing?.ispAcademy ?? true,
+      recruitmentPortal: existing?.recruitmentPortal ?? true,
+      clientTurboBoost: existing?.clientTurboBoost ?? true,
+      mushakFinanceErp: existing?.mushakFinanceErp ?? true,
+    };
+    for (const key of validAddonKeys) {
+      if (typeof req.body?.[key] === 'boolean') {
+        current[key] = req.body[key];
+      }
+    }
+    db.tenantModuleMatrix[tenantId] = current;
+    saveDatabase(db);
+    res.json({
+      tenantId,
+      modules: current,
+      message: `Updated licensed module matrix for tenant ${tenantId}.`,
+    });
+  });
+
+  // M4. SaaS Subscription Invoices & Grace-Period Banner
+  app.post('/api/master-owner/invoices', requireMasterOwner, (req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    if (!db.featureFlags.saasInvoicingGraceEnabled) {
+      res.status(403).json({ error: 'SaaS Subscription Invoicing & Grace Notices are switched OFF.' });
+      return;
+    }
+    const tenantId = String(req.body?.tenantId || '').trim();
+    const tenant = db.tenants.find((t) => t.id === tenantId);
+    const tenantName = tenant?.companyName || String(req.body?.tenantName || '').trim();
+    if (!tenantName) {
+      res.status(400).json({ error: 'Select a valid ISP tenant to invoice.' });
+      return;
+    }
+    const baseAmountBdt = Math.max(1000, Math.round(Number(req.body?.baseAmountBdt || tenant?.monthlyFeeBdt || 55000)));
+    const vatBdt = Math.round(baseAmountBdt * 0.05);
+    const totalBdt = baseAmountBdt + vatBdt;
+    const inv: SaasSubscriptionInvoice = {
+      id: `sinv-${Date.now()}`,
+      invoiceNo: `SAAS-${new Date().getUTCFullYear()}-${Math.floor(1000 + Math.random() * 8999)}`,
+      tenantId: tenant?.id || tenantId || 'custom',
+      tenantName,
+      plan: (tenant?.plan || req.body?.plan || 'National ISP Pro') as SaasPlan,
+      billingPeriod: String(req.body?.billingPeriod || 'December 2026').trim().slice(0, 40),
+      baseAmountBdt,
+      vatBdt,
+      totalBdt,
+      dueDate: String(req.body?.dueDate || new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10)),
+      status: 'Unpaid',
+      graceBannerActive: false,
+      createdAt: new Date().toISOString(),
+    };
+    db.saasSubscriptionInvoices.unshift(inv);
+    saveDatabase(db);
+    res.status(201).json({ invoice: inv, message: `Generated VAT invoice ${inv.invoiceNo} for ${tenantName}.` });
+  });
+
+  app.patch('/api/master-owner/invoices/:id/status', requireMasterOwner, (req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    if (!db.featureFlags.saasInvoicingGraceEnabled) {
+      res.status(403).json({ error: 'SaaS Subscription Invoicing & Grace Notices are switched OFF.' });
+      return;
+    }
+    const inv = db.saasSubscriptionInvoices.find((i) => i.id === req.params.id);
+    if (!inv) {
+      res.status(404).json({ error: 'SaaS invoice not found.' });
+      return;
+    }
+    const status = req.body?.status;
+    if (status === 'Paid') {
+      inv.status = 'Paid';
+      inv.graceBannerActive = false;
+      inv.paidAt = new Date().toISOString();
+    } else if (status === 'Grace Period') {
+      inv.status = 'Grace Period';
+      inv.graceBannerActive = true;
+    } else if (status === 'Unpaid') {
+      inv.status = 'Unpaid';
+      inv.graceBannerActive = false;
+    }
+    saveDatabase(db);
+    res.json({ invoice: inv, message: `Invoice ${inv.invoiceNo} marked as ${inv.status}.` });
+  });
+
+  // M5. Channel Sales & Affiliate Partner Commissions
+  app.post('/api/master-owner/partners', requireMasterOwner, (req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    if (!db.featureFlags.channelPartnersEnabled) {
+      res.status(403).json({ error: 'Channel Sales & Affiliate Partner Tracker is switched OFF.' });
+      return;
+    }
+    const partnerName = String(req.body?.partnerName || '').trim().slice(0, 80);
+    const phone = String(req.body?.phone || '').trim().slice(0, 28);
+    if (!partnerName || !phone) {
+      res.status(400).json({ error: 'Partner name and phone are required.' });
+      return;
+    }
+    const commissionPct = Math.max(5, Math.min(40, Math.round(Number(req.body?.commissionPct || 15))));
+    const slug = partnerName.replace(/[^A-Za-z0-9]/g, '').toUpperCase().slice(0, 6) || 'AGENT';
+    const partner: ChannelPartnerRecord = {
+      id: `prt-${Date.now()}`,
+      partnerName,
+      companyOrRole: String(req.body?.companyOrRole || 'ISP Sales Consultant').trim().slice(0, 100),
+      phone,
+      referralCode: `PRT-${slug}-${Math.floor(10 + Math.random() * 89)}`,
+      commissionPct,
+      closedDealsCount: 0,
+      totalEarnedBdt: 0,
+      totalPaidBdt: 0,
+      status: 'Active',
+      createdAt: new Date().toISOString(),
+    };
+    db.channelPartners.unshift(partner);
+    saveDatabase(db);
+    res.status(201).json({ partner, message: `Registered sales partner ${partnerName} (${partner.referralCode}).` });
+  });
+
+  app.post('/api/master-owner/partners/:id/deal', requireMasterOwner, (req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    if (!db.featureFlags.channelPartnersEnabled) {
+      res.status(403).json({ error: 'Channel Sales & Affiliate Partner Tracker is switched OFF.' });
+      return;
+    }
+    const partner = db.channelPartners.find((p) => p.id === req.params.id);
+    if (!partner) {
+      res.status(404).json({ error: 'Partner not found.' });
+      return;
+    }
+    const dealValueBdt = Math.max(5000, Math.round(Number(req.body?.dealValueBdt || 55000)));
+    const commission = Math.round((dealValueBdt * partner.commissionPct) / 100);
+    partner.closedDealsCount += 1;
+    partner.totalEarnedBdt += commission;
+    saveDatabase(db);
+    res.json({ partner, message: `Logged closed deal (+৳${commission.toLocaleString()} commission) for ${partner.partnerName}.` });
+  });
+
+  app.post('/api/master-owner/partners/:id/payout', requireMasterOwner, (req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    if (!db.featureFlags.channelPartnersEnabled) {
+      res.status(403).json({ error: 'Channel Sales & Affiliate Partner Tracker is switched OFF.' });
+      return;
+    }
+    const partner = db.channelPartners.find((p) => p.id === req.params.id);
+    if (!partner) {
+      res.status(404).json({ error: 'Partner not found.' });
+      return;
+    }
+    const pending = Math.max(0, partner.totalEarnedBdt - partner.totalPaidBdt);
+    const amount = Math.min(pending, Math.max(0, Math.round(Number(req.body?.amountBdt || pending))));
+    partner.totalPaidBdt += amount;
+    saveDatabase(db);
+    res.json({ partner, message: `Recorded ৳${amount.toLocaleString()} commission payout to ${partner.partnerName}.` });
+  });
+
+  // M6. New ISP Client Go-Live Onboarding Tracker
+  app.post('/api/master-owner/onboarding', requireMasterOwner, (req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    if (!db.featureFlags.clientOnboardingTrackerEnabled) {
+      res.status(403).json({ error: 'New ISP Go-Live Onboarding Tracker is switched OFF.' });
+      return;
+    }
+    const tenantName = String(req.body?.tenantName || '').trim().slice(0, 120);
+    const customDomain = String(req.body?.customDomain || '').trim().slice(0, 120);
+    if (!tenantName) {
+      res.status(400).json({ error: 'ISP client name is required.' });
+      return;
+    }
+    const plan: TenantOnboardingPlan = {
+      id: `onb-${Date.now()}`,
+      tenantId: String(req.body?.tenantId || `tenant-${Date.now()}`),
+      tenantName,
+      customDomain: customDomain || 'portal.client-isp.net.bd',
+      assignedEngineer: String(req.body?.assignedEngineer || 'Onboarding Engineer (SYS-01)').trim().slice(0, 80),
+      goLiveTargetDate: String(req.body?.goLiveTargetDate || new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10)),
+      steps: [
+        { key: 'dns_ssl', label: 'Custom Domain DNS & Wildcard SSL Certificate', completed: false },
+        { key: 'mikrotik_api', label: 'Core & POP MikroTik RouterOS API Sync', completed: false },
+        { key: 'olt_snmp', label: 'GPON/EPON OLT SNMP & Optical dBm Polling', completed: false },
+        { key: 'csv_import', label: 'Subscriber PPPoE & Billing Ledger CSV Import', completed: false },
+        { key: 'staff_training', label: 'NOC, Billing & Field Engineer Training (ISP Academy)', completed: false },
+        { key: 'go_live', label: 'Production Cutover & Go-Live Sign-Off Certificate', completed: false },
+      ],
+      updatedAt: new Date().toISOString(),
+    };
+    db.tenantOnboardingPlans.unshift(plan);
+    saveDatabase(db);
+    res.status(201).json({ plan, message: `Created Go-Live onboarding tracker for ${tenantName}.` });
+  });
+
+  app.post('/api/master-owner/onboarding/:id/toggle-step', requireMasterOwner, (req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    if (!db.featureFlags.clientOnboardingTrackerEnabled) {
+      res.status(403).json({ error: 'New ISP Go-Live Onboarding Tracker is switched OFF.' });
+      return;
+    }
+    const plan = db.tenantOnboardingPlans.find((p) => p.id === req.params.id);
+    if (!plan) {
+      res.status(404).json({ error: 'Onboarding plan not found.' });
+      return;
+    }
+    const stepKey = String(req.body?.stepKey || '');
+    const step = plan.steps.find((s) => s.key === stepKey);
+    if (!step) {
+      res.status(404).json({ error: 'Onboarding step not found.' });
+      return;
+    }
+    step.completed = !step.completed;
+    step.completedAt = step.completed ? new Date().toISOString() : undefined;
+    plan.updatedAt = new Date().toISOString();
+    saveDatabase(db);
+    res.json({ plan, message: `${step.label} marked ${step.completed ? 'completed' : 'pending'}.` });
+  });
+
+  // =========================================================================
+  // 7 NEXT-LEVEL CARRIER, BTRC, OTDR, RPKI, FIRMWARE, FRANCHISE, RMA & B2B OPS
+  // =========================================================================
+  const computeLiveBtrcSnapshot = (db: IspDatabase) => {
+    const activeSubs = db.subscribers.filter((s) => s.status === 'Active');
+    const corporateSubs = activeSubs.filter((s) => s.connectionType === 'Corporate' || s.connectionType === 'Static');
+    const retailSubs = activeSubs.length - corporateSubs.length;
+    const popById = new Map(db.popStations.map((p) => [p.id, p]));
+    const districtMap = new Map<string, BtrcDistrictRow>();
+    for (const pop of db.popStations) {
+      const dist = pop.city || 'Dhaka';
+      const existing = districtMap.get(dist) || { district: dist, popCount: 0, activeUsers: 0, monthlyRevenueBdt: 0 };
+      existing.popCount += 1;
+      districtMap.set(dist, existing);
+    }
+    for (const sub of activeSubs) {
+      const pop = sub.popId ? popById.get(sub.popId) : undefined;
+      const dist = pop?.city || 'Dhaka';
+      const existing = districtMap.get(dist) || { district: dist, popCount: 1, activeUsers: 0, monthlyRevenueBdt: 0 };
+      existing.activeUsers += 1;
+      existing.monthlyRevenueBdt += sub.monthlyFee || 0;
+      districtMap.set(dist, existing);
+    }
+    const tariffMap = new Map<string, BtrcTariffRow>();
+    for (const pkg of db.packages) {
+      tariffMap.set(pkg.name, {
+        packageName: pkg.name,
+        speedMbps: pkg.speedMbps,
+        monthlyFeeBdt: pkg.monthlyFee,
+        subscriberCount: 0,
+      });
+    }
+    for (const sub of activeSubs) {
+      const key = sub.packageName || 'Standard Plan';
+      const existing = tariffMap.get(key) || {
+        packageName: key,
+        speedMbps: 20,
+        monthlyFeeBdt: sub.monthlyFee || 1000,
+        subscriberCount: 0,
+      };
+      existing.subscriberCount += 1;
+      tariffMap.set(key, existing);
+    }
+    const totalIigGbps = Number(
+      db.iigUpstreams
+        .filter((u) => u.circuitType === 'Primary IIG' || u.circuitType === 'Backup IIG')
+        .reduce((acc, u) => acc + (u.capacityGbps || 0), 0)
+        .toFixed(1)
+    );
+    const totalBdixGbps = Number(
+      db.iigUpstreams
+        .filter((u) => u.circuitType === 'BDIX Peering' || u.circuitType === 'GGC / Meta Cache')
+        .reduce((acc, u) => acc + (u.capacityGbps || 0), 0)
+        .toFixed(1)
+    );
+    return {
+      totalActiveSubscribers: activeSubs.length,
+      corporateSubscribers: corporateSubs.length,
+      retailSubscribers: retailSubs,
+      totalIigGbps: totalIigGbps || 40.0,
+      totalBdixGbps: totalBdixGbps || 85.0,
+      districtBreakdown: Array.from(districtMap.values()).sort((a, b) => b.activeUsers - a.activeUsers),
+      tariffSummary: Array.from(tariffMap.values()).filter((t) => t.subscriberCount > 0 || db.packages.length <= 6),
+    };
+  };
+
+  app.get(
+    '/api/telco-advanced/overview',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (_req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      const popNameById = new Map(db.popStations.map((p) => [p.id, p.name]));
+      const olts = db.olts.map((o) => ({
+        id: o.id,
+        name: o.name,
+        vendor: o.vendor,
+        popName: (o.popId && popNameById.get(o.popId)) || o.popId || 'Core POP',
+      }));
+      const fieldEngineers = db.staff
+        .filter((s) => s.active && (s.role === 'engineer' || s.role === 'noc'))
+        .map((s) => `${s.fullName} (${s.employeeCode || s.username})`);
+      res.json({
+        featureFlags: db.featureFlags,
+        ispProfile: db.ispProfile,
+        btrcSubmissionReports: db.btrcSubmissionReports,
+        liveBtrcSnapshot: computeLiveBtrcSnapshot(db),
+        otdrFaultEvents: db.otdrFaultEvents,
+        rpkiPrefixes: db.rpkiPrefixes,
+        oltFirmwareRollouts: db.oltFirmwareRollouts,
+        franchiseAccounts: db.franchiseAccounts,
+        hardwareRmaAssets: db.hardwareRmaAssets,
+        tenantB2bTickets: db.tenantB2bTickets,
+        olts,
+        fieldEngineers,
+      });
+    }
+  );
+
+  // Module 1: BTRC Monthly Compliance Pack
+  app.post(
+    '/api/telco-advanced/btrc/generate',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.btrcCompliancePackEnabled) {
+        res.status(403).json({ error: 'BTRC Compliance Report Pack is manually switched OFF.' });
+        return;
+      }
+      const reportingMonth = String(req.body?.reportingMonth || new Date().toISOString().slice(0, 7)).trim().slice(0, 12);
+      const snap = computeLiveBtrcSnapshot(db);
+      const code = (db.ispProfile?.companyName || 'ALO').replace(/[^A-Za-z]/g, '').slice(0, 3).toUpperCase() || 'ISP';
+      const report: BtrcSubmissionReport = {
+        id: `btrc-${Date.now()}`,
+        reportingMonth,
+        totalActiveSubscribers: snap.totalActiveSubscribers,
+        corporateSubscribers: snap.corporateSubscribers,
+        retailSubscribers: snap.retailSubscribers,
+        totalIigGbps: snap.totalIigGbps,
+        totalBdixGbps: snap.totalBdixGbps,
+        districtBreakdown: snap.districtBreakdown,
+        tariffSummary: snap.tariffSummary,
+        status: 'Draft',
+        referenceNo: `BTRC/NISP/${reportingMonth}/${code}-${snap.totalActiveSubscribers}`,
+        preparedBy: req.session?.actorName || 'Head of Operations',
+        createdAt: new Date().toISOString(),
+      };
+      db.btrcSubmissionReports.unshift(report);
+      saveDatabase(db);
+      res.status(201).json({ report, message: `Generated BTRC compliance pack for ${reportingMonth}.` });
+    }
+  );
+
+  app.patch(
+    '/api/telco-advanced/btrc/:id/submit',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.btrcCompliancePackEnabled) {
+        res.status(403).json({ error: 'BTRC Compliance Report Pack is manually switched OFF.' });
+        return;
+      }
+      const report = db.btrcSubmissionReports.find((r) => r.id === req.params.id);
+      if (!report) {
+        res.status(404).json({ error: 'BTRC report not found.' });
+        return;
+      }
+      report.status = 'Submitted to BTRC';
+      report.submittedAt = new Date().toISOString();
+      saveDatabase(db);
+      res.json({ report, message: `Marked ${report.referenceNo} as Submitted to BTRC.` });
+    }
+  );
+
+  // Module 2: OTDR Fiber-Cut Fault Locator & Smart Field Dispatch
+  app.post(
+    '/api/telco-advanced/otdr/scan',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.otdrFaultLocatorEnabled) {
+        res.status(403).json({ error: 'OTDR Fiber-Cut Fault Locator is manually switched OFF.' });
+        return;
+      }
+      const oltId = String(req.body?.oltId || db.olts[0]?.id || 'olt-mirpur-vsol-01');
+      const olt = db.olts.find((o) => o.id === oltId) || db.olts[0];
+      const ponPort = String(req.body?.ponPort || 'GPON 0/2').trim().slice(0, 32);
+      const splitterCode = String(req.body?.splitterCode || 'SPL-CORE-08 (1:16)').trim().slice(0, 48);
+      const estimatedDistanceMeters = Math.max(120, Math.min(24000, Number(req.body?.estimatedDistanceMeters) || 1460));
+      const attenuationDb = Number(((estimatedDistanceMeters / 1000) * 0.35 + 28.4).toFixed(1));
+      const affectedOnuCount = Math.max(1, Math.min(128, Number(req.body?.affectedOnuCount) || 11));
+      const probableLocation =
+        String(req.body?.probableLocation || '').trim().slice(0, 140) ||
+        `${olt?.name || 'Core OLT'} Trunk Route — ${(estimatedDistanceMeters / 1000).toFixed(2)} km marker`;
+      const nearestTjBox =
+        String(req.body?.nearestTjBox || '').trim().slice(0, 80) ||
+        `TJ-${ponPort.replace(/[^0-9A-Za-z]/g, '').toUpperCase()}-M${Math.round(estimatedDistanceMeters / 100)}`;
+
+      const fault: OtdrFaultEvent = {
+        id: `otdr-${Date.now()}`,
+        oltId: olt?.id || oltId,
+        oltName: olt?.name || 'Core GPON OLT',
+        ponPort,
+        splitterCode,
+        affectedOnuCount,
+        estimatedDistanceMeters,
+        attenuationDb,
+        probableLocation,
+        nearestTjBox,
+        status: 'Detected',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      db.otdrFaultEvents.unshift(fault);
+      saveDatabase(db);
+      res.status(201).json({
+        fault,
+        message: `OTDR pinpointed fiber break at ${(estimatedDistanceMeters / 1000).toFixed(2)} km (${nearestTjBox}).`,
+      });
+    }
+  );
+
+  app.post(
+    '/api/telco-advanced/otdr/:id/dispatch',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.otdrFaultLocatorEnabled) {
+        res.status(403).json({ error: 'OTDR Fiber-Cut Fault Locator is manually switched OFF.' });
+        return;
+      }
+      const fault = db.otdrFaultEvents.find((f) => f.id === req.params.id);
+      if (!fault) {
+        res.status(404).json({ error: 'OTDR fault event not found.' });
+        return;
+      }
+      const assignedEngineer = String(req.body?.assignedEngineer || 'Emergency Splicing Crew #1').trim().slice(0, 80);
+      fault.assignedEngineer = assignedEngineer;
+      fault.status = 'Dispatched';
+      fault.updatedAt = new Date().toISOString();
+      saveDatabase(db);
+      res.json({ fault, message: `Dispatched ${assignedEngineer} to ${fault.nearestTjBox}.` });
+    }
+  );
+
+  app.patch(
+    '/api/telco-advanced/otdr/:id/resolve',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.otdrFaultLocatorEnabled) {
+        res.status(403).json({ error: 'OTDR Fiber-Cut Fault Locator is manually switched OFF.' });
+        return;
+      }
+      const fault = db.otdrFaultEvents.find((f) => f.id === req.params.id);
+      if (!fault) {
+        res.status(404).json({ error: 'OTDR fault event not found.' });
+        return;
+      }
+      fault.status = 'Spliced & Resolved';
+      fault.attenuationDb = Number((fault.estimatedDistanceMeters / 1000 * 0.35 + 18.2).toFixed(1));
+      fault.updatedAt = new Date().toISOString();
+      saveDatabase(db);
+      res.json({ fault, message: `Fiber splice verified & resolved for ${fault.ponPort} (${fault.attenuationDb} dB).` });
+    }
+  );
+
+  // Module 3: BGP RPKI / ROA & Prefix Hijack Watchdog
+  app.post(
+    '/api/telco-advanced/rpki',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.bgpRpkiWatchdogEnabled) {
+        res.status(403).json({ error: 'BGP RPKI / ROA Watchdog is manually switched OFF.' });
+        return;
+      }
+      const prefix = String(req.body?.prefix || '').trim().slice(0, 50);
+      const originAsn = String(req.body?.originAsn || 'AS139842').trim().toUpperCase().slice(0, 20);
+      if (!prefix || !prefix.includes('/')) {
+        res.status(400).json({ error: 'Enter a valid CIDR prefix (e.g. 103.148.215.0/24 or 2401:e840::/32).' });
+        return;
+      }
+      const ipVersion: 'IPv4' | 'IPv6' = prefix.includes(':') ? 'IPv6' : 'IPv4';
+      const maxLength = Math.max(8, Math.min(128, Number(req.body?.maxLength) || (ipVersion === 'IPv6' ? 48 : 24)));
+      const record: RpkiPrefixRecord = {
+        id: `rpki-${Date.now()}`,
+        prefix,
+        ipVersion,
+        originAsn,
+        maxLength,
+        roaStatus: 'Valid',
+        irrRegistered: Boolean(req.body?.irrRegistered ?? true),
+        hijackAlert: false,
+        rovMitigated: false,
+        lastCheckedAt: new Date().toISOString(),
+      };
+      db.rpkiPrefixes.unshift(record);
+      saveDatabase(db);
+      res.status(201).json({ record, message: `Added ${prefix} (${originAsn}) to RPKI Watchdog.` });
+    }
+  );
+
+  app.post(
+    '/api/telco-advanced/rpki/scan',
+    requireAuth(['system', 'admin', 'noc']),
+    (_req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.bgpRpkiWatchdogEnabled) {
+        res.status(403).json({ error: 'BGP RPKI / ROA Watchdog is manually switched OFF.' });
+        return;
+      }
+      const now = new Date().toISOString();
+      for (const rec of db.rpkiPrefixes) {
+        rec.lastCheckedAt = now;
+        if (!rec.hijackAlert && rec.roaStatus === 'NotFound') {
+          rec.roaStatus = 'Valid';
+          rec.irrRegistered = true;
+        }
+      }
+      saveDatabase(db);
+      res.json({
+        rpkiPrefixes: db.rpkiPrefixes,
+        message: `Completed APNIC RPKI ROA & RADb IRR validation across ${db.rpkiPrefixes.length} prefixes.`,
+      });
+    }
+  );
+
+  app.post(
+    '/api/telco-advanced/rpki/:id/simulate-hijack',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.bgpRpkiWatchdogEnabled) {
+        res.status(403).json({ error: 'BGP RPKI / ROA Watchdog is manually switched OFF.' });
+        return;
+      }
+      const rec = db.rpkiPrefixes.find((p) => p.id === req.params.id);
+      if (!rec) {
+        res.status(404).json({ error: 'Prefix record not found.' });
+        return;
+      }
+      rec.hijackAlert = true;
+      rec.roaStatus = 'Invalid';
+      rec.rogueAsnDetected = String(req.body?.rogueAsn || 'AS45911 (Unauthorized Leak)').slice(0, 40);
+      rec.rovMitigated = false;
+      rec.lastCheckedAt = new Date().toISOString();
+      saveDatabase(db);
+      res.json({ record: rec, message: `Hijack alert triggered on ${rec.prefix} from ${rec.rogueAsnDetected}.` });
+    }
+  );
+
+  app.post(
+    '/api/telco-advanced/rpki/:id/mitigate',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.bgpRpkiWatchdogEnabled) {
+        res.status(403).json({ error: 'BGP RPKI / ROA Watchdog is manually switched OFF.' });
+        return;
+      }
+      const rec = db.rpkiPrefixes.find((p) => p.id === req.params.id);
+      if (!rec) {
+        res.status(404).json({ error: 'Prefix record not found.' });
+        return;
+      }
+      rec.hijackAlert = false;
+      rec.roaStatus = 'Valid';
+      rec.rovMitigated = true;
+      rec.rogueAsnDetected = undefined;
+      rec.lastCheckedAt = new Date().toISOString();
+      saveDatabase(db);
+      res.json({ record: rec, message: `ROV Drop & more-specific deaggregation enforced for ${rec.prefix}.` });
+    }
+  );
+
+  // Module 4: OLT Bulk Firmware Rollout & Safe Maintenance Scheduler
+  app.post(
+    '/api/telco-advanced/firmware',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.oltFirmwareRolloutEnabled) {
+        res.status(403).json({ error: 'OLT Bulk Firmware Rollout Scheduler is manually switched OFF.' });
+        return;
+      }
+      const oltId = String(req.body?.oltId || db.olts[0]?.id || 'olt-01');
+      const olt = db.olts.find((o) => o.id === oltId);
+      const oltName = String(req.body?.oltName || olt?.name || 'Core GPON OLT').trim().slice(0, 80);
+      const vendor = String(req.body?.vendor || olt?.vendor || 'VSOL').trim().slice(0, 32);
+      const currentFirmware = String(req.body?.currentFirmware || 'V2.03.85R').trim().slice(0, 48);
+      const targetFirmware = String(req.body?.targetFirmware || '').trim().slice(0, 48);
+      if (!targetFirmware) {
+        res.status(400).json({ error: 'Target firmware version is required.' });
+        return;
+      }
+      const job: OltFirmwareRolloutJob = {
+        id: `fw-${Date.now()}`,
+        oltId,
+        oltName,
+        vendor,
+        currentFirmware,
+        targetFirmware,
+        maintenanceWindow: String(req.body?.maintenanceWindow || '02:00 – 04:30 BST (Off-Peak)').trim().slice(0, 60),
+        canaryBatchPct: Math.max(5, Math.min(100, Number(req.body?.canaryBatchPct) || 20)),
+        backupVerified: true,
+        status: 'Scheduled',
+        createdBy: req.session?.actorName || 'System Engr',
+        updatedAt: new Date().toISOString(),
+      };
+      db.oltFirmwareRollouts.unshift(job);
+      saveDatabase(db);
+      res.status(201).json({ job, message: `Scheduled safe firmware rollout (${targetFirmware}) for ${oltName}.` });
+    }
+  );
+
+  app.patch(
+    '/api/telco-advanced/firmware/:id/action',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.oltFirmwareRolloutEnabled) {
+        res.status(403).json({ error: 'OLT Bulk Firmware Rollout Scheduler is manually switched OFF.' });
+        return;
+      }
+      const job = db.oltFirmwareRollouts.find((j) => j.id === req.params.id);
+      if (!job) {
+        res.status(404).json({ error: 'Firmware rollout job not found.' });
+        return;
+      }
+      const action = String(req.body?.action || 'advance');
+      if (action === 'rollback') {
+        job.status = 'Rolled Back';
+        job.canaryBatchPct = 0;
+      } else if (job.status === 'Scheduled') {
+        job.status = 'Canary Active';
+        job.canaryBatchPct = Math.max(20, job.canaryBatchPct);
+      } else if (job.status === 'Canary Active') {
+        job.status = 'Completed';
+        job.canaryBatchPct = 100;
+        job.currentFirmware = job.targetFirmware;
+      }
+      job.updatedAt = new Date().toISOString();
+      saveDatabase(db);
+      res.json({ job, message: `${job.oltName} rollout updated to ${job.status}.` });
+    }
+  );
+
+  // Module 5: Franchise / Sub-ISP Revenue-Share & Credit-Limit Engine
+  app.post(
+    '/api/telco-advanced/franchises',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.franchiseSettlementEnabled) {
+        res.status(403).json({ error: 'Franchise / Sub-ISP Settlement Engine is manually switched OFF.' });
+        return;
+      }
+      const franchiseName = String(req.body?.franchiseName || '').trim().slice(0, 80);
+      const ownerName = String(req.body?.ownerName || '').trim().slice(0, 60);
+      const phone = String(req.body?.phone || '').trim().slice(0, 28);
+      const district = String(req.body?.district || 'Dhaka').trim().slice(0, 50);
+      if (!franchiseName || !ownerName) {
+        res.status(400).json({ error: 'Franchise name and owner name are required.' });
+        return;
+      }
+      const revenueSharePct = Math.max(10, Math.min(90, Number(req.body?.revenueSharePct) || 70));
+      const creditLimitBdt = Math.max(10000, Number(req.body?.creditLimitBdt) || 200000);
+      const monthlyGrossBdt = Math.max(0, Number(req.body?.monthlyGrossBdt) || 300000);
+      const franchisePayoutBdt = Math.round((monthlyGrossBdt * revenueSharePct) / 100);
+      const ispNetShareBdt = monthlyGrossBdt - franchisePayoutBdt;
+      const account: FranchisePartnerAccount = {
+        id: `frn-${Date.now()}`,
+        franchiseName,
+        ownerName,
+        phone: phone || '01700-000000',
+        district,
+        revenueSharePct,
+        creditLimitBdt,
+        usedCreditBdt: Math.round(creditLimitBdt * 0.35),
+        monthlyGrossBdt,
+        franchisePayoutBdt,
+        ispNetShareBdt,
+        status: 'Active',
+        lastSettledMonth: new Date().toISOString().slice(0, 7),
+        updatedAt: new Date().toISOString(),
+      };
+      db.franchiseAccounts.unshift(account);
+      saveDatabase(db);
+      res.status(201).json({ account, message: `Added Franchise partner ${franchiseName} (${revenueSharePct}/${100 - revenueSharePct} split).` });
+    }
+  );
+
+  app.post(
+    '/api/telco-advanced/franchises/:id/settle',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.franchiseSettlementEnabled) {
+        res.status(403).json({ error: 'Franchise / Sub-ISP Settlement Engine is manually switched OFF.' });
+        return;
+      }
+      const account = db.franchiseAccounts.find((f) => f.id === req.params.id);
+      if (!account) {
+        res.status(404).json({ error: 'Franchise partner not found.' });
+        return;
+      }
+      account.franchisePayoutBdt = Math.round((account.monthlyGrossBdt * account.revenueSharePct) / 100);
+      account.ispNetShareBdt = account.monthlyGrossBdt - account.franchisePayoutBdt;
+      account.usedCreditBdt = 0;
+      account.status = 'Active';
+      account.lastSettledMonth = new Date().toISOString().slice(0, 7);
+      account.updatedAt = new Date().toISOString();
+      saveDatabase(db);
+      res.json({
+        account,
+        message: `Settled ${account.franchiseName} for ${account.lastSettledMonth} (Payout ৳${account.franchisePayoutBdt.toLocaleString()}).`,
+      });
+    }
+  );
+
+  app.patch(
+    '/api/telco-advanced/franchises/:id/credit',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.franchiseSettlementEnabled) {
+        res.status(403).json({ error: 'Franchise / Sub-ISP Settlement Engine is manually switched OFF.' });
+        return;
+      }
+      const account = db.franchiseAccounts.find((f) => f.id === req.params.id);
+      if (!account) {
+        res.status(404).json({ error: 'Franchise partner not found.' });
+        return;
+      }
+      if (req.body?.creditLimitBdt !== undefined) {
+        account.creditLimitBdt = Math.max(10000, Number(req.body.creditLimitBdt) || account.creditLimitBdt);
+      }
+      if (req.body?.status === 'Active' || req.body?.status === 'Credit Warning' || req.body?.status === 'Auto-Locked') {
+        account.status = req.body.status;
+      } else {
+        const pct = account.creditLimitBdt > 0 ? account.usedCreditBdt / account.creditLimitBdt : 0;
+        account.status = pct >= 1 ? 'Auto-Locked' : pct >= 0.85 ? 'Credit Warning' : 'Active';
+      }
+      account.updatedAt = new Date().toISOString();
+      saveDatabase(db);
+      res.json({ account, message: `Updated credit policy for ${account.franchiseName} (${account.status}).` });
+    }
+  );
+
+  // Module 6: ONU / Router / SFP Serial Lifecycle & Vendor Warranty (RMA) Tracker
+  app.post(
+    '/api/telco-advanced/rma',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.hardwareRmaTrackerEnabled) {
+        res.status(403).json({ error: 'Hardware Serial & Warranty (RMA) Tracker is manually switched OFF.' });
+        return;
+      }
+      const serialNo = String(req.body?.serialNo || '').trim().toUpperCase().slice(0, 48);
+      const macAddress = String(req.body?.macAddress || '').trim().toUpperCase().slice(0, 32);
+      const model = String(req.body?.model || '').trim().slice(0, 64);
+      if (!serialNo || !model) {
+        res.status(400).json({ error: 'Serial number and hardware model are required.' });
+        return;
+      }
+      const validTypes: HardwareRmaType[] = ['ONU', 'MikroTik Router', 'OLT SFP', 'Media Converter'];
+      const hardwareType: HardwareRmaType = validTypes.includes(req.body?.hardwareType)
+        ? req.body.hardwareType
+        : 'ONU';
+      const purchaseDate = String(req.body?.purchaseDate || new Date().toISOString().slice(0, 10)).slice(0, 10);
+      const warrantyMonths = Math.max(3, Math.min(60, Number(req.body?.warrantyMonths) || 12));
+      const exp = new Date(purchaseDate);
+      if (!Number.isNaN(exp.getTime())) {
+        exp.setMonth(exp.getMonth() + warrantyMonths);
+      }
+      const warrantyExpiresAt = Number.isNaN(exp.getTime()) ? purchaseDate : exp.toISOString().slice(0, 10);
+      const asset: HardwareRmaAsset = {
+        id: `rma-${Date.now()}`,
+        serialNo,
+        macAddress: macAddress || 'N/A',
+        hardwareType,
+        vendorName: String(req.body?.vendorName || 'Authorized BD Distributor').trim().slice(0, 60),
+        model,
+        purchaseDate,
+        warrantyMonths,
+        warrantyExpiresAt,
+        assignedSubscriberId: req.body?.assignedSubscriberId ? String(req.body.assignedSubscriberId).trim().slice(0, 32) : undefined,
+        status: req.body?.assignedSubscriberId ? 'Deployed' : 'In Warehouse',
+        notes: req.body?.notes ? String(req.body.notes).trim().slice(0, 160) : undefined,
+        updatedAt: new Date().toISOString(),
+      };
+      db.hardwareRmaAssets.unshift(asset);
+      saveDatabase(db);
+      res.status(201).json({ asset, message: `Registered ${hardwareType} S/N ${serialNo} (Warranty until ${warrantyExpiresAt}).` });
+    }
+  );
+
+  app.patch(
+    '/api/telco-advanced/rma/:id/status',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.hardwareRmaTrackerEnabled) {
+        res.status(403).json({ error: 'Hardware Serial & Warranty (RMA) Tracker is manually switched OFF.' });
+        return;
+      }
+      const asset = db.hardwareRmaAssets.find((a) => a.id === req.params.id);
+      if (!asset) {
+        res.status(404).json({ error: 'Hardware asset not found.' });
+        return;
+      }
+      const validStatuses: HardwareRmaStatus[] = [
+        'In Warehouse',
+        'Deployed',
+        'RMA Sent to Vendor',
+        'Replaced',
+        'Scrapped',
+      ];
+      const nextStatus: HardwareRmaStatus = validStatuses.includes(req.body?.status)
+        ? req.body.status
+        : asset.status;
+      asset.status = nextStatus;
+      if (nextStatus === 'RMA Sent to Vendor' && !asset.rmaTicketNo) {
+        asset.rmaTicketNo = `RMA-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`;
+      }
+      if (req.body?.assignedSubscriberId !== undefined) {
+        asset.assignedSubscriberId = String(req.body.assignedSubscriberId).trim() || undefined;
+      }
+      if (req.body?.notes !== undefined) {
+        asset.notes = String(req.body.notes).trim().slice(0, 160) || asset.notes;
+      }
+      asset.updatedAt = new Date().toISOString();
+      saveDatabase(db);
+      res.json({ asset, message: `Updated S/N ${asset.serialNo} lifecycle status to ${asset.status}.` });
+    }
+  );
+
+  // Module 7: Master Owner B2B Tenant Support Desk & ONU Overage Billing
+  app.post(
+    '/api/telco-advanced/b2b-tickets',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureGrowthCollections(db);
+      if (!db.featureFlags.masterB2bSupportOverageEnabled) {
+        res.status(403).json({ error: 'Master Owner B2B Support & Overage Desk is manually switched OFF.' });
+        return;
+      }
+      const subject = String(req.body?.subject || '').trim().slice(0, 120);
+      const description = String(req.body?.description || '').trim().slice(0, 500);
+      if (!subject || !description) {
+        res.status(400).json({ error: 'Ticket subject and description are required.' });
+        return;
+      }
+      const validCategories: TenantB2bTicketCategory[] = [
+        'License / Upgrade',
+        'MikroTik / OLT Sync',
+        'Custom Domain / SSL',
+        'Billing / Invoice',
+      ];
+      const category: TenantB2bTicketCategory = validCategories.includes(req.body?.category)
+        ? req.body.category
+        : 'License / Upgrade';
+      const priority: 'Normal' | 'High' | 'Urgent' =
+        req.body?.priority === 'Urgent' || req.body?.priority === 'High' ? req.body.priority : 'Normal';
+      const activeTenant = db.tenants.find((t) => t.id === db.activeTenantId) || db.tenants[0];
+      const ticket: TenantB2bTicket = {
+        id: `b2b-${Date.now()}`,
+        tenantId: activeTenant?.id || 'tenant-primary',
+        tenantName: activeTenant?.companyName || db.ispProfile?.companyName || 'Alo Communications Limited',
+        subject,
+        category,
+        priority,
+        description,
+        submittedBy: req.session?.actorName || 'Head of Operations',
+        status: 'Open',
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      };
+      db.tenantB2bTickets.unshift(ticket);
+      saveDatabase(db);
+      res.status(201).json({ ticket, message: `Submitted B2B escalation ticket to Master Owner Desk.` });
+    }
+  );
+
+  app.get('/api/master-owner/b2b-support-overage', requireMasterOwner, (_req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    const overageAlerts = db.tenants.map((t) => {
+      const maxOnus = Math.max(1, t.maxOnuLimit || 1000);
+      const activeOnus = Math.max(0, t.activeOnuCount || 0);
+      const utilizationPct = Math.round((activeOnus / maxOnus) * 100);
+      const overageOnus = Math.max(0, activeOnus - maxOnus);
+      const suggestedOverageFeeBdt = overageOnus > 0 ? overageOnus * 12 : utilizationPct >= 90 ? 6000 : 0;
+      const recommendedUpgradePlan: SaasPlan =
+        t.plan === 'Starter'
+          ? 'National ISP Pro'
+          : 'NTTN Carrier Unlimited';
+      const status: 'Healthy' | 'Near Capacity (90%+)' | 'Overage Active' =
+        overageOnus > 0 ? 'Overage Active' : utilizationPct >= 90 ? 'Near Capacity (90%+)' : 'Healthy';
+      return {
+        tenantId: t.id,
+        tenantName: t.companyName,
+        plan: t.plan,
+        activeOnus,
+        maxOnus,
+        utilizationPct,
+        overageOnus,
+        suggestedOverageFeeBdt,
+        recommendedUpgradePlan,
+        status,
+      };
+    });
+    res.json({
+      featureFlags: db.featureFlags,
+      tenantB2bTickets: db.tenantB2bTickets,
+      overageAlerts,
+    });
+  });
+
+  app.patch('/api/master-owner/b2b-tickets/:id', requireMasterOwner, (req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    if (!db.featureFlags.masterB2bSupportOverageEnabled) {
+      res.status(403).json({ error: 'Master Owner B2B Support & Overage Desk is manually switched OFF.' });
+      return;
+    }
+    const ticket = db.tenantB2bTickets.find((t) => t.id === req.params.id);
+    if (!ticket) {
+      res.status(404).json({ error: 'B2B support ticket not found.' });
+      return;
+    }
+    if (req.body?.status === 'Open' || req.body?.status === 'In Progress' || req.body?.status === 'Resolved') {
+      ticket.status = req.body.status;
+    }
+    if (typeof req.body?.vendorReply === 'string') {
+      ticket.vendorReply = req.body.vendorReply.trim().slice(0, 500);
+    }
+    ticket.updatedAt = new Date().toISOString();
+    saveDatabase(db);
+    res.json({ ticket, message: `Updated B2B ticket ${ticket.id} (${ticket.status}).` });
+  });
+
+  app.post('/api/master-owner/overage-invoice/:tenantId', requireMasterOwner, (req, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    if (!db.featureFlags.masterB2bSupportOverageEnabled) {
+      res.status(403).json({ error: 'Master Owner B2B Support & Overage Desk is manually switched OFF.' });
+      return;
+    }
+    const tenant = db.tenants.find((t) => t.id === req.params.tenantId);
+    if (!tenant) {
+      res.status(404).json({ error: 'Tenant organization not found.' });
+      return;
+    }
+    const overageOnus = Math.max(0, (tenant.activeOnuCount || 0) - (tenant.maxOnuLimit || 1000));
+    const baseAmountBdt = Math.max(
+      1000,
+      Number(req.body?.baseAmountBdt) || (overageOnus > 0 ? overageOnus * 12 : 6000)
+    );
+    const vatBdt = Math.round(baseAmountBdt * 0.05);
+    const totalBdt = baseAmountBdt + vatBdt;
+    const invoice: SaasSubscriptionInvoice = {
+      id: `saas-ovg-${Date.now()}`,
+      invoiceNo: `SAAS-OVG-${new Date().getFullYear()}-${String(Date.now()).slice(-4)}`,
+      tenantId: tenant.id,
+      tenantName: `${tenant.companyName} (ONU Overage / Tier Burst)`,
+      plan: tenant.plan,
+      billingPeriod: `${new Date().toISOString().slice(0, 7)} Overage`,
+      baseAmountBdt,
+      vatBdt,
+      totalBdt,
+      dueDate: new Date(Date.now() + 7 * 86400_000).toISOString().slice(0, 10),
+      status: 'Unpaid',
+      graceBannerActive: false,
+      createdAt: new Date().toISOString(),
+    };
+    db.saasSubscriptionInvoices.unshift(invoice);
+    saveDatabase(db);
+    res.status(201).json({
+      invoice,
+      message: `Issued ONU Overage VAT Invoice ${invoice.invoiceNo} (৳${totalBdt.toLocaleString()}) for ${tenant.companyName}.`,
+    });
+  });
 
   // --- VITE DEV / STATIC SERVE ---
   if (process.env.NODE_ENV !== 'production') {

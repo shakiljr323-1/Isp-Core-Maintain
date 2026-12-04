@@ -90,6 +90,11 @@ export function isInterviewPath(pathname: string): boolean {
   return clean === '/interview' || clean === '/recruitment';
 }
 
+export function isPublicShowcasePath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/showcase' || clean === '/pricing';
+}
+
 export function parsePortalFromPath(pathname: string): PortalRole {
   const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
   if (clean === '/' || clean === '/head' || clean === '/head-ops') {

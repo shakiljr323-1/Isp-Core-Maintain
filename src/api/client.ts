@@ -13,13 +13,26 @@ import {
   BackupSnapshotMeta,
   BillingCycleConfig,
   BillingTransaction,
+  BtrcDistrictRow,
+  BtrcSubmissionReport,
+  BtrcTariffRow,
   ClientReferralRecord,
   ConnectionOrder,
   FeatureFlagsConfig,
+  FranchisePartnerAccount,
+  HardwareRmaAsset,
+  HardwareRmaStatus,
+  HardwareRmaType,
   NocHandoverLog,
   NocShiftEntry,
+  OltFirmwareRolloutJob,
+  OtdrFaultEvent,
   PopExpansionScenario,
+  RpkiPrefixRecord,
   SlaCompensationEvent,
+  TenantB2bTicket,
+  TenantB2bTicketCategory,
+  TenantOverageAlertItem,
   TurboBoostRequest,
   ConnectionRequest,
   ConnectionType,
@@ -99,11 +112,17 @@ import {
   TransmissionCarrier,
   UpstreamBandwidthCost,
   CgnatMappingSession,
+  ChannelPartnerRecord,
   DdosAttackIncident,
   IpamSubnetBlock,
   IptvMulticastChannel,
   PopEnergyTelemetry,
   RouterConfigDriftAudit,
+  SaasLeadStage,
+  SaasProspectLead,
+  SaasSubscriptionInvoice,
+  TenantAddonModuleKey,
+  TenantOnboardingPlan,
   VoipSipTrunk,
   WalledGardenConfig,
   WhatsappReminderLog,
@@ -2082,6 +2101,242 @@ export const ispApi = {
       { method: 'POST' },
       token
     ),
+
+  // --- PUBLIC SAAS SHOWCASE & DEMO REQUEST ---
+  getPublicShowcase: () =>
+    apiFetch<{
+      enabled: boolean;
+      vendorCompany: string;
+      supportEmail: string;
+      supportHotline: string;
+      activeIspTenantsCount: number;
+      managedOnuCapacity: number;
+    }>('/api/public/showcase'),
+
+  submitPublicShowcaseLead: (payload: {
+    ispCompanyName: string;
+    contactName: string;
+    contactPhone: string;
+    contactEmail?: string;
+    cityOrDivision: string;
+    estimatedOnus: number;
+    popCount: number;
+    referralPartnerCode?: string;
+    notes?: string;
+  }) =>
+    apiFetch<{ lead: SaasProspectLead; message: string }>('/api/public/showcase/lead', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  // --- 7 NEXT-LEVEL CARRIER, BTRC, OTDR, RPKI, FIRMWARE, FRANCHISE, RMA & B2B ---
+  getTelcoAdvancedOverview: (token: string) =>
+    apiFetch<{
+      featureFlags: FeatureFlagsConfig;
+      ispProfile: IspProfile;
+      btrcSubmissionReports: BtrcSubmissionReport[];
+      liveBtrcSnapshot: {
+        totalActiveSubscribers: number;
+        corporateSubscribers: number;
+        retailSubscribers: number;
+        totalIigGbps: number;
+        totalBdixGbps: number;
+        districtBreakdown: BtrcDistrictRow[];
+        tariffSummary: BtrcTariffRow[];
+      };
+      otdrFaultEvents: OtdrFaultEvent[];
+      rpkiPrefixes: RpkiPrefixRecord[];
+      oltFirmwareRollouts: OltFirmwareRolloutJob[];
+      franchiseAccounts: FranchisePartnerAccount[];
+      hardwareRmaAssets: HardwareRmaAsset[];
+      tenantB2bTickets: TenantB2bTicket[];
+      olts: Array<{ id: string; name: string; vendor: string; popName: string }>;
+      fieldEngineers: string[];
+    }>('/api/telco-advanced/overview', {}, token),
+
+  generateBtrcReport: (token: string, reportingMonth: string) =>
+    apiFetch<{ report: BtrcSubmissionReport; message: string }>(
+      '/api/telco-advanced/btrc/generate',
+      { method: 'POST', body: JSON.stringify({ reportingMonth }) },
+      token
+    ),
+
+  submitBtrcReport: (token: string, id: string) =>
+    apiFetch<{ report: BtrcSubmissionReport; message: string }>(
+      `/api/telco-advanced/btrc/${encodeURIComponent(id)}/submit`,
+      { method: 'PATCH', body: JSON.stringify({}) },
+      token
+    ),
+
+  scanOtdrFault: (
+    token: string,
+    payload: {
+      oltId: string;
+      ponPort: string;
+      splitterCode: string;
+      affectedOnuCount: number;
+      estimatedDistanceMeters: number;
+      probableLocation?: string;
+      nearestTjBox?: string;
+    }
+  ) =>
+    apiFetch<{ fault: OtdrFaultEvent; message: string }>(
+      '/api/telco-advanced/otdr/scan',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  dispatchOtdrEngineer: (token: string, id: string, assignedEngineer: string) =>
+    apiFetch<{ fault: OtdrFaultEvent; message: string }>(
+      `/api/telco-advanced/otdr/${encodeURIComponent(id)}/dispatch`,
+      { method: 'POST', body: JSON.stringify({ assignedEngineer }) },
+      token
+    ),
+
+  resolveOtdrFault: (token: string, id: string) =>
+    apiFetch<{ fault: OtdrFaultEvent; message: string }>(
+      `/api/telco-advanced/otdr/${encodeURIComponent(id)}/resolve`,
+      { method: 'PATCH', body: JSON.stringify({}) },
+      token
+    ),
+
+  addRpkiPrefix: (
+    token: string,
+    payload: { prefix: string; originAsn: string; maxLength: number; irrRegistered?: boolean }
+  ) =>
+    apiFetch<{ record: RpkiPrefixRecord; message: string }>(
+      '/api/telco-advanced/rpki',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  runRpkiValidationScan: (token: string) =>
+    apiFetch<{ rpkiPrefixes: RpkiPrefixRecord[]; message: string }>(
+      '/api/telco-advanced/rpki/scan',
+      { method: 'POST', body: JSON.stringify({}) },
+      token
+    ),
+
+  simulateRpkiHijack: (token: string, id: string, rogueAsn?: string) =>
+    apiFetch<{ record: RpkiPrefixRecord; message: string }>(
+      `/api/telco-advanced/rpki/${encodeURIComponent(id)}/simulate-hijack`,
+      { method: 'POST', body: JSON.stringify({ rogueAsn }) },
+      token
+    ),
+
+  mitigateRpkiHijack: (token: string, id: string) =>
+    apiFetch<{ record: RpkiPrefixRecord; message: string }>(
+      `/api/telco-advanced/rpki/${encodeURIComponent(id)}/mitigate`,
+      { method: 'POST', body: JSON.stringify({}) },
+      token
+    ),
+
+  scheduleOltFirmwareRollout: (
+    token: string,
+    payload: {
+      oltId: string;
+      oltName?: string;
+      vendor?: string;
+      currentFirmware: string;
+      targetFirmware: string;
+      maintenanceWindow: string;
+      canaryBatchPct: number;
+    }
+  ) =>
+    apiFetch<{ job: OltFirmwareRolloutJob; message: string }>(
+      '/api/telco-advanced/firmware',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  actionOltFirmwareRollout: (token: string, id: string, action: 'advance' | 'rollback') =>
+    apiFetch<{ job: OltFirmwareRolloutJob; message: string }>(
+      `/api/telco-advanced/firmware/${encodeURIComponent(id)}/action`,
+      { method: 'PATCH', body: JSON.stringify({ action }) },
+      token
+    ),
+
+  addFranchisePartner: (
+    token: string,
+    payload: {
+      franchiseName: string;
+      ownerName: string;
+      phone: string;
+      district: string;
+      revenueSharePct: number;
+      creditLimitBdt: number;
+      monthlyGrossBdt: number;
+    }
+  ) =>
+    apiFetch<{ account: FranchisePartnerAccount; message: string }>(
+      '/api/telco-advanced/franchises',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  settleFranchiseAccount: (token: string, id: string) =>
+    apiFetch<{ account: FranchisePartnerAccount; message: string }>(
+      `/api/telco-advanced/franchises/${encodeURIComponent(id)}/settle`,
+      { method: 'POST', body: JSON.stringify({}) },
+      token
+    ),
+
+  updateFranchiseCredit: (
+    token: string,
+    id: string,
+    payload: { creditLimitBdt?: number; status?: FranchisePartnerAccount['status'] }
+  ) =>
+    apiFetch<{ account: FranchisePartnerAccount; message: string }>(
+      `/api/telco-advanced/franchises/${encodeURIComponent(id)}/credit`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+
+  addHardwareRmaAsset: (
+    token: string,
+    payload: {
+      serialNo: string;
+      macAddress?: string;
+      hardwareType: HardwareRmaType;
+      vendorName: string;
+      model: string;
+      purchaseDate: string;
+      warrantyMonths: number;
+      assignedSubscriberId?: string;
+      notes?: string;
+    }
+  ) =>
+    apiFetch<{ asset: HardwareRmaAsset; message: string }>(
+      '/api/telco-advanced/rma',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateHardwareRmaStatus: (
+    token: string,
+    id: string,
+    payload: { status: HardwareRmaStatus; assignedSubscriberId?: string; notes?: string }
+  ) =>
+    apiFetch<{ asset: HardwareRmaAsset; message: string }>(
+      `/api/telco-advanced/rma/${encodeURIComponent(id)}/status`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+
+  submitTenantB2bTicket: (
+    token: string,
+    payload: {
+      subject: string;
+      category: TenantB2bTicketCategory;
+      priority: 'Normal' | 'High' | 'Urgent';
+      description: string;
+    }
+  ) =>
+    apiFetch<{ ticket: TenantB2bTicket; message: string }>(
+      '/api/telco-advanced/b2b-tickets',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
 };
 
 // --- SOFTWARE COMPANY OWNER PORTAL (/master-owner) API ---
@@ -2257,6 +2512,177 @@ export const masterOwnerApi = {
     apiFetch<{ scenario: PopExpansionScenario; message: string }>(
       '/api/master-owner/roi-scenarios',
       { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  // --- MASTER OWNER SAAS SALES, CRM, INVOICING, AFFILIATES & ONBOARDING ---
+  getSalesSuite: (token: string) =>
+    apiFetch<{
+      featureFlags: FeatureFlagsConfig;
+      vendorCompany: string;
+      tenants: TenantOrganization[];
+      saasProspectLeads: SaasProspectLead[];
+      tenantModuleMatrix: Record<string, Record<TenantAddonModuleKey, boolean>>;
+      saasSubscriptionInvoices: SaasSubscriptionInvoice[];
+      channelPartners: ChannelPartnerRecord[];
+      tenantOnboardingPlans: TenantOnboardingPlan[];
+    }>('/api/master-owner/sales-suite', {}, token),
+
+  createProspect: (
+    token: string,
+    payload: {
+      ispCompanyName: string;
+      contactName: string;
+      contactPhone: string;
+      contactEmail?: string;
+      cityOrDivision: string;
+      estimatedOnus: number;
+      popCount: number;
+      recommendedPlan?: SaasPlan;
+      quotedMonthlyBdt?: number;
+      referralPartnerCode?: string;
+      notes?: string;
+    }
+  ) =>
+    apiFetch<{ lead: SaasProspectLead; message: string }>(
+      '/api/master-owner/prospects',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateProspect: (
+    token: string,
+    id: string,
+    payload: { stage?: SaasLeadStage; quotedMonthlyBdt?: number; notes?: string }
+  ) =>
+    apiFetch<{ lead: SaasProspectLead; message: string }>(
+      `/api/master-owner/prospects/${id}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteProspect: (token: string, id: string) =>
+    apiFetch<{ deleted: boolean; message: string }>(
+      `/api/master-owner/prospects/${id}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  logProspectPitch: (token: string, id: string) =>
+    apiFetch<{ lead: SaasProspectLead; message: string }>(
+      `/api/master-owner/prospects/${id}/pitch`,
+      { method: 'POST' },
+      token
+    ),
+
+  updateTenantModules: (
+    token: string,
+    tenantId: string,
+    payload: Partial<Record<TenantAddonModuleKey, boolean>>
+  ) =>
+    apiFetch<{ tenantId: string; modules: Record<TenantAddonModuleKey, boolean>; message: string }>(
+      `/api/master-owner/tenants/${tenantId}/modules`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  createSaasInvoice: (
+    token: string,
+    payload: {
+      tenantId: string;
+      tenantName?: string;
+      plan?: SaasPlan;
+      billingPeriod: string;
+      baseAmountBdt: number;
+      dueDate?: string;
+    }
+  ) =>
+    apiFetch<{ invoice: SaasSubscriptionInvoice; message: string }>(
+      '/api/master-owner/invoices',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateSaasInvoiceStatus: (
+    token: string,
+    id: string,
+    status: 'Paid' | 'Unpaid' | 'Grace Period'
+  ) =>
+    apiFetch<{ invoice: SaasSubscriptionInvoice; message: string }>(
+      `/api/master-owner/invoices/${id}/status`,
+      { method: 'PATCH', body: JSON.stringify({ status }) },
+      token
+    ),
+
+  createChannelPartner: (
+    token: string,
+    payload: { partnerName: string; companyOrRole: string; phone: string; commissionPct: number }
+  ) =>
+    apiFetch<{ partner: ChannelPartnerRecord; message: string }>(
+      '/api/master-owner/partners',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  logPartnerDeal: (token: string, id: string, dealValueBdt: number) =>
+    apiFetch<{ partner: ChannelPartnerRecord; message: string }>(
+      `/api/master-owner/partners/${id}/deal`,
+      { method: 'POST', body: JSON.stringify({ dealValueBdt }) },
+      token
+    ),
+
+  logPartnerPayout: (token: string, id: string, amountBdt: number) =>
+    apiFetch<{ partner: ChannelPartnerRecord; message: string }>(
+      `/api/master-owner/partners/${id}/payout`,
+      { method: 'POST', body: JSON.stringify({ amountBdt }) },
+      token
+    ),
+
+  createOnboardingPlan: (
+    token: string,
+    payload: {
+      tenantId?: string;
+      tenantName: string;
+      customDomain: string;
+      assignedEngineer: string;
+      goLiveTargetDate: string;
+    }
+  ) =>
+    apiFetch<{ plan: TenantOnboardingPlan; message: string }>(
+      '/api/master-owner/onboarding',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  toggleOnboardingStep: (token: string, id: string, stepKey: string) =>
+    apiFetch<{ plan: TenantOnboardingPlan; message: string }>(
+      `/api/master-owner/onboarding/${id}/toggle-step`,
+      { method: 'POST', body: JSON.stringify({ stepKey }) },
+      token
+    ),
+
+  getB2bSupportOverage: (token: string) =>
+    apiFetch<{
+      featureFlags: FeatureFlagsConfig;
+      tenantB2bTickets: TenantB2bTicket[];
+      overageAlerts: TenantOverageAlertItem[];
+    }>('/api/master-owner/b2b-support-overage', {}, token),
+
+  updateB2bTicket: (
+    token: string,
+    id: string,
+    payload: { status?: 'Open' | 'In Progress' | 'Resolved'; vendorReply?: string }
+  ) =>
+    apiFetch<{ ticket: TenantB2bTicket; message: string }>(
+      `/api/master-owner/b2b-tickets/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+
+  issueTenantOverageInvoice: (token: string, tenantId: string, baseAmountBdt?: number) =>
+    apiFetch<{ invoice: SaasSubscriptionInvoice; message: string }>(
+      `/api/master-owner/overage-invoice/${encodeURIComponent(tenantId)}`,
+      { method: 'POST', body: JSON.stringify({ baseAmountBdt }) },
       token
     ),
 };

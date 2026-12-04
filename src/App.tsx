@@ -49,10 +49,12 @@ import { PortalLoginGate } from './components/PortalLoginGate';
 import { PowerOperationsSuite } from './components/PowerOperationsSuite';
 import { PppoeManager } from './components/PppoeManager';
 import { PublicNetworkStatusPage } from './components/PublicNetworkStatusPage';
+import { PublicSaasShowcasePage } from './components/PublicSaasShowcasePage';
 import { CompanyServicePresentation } from './components/CompanyServicePresentation';
 import { IspAcademyLabHub } from './components/IspAcademyLabHub';
 import { IspGrowthOperationsSuite } from './components/IspGrowthOperationsSuite';
 import { AdvancedCarrierSuite } from './components/AdvancedCarrierSuite';
+import { TelcoAdvancedOpsSuite } from './components/TelcoAdvancedOpsSuite';
 import { RecruitmentAdminDashboard } from './components/RecruitmentAdminDashboard';
 import { ResellerStaffPortal } from './components/ResellerStaffPortal';
 import { SubscriberModal } from './components/SubscriberModal';
@@ -92,6 +94,7 @@ import {
   isInterviewPath,
   isLoginRootPath,
   isMasterOwnerPath,
+  isPublicShowcasePath,
   isPublicStatusPath,
   isSecretSettingsPath,
   parsePortalFromPath,
@@ -151,6 +154,9 @@ export default function App() {
   );
   const [isInterviewRoute, setIsInterviewRoute] = useState<boolean>(() =>
     isInterviewPath(initialPathname)
+  );
+  const [isPublicShowcaseRoute, setIsPublicShowcaseRoute] = useState<boolean>(() =>
+    isPublicShowcasePath(initialPathname)
   );
   const initialSecretRoute = isSecretSettingsPath(initialPathname);
   const initialRole: PortalRole =
@@ -345,6 +351,7 @@ export default function App() {
         setIsMasterOwnerRoute(true);
         setIsPublicStatusRoute(false);
         setIsInterviewRoute(false);
+        setIsPublicShowcaseRoute(false);
         return;
       }
       setIsMasterOwnerRoute(false);
@@ -352,15 +359,23 @@ export default function App() {
       if (isPublicStatusPath(pathname)) {
         setIsPublicStatusRoute(true);
         setIsInterviewRoute(false);
+        setIsPublicShowcaseRoute(false);
         return;
       }
       setIsPublicStatusRoute(false);
 
       if (isInterviewPath(pathname)) {
         setIsInterviewRoute(true);
+        setIsPublicShowcaseRoute(false);
         return;
       }
       setIsInterviewRoute(false);
+
+      if (isPublicShowcasePath(pathname)) {
+        setIsPublicShowcaseRoute(true);
+        return;
+      }
+      setIsPublicShowcaseRoute(false);
 
       // 1. Unauthenticated users visiting any protected route -> redirect to 3D Login Page at /
       if (!session) {
@@ -980,6 +995,20 @@ export default function App() {
           activeRole={activeRole}
           popStations={effectiveData.popStations || []}
           onNotify={showNotice}
+        />
+      );
+    }
+
+    // 0b-4. Telco BTRC Compliance, OTDR Fault Locator, BGP RPKI, OLT Firmware, Franchise Settlement, RMA & Vendor B2B Desk
+    if (
+      activeNav === 'telco-advanced-suite' &&
+      (activeRole === 'system' || activeRole === 'admin' || activeRole === 'noc' || activeRole === 'engineer')
+    ) {
+      return (
+        <TelcoAdvancedOpsSuite
+          token={authToken}
+          role={activeRole}
+          onNotify={(msg) => showNotice(msg)}
         />
       );
     }
@@ -2485,6 +2514,28 @@ export default function App() {
           pushPortalUrl(targetRole);
           void loadNocPreview();
         }}
+        onOpenShowcase={() => {
+          setIsMasterOwnerRoute(false);
+          pushCustomPath('/showcase');
+          setIsPublicShowcaseRoute(true);
+        }}
+      />
+    );
+  }
+
+  // Zero-Login Public SaaS Showcase & Pricing Calculator at /showcase or /pricing
+  if (isPublicShowcaseRoute) {
+    return (
+      <PublicSaasShowcasePage
+        onBackToLogin={() => {
+          window.history.pushState({}, '', '/');
+          setIsPublicShowcaseRoute(false);
+        }}
+        onOpenPublicStatus={() => {
+          pushCustomPath('/status');
+          setIsPublicShowcaseRoute(false);
+          setIsPublicStatusRoute(true);
+        }}
       />
     );
   }
@@ -2539,6 +2590,10 @@ export default function App() {
         onOpenInterview={() => {
           pushCustomPath('/interview');
           setIsInterviewRoute(true);
+        }}
+        onOpenShowcase={() => {
+          pushCustomPath('/showcase');
+          setIsPublicShowcaseRoute(true);
         }}
       />
     );

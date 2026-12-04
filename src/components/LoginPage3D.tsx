@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Eye,
   EyeOff,
+  Globe,
   GraduationCap,
   Info,
   KeyRound,
@@ -25,6 +26,7 @@ interface LoginPage3DProps {
   onSetupMaster: (passcode: string) => Promise<void>;
   onOpenPublicStatus?: () => void;
   onOpenInterview?: () => void;
+  onOpenShowcase?: () => void;
 }
 
 const ROLE_PRESETS: Array<{
@@ -55,6 +57,7 @@ export const LoginPage3D: React.FC<LoginPage3DProps> = ({
   onSetupMaster,
   onOpenPublicStatus,
   onOpenInterview,
+  onOpenShowcase,
 }) => {
   const [userId, setUserId] = useState('');
   const [password, setPassword] = useState('');
@@ -403,7 +406,17 @@ export const LoginPage3D: React.FC<LoginPage3DProps> = ({
         <span className="font-mono">
           Strict RBAC Enforcement · Super Admins Only Cross-Portal Access
         </span>
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-4">
+          {onOpenShowcase && (
+            <button
+              type="button"
+              onClick={onOpenShowcase}
+              className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-cyan-400 hover:text-cyan-300 hover:underline"
+            >
+              <Globe className="h-3.5 w-3.5" />
+              <span>Product Showcase &amp; Pricing (/showcase)</span>
+            </button>
+          )}
           {onOpenPublicStatus && (
             <button
               type="button"

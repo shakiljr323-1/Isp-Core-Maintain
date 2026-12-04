@@ -25,12 +25,14 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sliders,
+  TrendingUp,
   Unlock,
   X,
 } from 'lucide-react';
 import { masterOwnerApi, MasterOwnerSession } from '../api/client';
 import { CompanyServicePresentation } from './CompanyServicePresentation';
 import { OwnerFeatureAndRoiPanel } from './IspGrowthOperationsSuite';
+import { MasterOwnerSalesSuite } from './MasterOwnerSalesSuite';
 import {
   DemoTrialLink,
   FeatureFlagsConfig,
@@ -49,10 +51,12 @@ interface MasterOwnerPortalProps {
   onSessionChange: (session: MasterOwnerSession | null) => void;
   onBrandUpdated: (brand: TenantBrandPublic) => void;
   onPreviewTenantPortal: (role: PortalRole, brand: TenantBrandPublic) => void;
+  onOpenShowcase?: () => void;
 }
 
 type OwnerTab =
   | 'tenants'
+  | 'sales-hub'
   | 'licenses'
   | 'demos'
   | 'analytics'
@@ -95,6 +99,7 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
   onSessionChange,
   onBrandUpdated,
   onPreviewTenantPortal,
+  onOpenShowcase,
 }) => {
   const [authStatus, setAuthStatus] = useState<{
     loaded: boolean;
@@ -783,6 +788,7 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
           {(
             [
               { id: 'tenants', label: 'Tenants & Licenses', icon: Building2 },
+              { id: 'sales-hub', label: 'Sales CRM, Invoices & Onboarding', icon: TrendingUp },
               { id: 'licenses', label: 'License Keys & Anti-Piracy', icon: KeyRound },
               { id: 'demos', label: '7-Day Demo Generator', icon: Clock },
               { id: 'analytics', label: 'SaaS Billing & Server Usage', icon: CreditCard },
@@ -2136,6 +2142,16 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
             viewerRoleLabel="Company Owner"
             activeTenantCount={overview?.tenants?.length}
             onNotify={showNotice}
+          />
+        )}
+
+        {/* TAB 8: NATIONAL ISP SALES CRM, PITCH KIT, PER-TENANT MODULES, VAT INVOICES, AFFILIATES & ONBOARDING */}
+        {activeTab === 'sales-hub' && session?.token && (
+          <MasterOwnerSalesSuite
+            token={session.token}
+            onNotify={showNotice}
+            onFlagsChanged={(next) => setGrowthFlags(next)}
+            onOpenShowcase={onOpenShowcase}
           />
         )}
 
