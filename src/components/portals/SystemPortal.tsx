@@ -37,6 +37,7 @@ import {
   OpticalLaserChart,
   RevenueCollectionChart,
 } from '../TelemetryCharts';
+import { MikrotikRouterPoolManager } from '../MikrotikRouterPoolManager';
 import { SystemSettingsPanel } from '../SystemSettingsPanel';
 
 interface SystemPortalProps {
@@ -601,143 +602,16 @@ export const SystemPortal: React.FC<SystemPortalProps> = ({
   if (activeTab === 'network') {
     return (
       <div className="space-y-6">
-        <div className="noc-card rounded-xl p-6">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
-            <div>
-              <h3 className="text-base font-semibold text-slate-100">MikroTik RouterOS Gateways</h3>
-              <p className="text-xs text-slate-400">
-                Manage RouterOS API/REST endpoints for PPPoE, Static, Corporate, and Home queues
-              </p>
-            </div>
-            <button
-              type="button"
-              onClick={() => setShowRouterForm((v) => !v)}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-600 px-3.5 py-2 text-xs font-semibold text-white hover:bg-cyan-500"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>Connect MikroTik Router</span>
-            </button>
-          </div>
-
-          {showRouterForm && (
-            <form
-              onSubmit={handleCreateRouter}
-              className="mt-4 grid grid-cols-1 gap-3 rounded-lg border border-slate-800 bg-[#090f1d] p-4 sm:grid-cols-3"
-            >
-              <input
-                type="text"
-                required
-                placeholder="Router Name (e.g. CCR-Uttara-01)"
-                value={rtName}
-                onChange={(e) => setRtName(e.target.value)}
-                className={inputCls}
-              />
-              <input
-                type="text"
-                required
-                placeholder="Router Public/VPN IP"
-                value={rtHost}
-                onChange={(e) => setRtHost(e.target.value)}
-                className={`${inputCls} font-mono`}
-              />
-              <input
-                type="text"
-                placeholder="Zone (e.g. Uttara Sector 7)"
-                value={rtZone}
-                onChange={(e) => setRtZone(e.target.value)}
-                className={inputCls}
-              />
-              <input
-                type="text"
-                required
-                placeholder="API Username"
-                value={rtUser}
-                onChange={(e) => setRtUser(e.target.value)}
-                className={`${inputCls} font-mono`}
-              />
-              <input
-                type="password"
-                placeholder="API Password"
-                value={rtPass}
-                onChange={(e) => setRtPass(e.target.value)}
-                className={inputCls}
-              />
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  placeholder="Model"
-                  value={rtModel}
-                  onChange={(e) => setRtModel(e.target.value)}
-                  className={`flex-1 ${inputCls}`}
-                />
-                <button
-                  type="submit"
-                  className="rounded-lg bg-cyan-600 px-4 py-2 text-xs font-semibold text-white hover:bg-cyan-500"
-                >
-                  Save
-                </button>
-              </div>
-            </form>
-          )}
-
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-800 text-slate-400">
-                  <th className="py-2.5 pr-4 font-medium">Router Identity</th>
-                  <th className="py-2.5 pr-4 font-medium">Host / API</th>
-                  <th className="py-2.5 pr-4 font-medium">Zone</th>
-                  <th className="py-2.5 pr-4 font-medium text-right">CPU</th>
-                  <th className="py-2.5 pr-4 font-medium text-right">Active Sessions</th>
-                  <th className="py-2.5 pr-4 font-medium">Status</th>
-                  <th className="py-2.5 text-right font-medium">Action</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/70">
-                {routers.map((r) => (
-                  <tr key={r.id} className="hover:bg-slate-800/35">
-                    <td className="py-3 pr-4">
-                      <div className="font-semibold text-slate-100">{r.name}</div>
-                      <div className="text-slate-400">
-                        {r.model} · ROS {r.rosVersion}
-                      </div>
-                    </td>
-                    <td className="py-3 pr-4 font-mono text-slate-300 tabular-nums">
-                      {r.host}:{r.apiPort}
-                    </td>
-                    <td className="py-3 pr-4 text-slate-400">{r.zone}</td>
-                    <td className="py-3 pr-4 text-right font-mono text-slate-200 tabular-nums">{r.cpuLoad}%</td>
-                    <td className="py-3 pr-4 text-right font-mono text-cyan-300 tabular-nums">
-                      {r.activePppoeSessions}
-                    </td>
-                    <td className="py-3 pr-4">
-                      <span
-                        className={`font-semibold ${
-                          r.status === 'Connected' ? 'text-emerald-400' : 'text-amber-400'
-                        }`}
-                      >
-                        {r.status}
-                      </span>
-                    </td>
-                    <td className="py-3 text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleTestRouter(r.id)}
-                        disabled={testingRouterId === r.id}
-                        className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-cyan-500/40"
-                      >
-                        <RefreshCw
-                          className={`h-3 w-3 ${testingRouterId === r.id ? 'animate-spin' : ''}`}
-                        />
-                        <span>Test & Sync</span>
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <MikrotikRouterPoolManager
+          token={token}
+          role={data.role}
+          routers={routers}
+          popStations={data.popStations || []}
+          subscribers={subscribers}
+          onRefresh={onRefresh}
+          onNotify={onNotify}
+          onOpenAuth={onOpenAuth}
+        />
 
         <div className="noc-card rounded-xl p-6">
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">

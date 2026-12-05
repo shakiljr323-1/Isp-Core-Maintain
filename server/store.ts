@@ -89,6 +89,7 @@ import type {
   PopStation,
   PortalRole,
   RadiusSessionLog,
+  ResellerLinemanAccount,
   ResellerTopUpRequest,
   RetentionActionRecord,
   RogueSharingAlert,
@@ -508,6 +509,14 @@ export function createDefaultNetflowStats(): NetflowCategoryStat[] {
 export function createDefaultPackages(): PackagePlan[] {
   return [
     {
+      id: 'pkg-10',
+      name: 'Alo 10 Mbps Starter',
+      speedMbps: 10,
+      monthlyFee: 400,
+      connectionType: 'Home',
+      contentionRatio: '1:8',
+    },
+    {
       id: 'pkg-20',
       name: 'Alo 20 Mbps Home',
       speedMbps: 20,
@@ -532,8 +541,16 @@ export function createDefaultPackages(): PackagePlan[] {
       contentionRatio: '1:8',
     },
     {
+      id: 'pkg-50',
+      name: 'Alo 50 Mbps Fiber Pro',
+      speedMbps: 50,
+      monthlyFee: 900,
+      connectionType: 'PPPoE',
+      contentionRatio: '1:8',
+    },
+    {
       id: 'pkg-70',
-      name: 'Alo 70 Mbps Fiber Pro',
+      name: 'Alo 70 Mbps Fiber Ultra',
       speedMbps: 70,
       monthlyFee: 1000,
       connectionType: 'PPPoE',
@@ -603,6 +620,8 @@ function createSeedDatabase(): IspDatabase {
       zone: 'Gulshan / Banani Core',
       popId: 'pop-gulshan-01',
       routerRole: 'Core BGP',
+      connectionMode: 'direct',
+      pppoeProfiles: ['10M-Home', '20M-Home', '40M-PPPoE', '50M-PPPoE', '100M-Corporate'],
       failoverPartnerId: 'rt-gul-nas-02',
       failoverActive: false,
     },
@@ -629,6 +648,8 @@ function createSeedDatabase(): IspDatabase {
       zone: 'Gulshan / Banani Core',
       popId: 'pop-gulshan-01',
       routerRole: 'Failover NAS',
+      connectionMode: 'direct',
+      pppoeProfiles: ['20M-Home', '40M-PPPoE', '50M-PPPoE', '100M-Corporate'],
       failoverPartnerId: 'rt-core-01',
       failoverActive: false,
     },
@@ -655,13 +676,15 @@ function createSeedDatabase(): IspDatabase {
       zone: 'Mirpur 10 / Pallabi',
       popId: 'pop-mirpur-01',
       routerRole: 'PPPoE NAS',
+      connectionMode: 'direct',
+      pppoeProfiles: ['10M-Home', '20M-Home', '30M-PPPoE', '50M-PPPoE'],
       failoverPartnerId: 'rt-m10-bkp-03',
       failoverActive: false,
     },
     {
       id: 'rt-m10-bkp-03',
       name: 'ALO-CCR2004-Mirpur-Failover',
-      host: '103.145.120.19',
+      host: '10.99.0.2',
       apiPort: 8728,
       restPort: 443,
       useSsl: true,
@@ -681,6 +704,11 @@ function createSeedDatabase(): IspDatabase {
       zone: 'Mirpur 10 / Pallabi',
       popId: 'pop-mirpur-01',
       routerRole: 'Failover NAS',
+      connectionMode: 'wireguard',
+      wireguardTunnelIp: '10.99.0.2',
+      wireguardListenPort: 51820,
+      wireguardVpsEndpoint: process.env.WIREGUARD_VPS_ENDPOINT || 'vpn.alobd.com:51820',
+      pppoeProfiles: ['10M-Home', '20M-Home', '50M-PPPoE'],
       failoverPartnerId: 'rt-pop-02',
       failoverActive: false,
     },
@@ -707,6 +735,8 @@ function createSeedDatabase(): IspDatabase {
       zone: 'Uttara Sector 7 & 11',
       popId: 'pop-uttara-01',
       routerRole: 'PPPoE NAS',
+      connectionMode: 'direct',
+      pppoeProfiles: ['10M-Home', '20M-Home', '40M-PPPoE', '50M-PPPoE', '100M-Fiber'],
     },
     {
       id: 'rt-ctg-05',
@@ -731,6 +761,8 @@ function createSeedDatabase(): IspDatabase {
       zone: 'Agrabad / GEC / Halishahar',
       popId: 'pop-chattogram-01',
       routerRole: 'Core BGP',
+      connectionMode: 'direct',
+      pppoeProfiles: ['10M-Home', '20M-Home', '50M-PPPoE', '100M-Corporate'],
     },
     {
       id: 'rt-bgr-06',
@@ -1530,6 +1562,27 @@ function createSeedDatabase(): IspDatabase {
       vlanStatus: 'Active',
       bandwidthPoolMbps: 1200,
       currentUsageMbps: 840,
+      assignedRouterId: 'rt-pop-02',
+      assignedOltId: 'olt-vsol-01',
+      assignedOltPorts: ['GPON 0/1', 'GPON 0/2'],
+      assignedSplitterIds: ['spl-01', 'spl-02'],
+      wholesaleRates: {
+        'pkg-10': 280,
+        'pkg-20': 360,
+        'pkg-30': 480,
+        'pkg-40': 600,
+        'pkg-50': 680,
+        'pkg-70': 780,
+        'pkg-90': 940,
+        'pkg-120': 1180,
+        'pkg-150': 1600,
+        'pkg-200': 2050,
+      },
+      overdraftLimitBdt: 15000,
+      smsSellingPriceBdt: 0.45,
+      resellerBrandName: 'Al-Amin Metro Fiber',
+      smsSenderId: 'ALAMINFIBER',
+      totalProfitEarnedBdt: 42850,
       createdById: 'system-master',
       createdByCode: 'HEAD-01',
       createdByName: 'Head of Operations',
@@ -1557,6 +1610,27 @@ function createSeedDatabase(): IspDatabase {
       vlanStatus: 'Active',
       bandwidthPoolMbps: 800,
       currentUsageMbps: 535,
+      assignedRouterId: 'rt-utt-04',
+      assignedOltId: 'olt-bdcom-02',
+      assignedOltPorts: ['EPON 0/1', 'EPON 0/2'],
+      assignedSplitterIds: ['spl-03', 'spl-04'],
+      wholesaleRates: {
+        'pkg-10': 270,
+        'pkg-20': 350,
+        'pkg-30': 460,
+        'pkg-40': 580,
+        'pkg-50': 660,
+        'pkg-70': 760,
+        'pkg-90': 920,
+        'pkg-120': 1150,
+        'pkg-150': 1550,
+        'pkg-200': 2000,
+      },
+      overdraftLimitBdt: 10000,
+      smsSellingPriceBdt: 0.42,
+      resellerBrandName: 'Northern Fiber Zone',
+      smsSenderId: 'NORTHFIBER',
+      totalProfitEarnedBdt: 31400,
       createdById: 'system-master',
       createdByCode: 'HEAD-01',
       createdByName: 'Head of Operations',
@@ -1584,6 +1658,27 @@ function createSeedDatabase(): IspDatabase {
       vlanStatus: 'Active',
       bandwidthPoolMbps: 2000,
       currentUsageMbps: 1490,
+      assignedRouterId: 'rt-ctg-05',
+      assignedOltId: 'olt-huawei-04',
+      assignedOltPorts: ['GPON 0/1', 'GPON 0/2', 'GPON 0/3'],
+      assignedSplitterIds: ['spl-05'],
+      wholesaleRates: {
+        'pkg-10': 265,
+        'pkg-20': 345,
+        'pkg-30': 450,
+        'pkg-40': 570,
+        'pkg-50': 650,
+        'pkg-70': 740,
+        'pkg-90': 900,
+        'pkg-120': 1120,
+        'pkg-150': 1520,
+        'pkg-200': 1950,
+      },
+      overdraftLimitBdt: 25000,
+      smsSellingPriceBdt: 0.40,
+      resellerBrandName: 'PortCity Broadband',
+      smsSenderId: 'PORTCITYBD',
+      totalProfitEarnedBdt: 89200,
       createdById: 'system-master',
       createdByCode: 'HEAD-01',
       createdByName: 'Head of Operations',
@@ -1611,6 +1706,27 @@ function createSeedDatabase(): IspDatabase {
       vlanStatus: 'Active',
       bandwidthPoolMbps: 1000,
       currentUsageMbps: 690,
+      assignedRouterId: 'rt-core-01',
+      assignedOltId: 'olt-zte-05',
+      assignedOltPorts: ['GPON 0/1'],
+      assignedSplitterIds: ['spl-06'],
+      wholesaleRates: {
+        'pkg-10': 275,
+        'pkg-20': 355,
+        'pkg-30': 470,
+        'pkg-40': 590,
+        'pkg-50': 670,
+        'pkg-70': 770,
+        'pkg-90': 930,
+        'pkg-120': 1160,
+        'pkg-150': 1580,
+        'pkg-200': 2020,
+      },
+      overdraftLimitBdt: 12000,
+      smsSellingPriceBdt: 0.45,
+      resellerBrandName: 'Barendra Link ISP',
+      smsSenderId: 'BARENDRA',
+      totalProfitEarnedBdt: 51750,
       createdById: 'system-master',
       createdByCode: 'HEAD-01',
       createdByName: 'Head of Operations',
@@ -3770,6 +3886,41 @@ function createDefaultHardwareSettings(): HardwareIntegrationSettings {
     franchiseAccounts: createDefaultFranchiseAccounts(),
     hardwareRmaAssets: createDefaultHardwareRmaAssets(),
     tenantB2bTickets: createDefaultTenantB2bTickets(),
+    resellerLinemen: [
+      {
+        id: 'rlm-01',
+        resellerId: 'stf-res-01',
+        fullName: 'Sohel Rana (Mirpur-10 Field Tech)',
+        username: 'lm_sohel_m10',
+        phone: '01912008811',
+        area: 'Mirpur 10 Block-A & Benaroshi Palli',
+        active: true,
+        passwordHash: defaultStaffHash,
+        createdAt: '2025-06-14T09:00:00.000Z',
+      },
+      {
+        id: 'rlm-02',
+        resellerId: 'stf-res-01',
+        fullName: 'Rubel Hossain (Pallabi Drop Cable)',
+        username: 'lm_rubel_plb',
+        phone: '01814559922',
+        area: 'Pallabi Phase-2 & Kazipara Lane 4',
+        active: true,
+        passwordHash: defaultStaffHash,
+        createdAt: '2025-07-02T09:00:00.000Z',
+      },
+      {
+        id: 'rlm-03',
+        resellerId: 'stf-res-02',
+        fullName: 'Kamrul Hasan (Uttara Sec-7 Tech)',
+        username: 'lm_kamrul_utt',
+        phone: '01716223344',
+        area: 'Uttara Sector 7 & 11',
+        active: true,
+        passwordHash: defaultStaffHash,
+        createdAt: '2025-07-18T09:00:00.000Z',
+      },
+    ],
   };
 }
 
@@ -5032,6 +5183,14 @@ function migrateDatabase(rawDb: Partial<IspDatabase>): IspDatabase {
       ...r,
       popId: r.popId ?? ref?.popId ?? (r.id === 'rt-pop-02' ? 'pop-mirpur-01' : 'pop-gulshan-01'),
       routerRole: r.routerRole ?? ref?.routerRole ?? 'PPPoE NAS',
+      connectionMode: r.connectionMode ?? ref?.connectionMode ?? 'direct',
+      wireguardTunnelIp: r.wireguardTunnelIp ?? ref?.wireguardTunnelIp,
+      wireguardListenPort: r.wireguardListenPort ?? ref?.wireguardListenPort,
+      wireguardVpsEndpoint: r.wireguardVpsEndpoint ?? ref?.wireguardVpsEndpoint,
+      pppoeProfiles:
+        Array.isArray(r.pppoeProfiles) && r.pppoeProfiles.length > 0
+          ? r.pppoeProfiles
+          : ref?.pppoeProfiles ?? ['10M-Home', '20M-Home', '50M-PPPoE'],
       ramPct: r.ramPct ?? ref?.ramPct ?? 36,
       liveRxGbps: r.liveRxGbps ?? ref?.liveRxGbps ?? 5.2,
       liveTxGbps: r.liveTxGbps ?? ref?.liveTxGbps ?? 1.6,
@@ -5119,6 +5278,27 @@ function migrateDatabase(rawDb: Partial<IspDatabase>): IspDatabase {
       vlanStatus: baseStaff.vlanStatus ?? ref?.vlanStatus ?? 'Active',
       bandwidthPoolMbps: baseStaff.bandwidthPoolMbps ?? ref?.bandwidthPoolMbps ?? 1000,
       currentUsageMbps: baseStaff.currentUsageMbps ?? ref?.currentUsageMbps ?? 620,
+      assignedRouterId: baseStaff.assignedRouterId ?? ref?.assignedRouterId ?? 'rt-pop-02',
+      assignedOltId: baseStaff.assignedOltId ?? ref?.assignedOltId ?? 'olt-vsol-01',
+      assignedOltPorts: baseStaff.assignedOltPorts ?? ref?.assignedOltPorts ?? ['GPON 0/1', 'GPON 0/2'],
+      assignedSplitterIds: baseStaff.assignedSplitterIds ?? ref?.assignedSplitterIds ?? ['spl-01', 'spl-02'],
+      wholesaleRates: baseStaff.wholesaleRates ?? ref?.wholesaleRates ?? {
+        'pkg-10': 280,
+        'pkg-20': 360,
+        'pkg-30': 480,
+        'pkg-40': 600,
+        'pkg-50': 680,
+        'pkg-70': 780,
+        'pkg-90': 940,
+        'pkg-120': 1180,
+        'pkg-150': 1600,
+        'pkg-200': 2050,
+      },
+      overdraftLimitBdt: baseStaff.overdraftLimitBdt ?? ref?.overdraftLimitBdt ?? 15000,
+      smsSellingPriceBdt: baseStaff.smsSellingPriceBdt ?? ref?.smsSellingPriceBdt ?? 0.45,
+      resellerBrandName: baseStaff.resellerBrandName ?? ref?.resellerBrandName ?? baseStaff.fullName.split('(')[0].trim(),
+      smsSenderId: baseStaff.smsSenderId ?? ref?.smsSenderId ?? 'FIBERNETBD',
+      totalProfitEarnedBdt: baseStaff.totalProfitEarnedBdt ?? ref?.totalProfitEarnedBdt ?? 24500,
     };
   });
   seed.staff.forEach((s) => {
@@ -5250,7 +5430,15 @@ function migrateDatabase(rawDb: Partial<IspDatabase>): IspDatabase {
     licenseKeys: rawDb.licenseKeys && rawDb.licenseKeys.length > 0 ? rawDb.licenseKeys : seed.licenseKeys,
     systemWalletBalance: rawDb.systemWalletBalance ?? seed.systemWalletBalance,
     ispProfile: rawDb.ispProfile ?? seed.ispProfile,
-    packages: rawDb.packages && rawDb.packages.length > 0 ? rawDb.packages : seed.packages,
+    packages: (() => {
+      const basePkgs = rawDb.packages && rawDb.packages.length > 0 ? [...rawDb.packages] : [...seed.packages];
+      seed.packages.forEach((sp) => {
+        if (!basePkgs.some((p) => p.id === sp.id)) {
+          basePkgs.push(sp);
+        }
+      });
+      return basePkgs.sort((a, b) => a.speedMbps - b.speedMbps);
+    })(),
     routers,
     olts,
     splitters,
@@ -5561,6 +5749,10 @@ function migrateDatabase(rawDb: Partial<IspDatabase>): IspDatabase {
       Array.isArray(rawDb.tenantB2bTickets) && rawDb.tenantB2bTickets.length > 0
         ? rawDb.tenantB2bTickets
         : seed.tenantB2bTickets,
+    resellerLinemen:
+      Array.isArray(rawDb.resellerLinemen)
+        ? rawDb.resellerLinemen
+        : seed.resellerLinemen,
   };
 }
 
@@ -5612,6 +5804,11 @@ export function sanitizeSubscriber(s: Subscriber): Subscriber {
 
 export function sanitizeStaff(st: StaffAccount): StaffAccount {
   const { passwordHash: _ph, ...rest } = st;
+  return rest;
+}
+
+export function sanitizeLineman(lm: ResellerLinemanAccount): ResellerLinemanAccount {
+  const { passwordHash: _ph, ...rest } = lm;
   return rest;
 }
 

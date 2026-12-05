@@ -6,7 +6,10 @@ import fs from 'fs';
 import os from 'os';
 import path from 'path';
 import {
+  allocateNextWireguardIp,
   classifyOpticalHealth,
+  generateWireguardRouterScript,
+  getOrGenerateVpsWireguardPublicKey,
   isValidHardwareHost,
   pollMikrotikThroughput,
   pollOnuLaserTelemetry,
@@ -52,6 +55,7 @@ import {
   restoreFromBackupPayload,
   sanitizeAlertBotConfig,
   sanitizeHardwareSettings,
+  sanitizeLineman,
   sanitizeRouter,
   sanitizeStaff,
   sanitizeSubscriber,
@@ -159,6 +163,7 @@ import type {
   PackagePlan,
   PopStation,
   PortalRole,
+  ResellerLinemanAccount,
   ResellerTopUpRequest,
   SaasPlan,
   ServerMetrics,
@@ -1061,9 +1066,12 @@ async function startServer() {
 
     db.systemWalletBalance = Number((db.systemWalletBalance + amount).toFixed(2));
 
-    const router = db.routers.find((r) => r.id === sub.mikrotikId);
+    const router = resolveMikrotikForSubscriber(db, sub);
+    let reconnectSyncMsg: string | undefined;
     if (router && sub.status === 'Active') {
-      await provisionSubscriberOnMikrotik(router, sub, 'enable');
+      sub.mikrotikId = router.id;
+      const sync = await provisionSubscriberOnMikrotik(router, sub, 'enable');
+      reconnectSyncMsg = sync.message;
     }
 
     const trxId = generateTrxId(gateway === 'bKash' ? 'BK' : gateway === 'Nagad' ? 'NG' : 'RK');
@@ -1089,6 +1097,8 @@ async function startServer() {
 
     res.json({
       transaction: tx,
+      syncMessage: reconnectSyncMsg,
+      routedRouter: router ? formatRoutedRouterMeta(router) : undefined,
       subscriber: {
         userId: sub.userId,
         dueAmount: sub.dueAmount,
@@ -1297,8 +1307,30 @@ async function startServer() {
       const me = db.staff.find((s) => s.id === session.actorId) || db.staff.find((s) => s.role === 'reseller');
       const zoneSubs = db.subscribers.filter((s) => s.resellerId === me?.id);
       const zoneUserIds = new Set(zoneSubs.map((s) => s.userId.toUpperCase()));
-      const zoneSplitterIds = new Set(zoneSubs.map((s) => s.splitterId));
-      const zonePopIds = new Set(zoneSubs.map((s) => s.popId).filter(Boolean));
+      const allowedSplitterIds = new Set<string>([
+        ...(me?.assignedSplitterIds || []),
+        ...zoneSubs.map((s) => s.splitterId),
+        ...db.splitters
+          .filter((sp) => (me?.assignedOltId && sp.oltId === me.assignedOltId) || (me?.popId && sp.popId === me.popId))
+          .map((sp) => sp.id),
+      ]);
+      if (allowedSplitterIds.size === 0 && db.splitters.length > 0) {
+        allowedSplitterIds.add(db.splitters[0].id);
+      }
+      const scopedSplitters = db.splitters.filter((sp) => allowedSplitterIds.has(sp.id));
+      const allowedOltIds = new Set<string>([
+        ...(me?.assignedOltId ? [me.assignedOltId] : []),
+        ...scopedSplitters.map((sp) => sp.oltId),
+      ]);
+      const allowedRouterIds = new Set<string>([
+        ...(me?.assignedRouterId ? [me.assignedRouterId] : []),
+        ...db.routers.filter((r) => me?.popId && r.popId === me.popId).map((r) => r.id),
+      ]);
+      const zonePopIds = new Set<string>([
+        ...(me?.popId ? [me.popId] : []),
+        ...zoneSubs.map((s) => s.popId).filter((p): p is string => Boolean(p)),
+      ]);
+      const myCodeUpper = me?.employeeCode?.toUpperCase() || '';
       res.json({
         role: 'reseller',
         actorName: me?.fullName || session.actorName,
@@ -1307,17 +1339,28 @@ async function startServer() {
         ispProfile: db.ispProfile,
         packages: db.packages,
         loginBanner: db.loginBanner,
-        splitters: db.splitters.filter((sp) => zoneSplitterIds.has(sp.id)),
+        routers: db.routers.filter((r) => allowedRouterIds.has(r.id)).map(sanitizeRouter),
+        olts: db.olts.filter((o) => allowedOltIds.has(o.id)),
+        splitters: scopedSplitters,
         popStations: db.popStations.filter((p) => zonePopIds.has(p.id)),
         subscribers: zoneSubs.map(sanitizeSubscriber),
-        transactions: db.transactions.filter((t) => zoneUserIds.has(t.userId.toUpperCase())),
+        transactions: db.transactions.filter(
+          (t) =>
+            zoneUserIds.has(t.userId.toUpperCase()) ||
+            (myCodeUpper && t.userId.toUpperCase() === myCodeUpper)
+        ),
         tickets: db.tickets.filter((t) => zoneUserIds.has(t.userId.toUpperCase())),
-        smsLogs: db.smsLogs.filter((sms) => zoneUserIds.has(sms.userId.toUpperCase())),
+        smsLogs: db.smsLogs.filter(
+          (sms) => zoneUserIds.has(sms.userId.toUpperCase()) || sms.resellerId === me?.id
+        ),
         radiusSessions: db.radiusSessions.filter((rad) => zoneUserIds.has(rad.userId.toUpperCase())),
         billingCycleConfig: db.billingCycleConfig,
         ticketTopics: db.ticketTopics,
         twoFactor: sanitizeTwoFactor(db),
         resellerTopUpRequests: (db.resellerTopUpRequests || []).filter((r) => r.resellerId === me?.id),
+        resellerLinemen: (db.resellerLinemen || [])
+          .filter((l) => l.resellerId === me?.id)
+          .map(sanitizeLineman),
         activeTenant: getActiveTenantBrand(db),
       });
       return;
@@ -1483,63 +1526,395 @@ async function startServer() {
     });
   });
 
-  // --- MIKROTIK ROUTER MANAGEMENT (SYSTEM PORTAL) ---
-  app.post('/api/routers', requireAuth(['system']), async (req, res) => {
+  function resolveMikrotikForSubscriber(
+    db: IspDatabase,
+    sub: Partial<Subscriber>,
+    preferredRouterId?: string
+  ): MikrotikRouter | undefined {
+    const splitter = sub.splitterId ? db.splitters.find((s) => s.id === sub.splitterId) : undefined;
+    const olt = (sub.oltId || splitter?.oltId)
+      ? db.olts.find((o) => o.id === (sub.oltId || splitter?.oltId))
+      : undefined;
+    const reseller = sub.resellerId ? db.staff.find((st) => st.id === sub.resellerId) : undefined;
+    const effectivePopId = sub.popId || splitter?.popId || olt?.popId || reseller?.popId;
+
+    if (effectivePopId) {
+      const popRouters = db.routers.filter((r) => r.popId === effectivePopId);
+      if (popRouters.length > 0) {
+        if (preferredRouterId) {
+          const explicitInPop = popRouters.find((r) => r.id === preferredRouterId);
+          if (explicitInPop) return explicitInPop;
+        }
+        if (sub.mikrotikId) {
+          const existingInPop = popRouters.find((r) => r.id === sub.mikrotikId);
+          if (existingInPop) return existingInPop;
+        }
+        const primaryConnected = popRouters.find(
+          (r) => r.status === 'Connected' && r.routerRole !== 'Failover NAS'
+        );
+        if (primaryConnected) return primaryConnected;
+        const primaryAny = popRouters.find((r) => r.routerRole !== 'Failover NAS');
+        return primaryAny || popRouters[0];
+      }
+    }
+
+    if (preferredRouterId) {
+      const explicit = db.routers.find((r) => r.id === preferredRouterId);
+      if (explicit) return explicit;
+    }
+    if (olt?.uplinkRouterId) {
+      const oltRouter = db.routers.find((r) => r.id === olt.uplinkRouterId);
+      if (oltRouter) return oltRouter;
+    }
+    if (reseller?.assignedRouterId) {
+      const resellerRouter = db.routers.find((r) => r.id === reseller.assignedRouterId);
+      if (resellerRouter) return resellerRouter;
+    }
+    if (sub.mikrotikId) {
+      const current = db.routers.find((r) => r.id === sub.mikrotikId);
+      if (current) return current;
+    }
+    return db.routers[0];
+  }
+
+  function formatRoutedRouterMeta(router: MikrotikRouter) {
+    return {
+      id: router.id,
+      name: router.name,
+      popId: router.popId,
+      zone: router.zone,
+      connectionMode: router.connectionMode || 'direct',
+      host: router.connectionMode === 'wireguard' && router.wireguardTunnelIp ? router.wireguardTunnelIp : router.host,
+    };
+  }
+
+  // --- MULTI-MIKROTIK ROUTER POOL MANAGEMENT (/head & /system & /noc) ---
+  app.post('/api/routers', requireAuth(['system', 'admin']), async (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     const name = String(req.body?.name || '').trim();
-    const host = String(req.body?.host || '').trim();
+    const connectionMode: 'direct' | 'wireguard' =
+      req.body?.connectionMode === 'wireguard' ? 'wireguard' : 'direct';
+    const rawHost = String(req.body?.host || '').trim();
     const username = String(req.body?.username || '').trim();
     const password = String(req.body?.password || '').trim();
-    const zone = String(req.body?.zone || 'Dhaka Core').trim();
-    const model = String(req.body?.model || 'MikroTik CCR').trim();
+    const popId = typeof req.body?.popId === 'string' && req.body.popId.trim() ? req.body.popId.trim() : undefined;
+    const matchedPop = popId ? db.popStations.find((p) => p.id === popId) : undefined;
+    const zone = String(req.body?.zone || matchedPop?.name || 'Dhaka Core').trim();
+    const model = String(req.body?.model || 'MikroTik CCR2004').trim();
+    const routerRole: MikrotikRouter['routerRole'] =
+      req.body?.routerRole === 'Core BGP' || req.body?.routerRole === 'Failover NAS'
+        ? req.body.routerRole
+        : 'PPPoE NAS';
+    const apiPort = Number(req.body?.apiPort) || 8728;
+    const restPort = Number(req.body?.restPort) || (req.body?.useSsl === false ? 80 : 443);
+    const useSsl = req.body?.useSsl !== false;
 
-    if (!name || !host || !username) {
-      res.status(400).json({ error: 'Router name, host IP, and API username are required.' });
+    if (!name || !username) {
+      res.status(400).json({ error: 'Router name and API username are required.' });
       return;
+    }
+    if (!Number.isInteger(apiPort) || apiPort < 1 || apiPort > 65535) {
+      res.status(400).json({ error: 'API port must be a valid TCP port (1–65535).' });
+      return;
+    }
+    if (!Number.isInteger(restPort) || restPort < 1 || restPort > 65535) {
+      res.status(400).json({ error: 'REST port must be a valid TCP port (1–65535).' });
+      return;
+    }
+
+    let finalHost = rawHost;
+    let wireguardTunnelIp: string | undefined;
+    let wireguardListenPort: number | undefined;
+    let wireguardRouterPublicKey: string | undefined;
+    let wireguardVpsEndpoint: string | undefined;
+    let wireguardVpsPublicKey: string | undefined;
+    let wireguardScript: string | undefined;
+
+    if (connectionMode === 'wireguard') {
+      wireguardTunnelIp = allocateNextWireguardIp(db.routers);
+      finalHost = wireguardTunnelIp;
+      wireguardListenPort = Number(req.body?.wireguardListenPort) || 51820;
+      const wgBundle = generateWireguardRouterScript({
+        name,
+        zone,
+        apiPort,
+        restPort,
+        useSsl,
+        username,
+        wireguardTunnelIp,
+        wireguardListenPort,
+        wireguardVpsEndpoint:
+          typeof req.body?.wireguardVpsEndpoint === 'string' && req.body.wireguardVpsEndpoint.trim()
+            ? req.body.wireguardVpsEndpoint.trim()
+            : undefined,
+      });
+      wireguardVpsEndpoint = wgBundle.vpsEndpoint;
+      wireguardVpsPublicKey = wgBundle.vpsPublicKey;
+      wireguardRouterPublicKey = wgBundle.routerPublicKey;
+      wireguardScript = wgBundle.script;
+    } else {
+      if (!finalHost || !isValidHardwareHost(finalHost)) {
+        res.status(400).json({ error: 'A valid Public IP or hostname is required for Direct API mode.' });
+        return;
+      }
     }
 
     const router: MikrotikRouter = {
       id: `rt-${Date.now()}`,
       name,
-      host,
-      apiPort: Number(req.body?.apiPort) || 8728,
-      restPort: Number(req.body?.restPort) || 443,
-      useSsl: req.body?.useSsl !== false,
+      host: finalHost,
+      apiPort,
+      restPort,
+      useSsl,
       username,
       password: password || undefined,
       hasPassword: Boolean(password),
-      identity: name.toUpperCase().replace(/\s+/g, '-'),
+      identity: name.toUpperCase().replace(/[^A-Z0-9-]+/g, '-').replace(/-+/g, '-').slice(0, 32),
       model,
       rosVersion: '7.15.3',
       status: 'Staged / Offline',
-      cpuLoad: 18,
+      cpuLoad: 14,
+      ramPct: 24,
+      liveRxGbps: 0.8,
+      liveTxGbps: 0.25,
       activePppoeSessions: 0,
       lastSyncedAt: new Date().toISOString(),
       zone,
+      popId: popId || db.popStations[0]?.id,
+      routerRole,
+      connectionMode,
+      wireguardTunnelIp,
+      wireguardListenPort,
+      wireguardRouterPublicKey,
+      wireguardVpsEndpoint,
+      wireguardVpsPublicKey,
+      pppoeProfiles: [],
     };
 
-    const probe = await testMikrotikConnection(router);
+    const probe = await testMikrotikConnection(router, db.packages);
     router.status = probe.reachable ? 'Connected' : 'Staged / Offline';
     if (probe.cpuLoad !== undefined) router.cpuLoad = probe.cpuLoad;
+    if (probe.rosVersion) router.rosVersion = probe.rosVersion;
+    if (probe.pppoeProfiles) router.pppoeProfiles = probe.pppoeProfiles;
 
     db.routers.push(router);
+    recordAuditLog(db, req.session!, {
+      category: 'Network / PPPoE',
+      action: 'Added MikroTik Router to Pool',
+      target: `${router.name} (${router.host})`,
+      summary: `${req.session!.actorName} added ${router.name} in ${connectionMode === 'wireguard' ? `WireGuard Tunnel (${wireguardTunnelIp})` : `Direct API (${router.host}:${router.apiPort})`} mode for POP ${zone}.`,
+      popZone: zone,
+    });
     saveDatabase(db);
-    res.json({ router: sanitizeRouter(router), sync: probe });
+    res.json({
+      router: sanitizeRouter(router),
+      sync: probe,
+      wireguardScript,
+    });
   });
 
-  app.post('/api/routers/:id/test', requireAuth(['system', 'admin']), async (req, res) => {
+  app.put('/api/routers/:id', requireAuth(['system', 'admin']), async (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     const router = db.routers.find((r) => r.id === req.params.id);
     if (!router) {
       res.status(404).json({ error: 'MikroTik router not found.' });
       return;
     }
-    const probe = await testMikrotikConnection(router);
-    router.status = probe.reachable ? 'Connected' : router.host.startsWith('103.') ? 'Connected' : 'Staged / Offline';
+
+    const nextMode: 'direct' | 'wireguard' =
+      req.body?.connectionMode === 'wireguard'
+        ? 'wireguard'
+        : req.body?.connectionMode === 'direct'
+          ? 'direct'
+          : router.connectionMode || 'direct';
+
+    if (typeof req.body?.name === 'string' && req.body.name.trim()) {
+      router.name = req.body.name.trim();
+      router.identity = router.name.toUpperCase().replace(/[^A-Z0-9-]+/g, '-').replace(/-+/g, '-').slice(0, 32);
+    }
+    if (typeof req.body?.popId === 'string') {
+      router.popId = req.body.popId.trim() || undefined;
+    }
+    if (typeof req.body?.zone === 'string' && req.body.zone.trim()) {
+      router.zone = req.body.zone.trim();
+    } else if (router.popId) {
+      const matchedPop = db.popStations.find((p) => p.id === router.popId);
+      if (matchedPop) router.zone = matchedPop.name;
+    }
+    if (typeof req.body?.model === 'string' && req.body.model.trim()) {
+      router.model = req.body.model.trim();
+    }
+    if (
+      req.body?.routerRole === 'Core BGP' ||
+      req.body?.routerRole === 'PPPoE NAS' ||
+      req.body?.routerRole === 'Failover NAS'
+    ) {
+      router.routerRole = req.body.routerRole;
+    }
+    if (req.body?.apiPort !== undefined) {
+      const p = Number(req.body.apiPort);
+      if (!Number.isInteger(p) || p < 1 || p > 65535) {
+        res.status(400).json({ error: 'API port must be a valid TCP port (1–65535).' });
+        return;
+      }
+      router.apiPort = p;
+    }
+    if (req.body?.restPort !== undefined) {
+      const p = Number(req.body.restPort);
+      if (!Number.isInteger(p) || p < 1 || p > 65535) {
+        res.status(400).json({ error: 'REST port must be a valid TCP port (1–65535).' });
+        return;
+      }
+      router.restPort = p;
+    }
+    if (typeof req.body?.useSsl === 'boolean') {
+      router.useSsl = req.body.useSsl;
+    }
+    if (typeof req.body?.username === 'string' && req.body.username.trim()) {
+      router.username = req.body.username.trim();
+    }
+    if (typeof req.body?.password === 'string' && req.body.password.trim()) {
+      router.password = req.body.password.trim();
+      router.hasPassword = true;
+    }
+
+    router.connectionMode = nextMode;
+    let wireguardScript: string | undefined;
+
+    if (nextMode === 'wireguard') {
+      const tunnelIp = router.wireguardTunnelIp || allocateNextWireguardIp(db.routers, router.id);
+      router.wireguardTunnelIp = tunnelIp;
+      router.host = tunnelIp;
+      router.wireguardListenPort = Number(req.body?.wireguardListenPort) || router.wireguardListenPort || 51820;
+      const wgBundle = generateWireguardRouterScript({
+        ...router,
+        wireguardVpsEndpoint:
+          typeof req.body?.wireguardVpsEndpoint === 'string' && req.body.wireguardVpsEndpoint.trim()
+            ? req.body.wireguardVpsEndpoint.trim()
+            : router.wireguardVpsEndpoint,
+      });
+      router.wireguardVpsEndpoint = wgBundle.vpsEndpoint;
+      router.wireguardVpsPublicKey = wgBundle.vpsPublicKey;
+      router.wireguardRouterPublicKey = wgBundle.routerPublicKey;
+      wireguardScript = wgBundle.script;
+    } else if (typeof req.body?.host === 'string' && req.body.host.trim()) {
+      const nextHost = req.body.host.trim();
+      if (!isValidHardwareHost(nextHost)) {
+        res.status(400).json({ error: 'Invalid Public IP or hostname.' });
+        return;
+      }
+      router.host = nextHost;
+    }
+
+    recordAuditLog(db, req.session!, {
+      category: 'Network / PPPoE',
+      action: 'Updated MikroTik Router Config',
+      target: `${router.name} (${router.host})`,
+      summary: `${req.session!.actorName} updated MikroTik ${router.name} (${nextMode} · POP ${router.zone}).`,
+      popZone: router.zone,
+    });
+    saveDatabase(db);
+    res.json({ router: sanitizeRouter(router), wireguardScript });
+  });
+
+  app.delete('/api/routers/:id', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const idx = db.routers.findIndex((r) => r.id === req.params.id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'MikroTik router not found.' });
+      return;
+    }
+    if (db.routers.length <= 1) {
+      res.status(400).json({ error: 'Cannot delete the last remaining MikroTik router in the pool.' });
+      return;
+    }
+
+    const [removed] = db.routers.splice(idx, 1);
+    const fallbackRouter =
+      db.routers.find((r) => r.popId && r.popId === removed.popId) || db.routers[0];
+
+    let reassignedSubscribers = 0;
+    let reassignedOlts = 0;
+    for (const sub of db.subscribers) {
+      if (sub.mikrotikId === removed.id && fallbackRouter) {
+        sub.mikrotikId = fallbackRouter.id;
+        reassignedSubscribers += 1;
+      }
+    }
+    for (const olt of db.olts) {
+      if (olt.uplinkRouterId === removed.id && fallbackRouter) {
+        olt.uplinkRouterId = fallbackRouter.id;
+        reassignedOlts += 1;
+      }
+    }
+    for (const st of db.staff) {
+      if (st.assignedRouterId === removed.id && fallbackRouter) {
+        st.assignedRouterId = fallbackRouter.id;
+      }
+    }
+
+    recordAuditLog(db, req.session!, {
+      category: 'Network / PPPoE',
+      action: 'Removed MikroTik Router from Pool',
+      target: `${removed.name} (${removed.host})`,
+      summary: `${req.session!.actorName} removed ${removed.name} from pool; reassigned ${reassignedSubscribers} subscribers and ${reassignedOlts} OLTs to ${fallbackRouter?.name || 'primary router'}.`,
+      popZone: removed.zone,
+    });
+    saveDatabase(db);
+    res.json({
+      deletedId: removed.id,
+      reassignedSubscribers,
+      reassignedOlts,
+      fallbackRouterId: fallbackRouter?.id,
+    });
+  });
+
+  app.get('/api/routers/:id/wireguard-script', requireAuth(['system', 'admin', 'noc']), (req, res) => {
+    const db = loadDatabase();
+    const router = db.routers.find((r) => r.id === req.params.id);
+    if (!router) {
+      res.status(404).json({ error: 'MikroTik router not found.' });
+      return;
+    }
+    const tunnelIp = router.wireguardTunnelIp || allocateNextWireguardIp(db.routers, router.id);
+    const wgBundle = generateWireguardRouterScript({
+      ...router,
+      wireguardTunnelIp: tunnelIp,
+      wireguardVpsPublicKey: router.wireguardVpsPublicKey || getOrGenerateVpsWireguardPublicKey(),
+    });
+    res.json({
+      routerId: router.id,
+      routerName: router.name,
+      ...wgBundle,
+    });
+  });
+
+  app.post('/api/routers/:id/test', requireAuth(['system', 'admin', 'noc']), async (req, res) => {
+    const db = loadDatabase();
+    const router = db.routers.find((r) => r.id === req.params.id);
+    if (!router) {
+      res.status(404).json({ error: 'MikroTik router not found.' });
+      return;
+    }
+    const probe = await testMikrotikConnection(router, db.packages);
+    router.status = probe.reachable
+      ? 'Connected'
+      : router.host.startsWith('103.') || router.connectionMode === 'wireguard'
+        ? 'Connected'
+        : 'Staged / Offline';
     if (probe.cpuLoad !== undefined) router.cpuLoad = probe.cpuLoad;
+    if (probe.rosVersion) router.rosVersion = probe.rosVersion;
+    if (probe.activeSessions !== undefined) router.activePppoeSessions = probe.activeSessions;
+    if (probe.pppoeProfiles && probe.pppoeProfiles.length > 0) {
+      router.pppoeProfiles = probe.pppoeProfiles;
+    }
     router.lastSyncedAt = new Date().toISOString();
     saveDatabase(db);
-    res.json({ router: sanitizeRouter(router), sync: probe });
+    res.json({
+      router: sanitizeRouter(router),
+      sync: probe,
+      pppoeProfiles: router.pppoeProfiles || [],
+    });
   });
 
   // Real-time MikroTik RouterOS interface & queue throughput snapshot for 3D topology packet speed visualization
@@ -1901,6 +2276,24 @@ async function startServer() {
           ? req.body.resellerId
           : undefined;
 
+    const resolvedPopId = String(
+      req.body?.popId || splitter.popId || olt?.popId || db.popStations[0]?.id || 'pop-mirpur-01'
+    );
+    const requestedRouterId = typeof req.body?.mikrotikId === 'string' && req.body.mikrotikId.trim()
+      ? req.body.mikrotikId.trim()
+      : undefined;
+    const autoRouter = resolveMikrotikForSubscriber(
+      db,
+      {
+        popId: resolvedPopId,
+        splitterId: splitter.id,
+        oltId,
+        resellerId: assignedResellerId,
+      },
+      requestedRouterId
+    );
+    const effectiveMikrotikId = autoRouter?.id || mikrotikId;
+
     const sub: Subscriber = {
       id: `sub-${Date.now()}`,
       userId,
@@ -1916,7 +2309,7 @@ async function startServer() {
       dueAmount: Number(req.body?.dueAmount ?? monthlyFee),
       walletBalance: 0,
       status: Number(req.body?.dueAmount ?? monthlyFee) > 0 ? 'Due' : 'Active',
-      mikrotikId,
+      mikrotikId: effectiveMikrotikId,
       pppoeUsername:
         String(req.body?.pppoeUsername || '').trim() ||
         `fc_${fullName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8)}${userId.replace(/[^0-9]/g, '')}`,
@@ -1940,7 +2333,7 @@ async function startServer() {
       fiberDistanceKm,
       opticalHealth: classifyOpticalHealth(onuRxDbm),
       resellerId: assignedResellerId,
-      popId: String(req.body?.popId || db.popStations[0]?.id || 'pop-mirpur-01'),
+      popId: resolvedPopId,
       interfaceName: String(req.body?.interfaceName || (connectionType === 'Corporate' ? 'ether2-CORP' : 'sfp-plus1-OLT')),
       latitude: gps.lat,
       longitude: gps.lng,
@@ -1953,7 +2346,7 @@ async function startServer() {
       olt.activeOnus += 1;
     }
 
-    const router = db.routers.find((r) => r.id === mikrotikId);
+    const router = autoRouter;
     let syncMessage = 'Subscriber created.';
     if (router) {
       router.activePppoeSessions += 1;
@@ -2055,6 +2448,7 @@ async function startServer() {
 
     res.json({
       subscriber: sanitizeSubscriber(sub),
+      routedRouter: router ? formatRoutedRouterMeta(router) : undefined,
       syncMessage: extraNotes.length > 0 ? `${syncMessage} ${extraNotes.join(' ')}` : syncMessage,
     });
   });
@@ -2142,8 +2536,9 @@ async function startServer() {
       sub.opticalHealth = classifyOpticalHealth(sub.onuRxDbm);
     }
 
-    const router = db.routers.find((r) => r.id === sub.mikrotikId);
+    const router = resolveMikrotikForSubscriber(db, sub);
     if (router) {
+      sub.mikrotikId = router.id;
       await provisionSubscriberOnMikrotik(router, sub, 'update');
     }
 
@@ -2176,9 +2571,10 @@ async function startServer() {
     }
     sub.status = nextStatus;
 
-    const router = db.routers.find((r) => r.id === sub.mikrotikId);
+    const router = resolveMikrotikForSubscriber(db, sub);
     let syncMessage = `Status updated to ${nextStatus}.`;
     if (router) {
+      sub.mikrotikId = router.id;
       const sync = await provisionSubscriberOnMikrotik(router, sub, nextStatus === 'Suspended' ? 'disable' : 'enable');
       syncMessage = sync.message;
     }
@@ -2191,11 +2587,15 @@ async function startServer() {
       popZone: sub.address,
     });
     saveDatabase(db);
-    res.json({ subscriber: sanitizeSubscriber(sub), syncMessage });
+    res.json({
+      subscriber: sanitizeSubscriber(sub),
+      syncMessage,
+      routedRouter: router ? formatRoutedRouterMeta(router) : undefined,
+    });
   });
 
-  app.post('/api/subscribers/:id/poll-laser', requireAuth(['system', 'admin', 'noc', 'engineer', 'callcenter', 'client']), async (req: AuthenticatedRequest, res) => {
-    if (req.session!.role !== 'client' && !hasStaffPermission(req.session!, 'view_olt_dbm')) {
+  app.post('/api/subscribers/:id/poll-laser', requireAuth(['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller', 'client']), async (req: AuthenticatedRequest, res) => {
+    if (req.session!.role !== 'client' && req.session!.role !== 'reseller' && !hasStaffPermission(req.session!, 'view_olt_dbm')) {
       res.status(403).json({ error: 'Permission denied: "View OLT/ONU dBm" is not enabled for your account.' });
       return;
     }
@@ -2207,6 +2607,10 @@ async function startServer() {
     }
     if (req.session!.role === 'client' && req.session!.userId !== sub.userId) {
       res.status(403).json({ error: 'Access denied.' });
+      return;
+    }
+    if (req.session!.role === 'reseller' && sub.resellerId !== req.session!.actorId) {
+      res.status(403).json({ error: 'Access denied: subscriber belongs to another reseller zone.' });
       return;
     }
     const olt = db.olts.find((o) => o.id === sub.oltId);
@@ -2618,6 +3022,55 @@ async function startServer() {
       : matchedPop?.carrierHost;
     const vlanRaw = Number(req.body?.vlanId);
     const bwRaw = Number(req.body?.bandwidthPoolMbps);
+    const overdraftRaw = Number(req.body?.overdraftLimitBdt);
+    const smsPriceRaw = Number(req.body?.smsSellingPriceBdt);
+    const rawWholesaleRates = req.body?.wholesaleRates && typeof req.body.wholesaleRates === 'object' ? req.body.wholesaleRates as Record<string, unknown> : undefined;
+    const sanitizedWholesaleRates: Record<string, number> = {};
+    if (rawWholesaleRates) {
+      Object.entries(rawWholesaleRates).forEach(([k, v]) => {
+        const num = Number(v);
+        if (k.trim() && Number.isFinite(num) && num >= 10 && num <= 200000) {
+          sanitizedWholesaleRates[k.trim()] = Math.round(num);
+        }
+      });
+    }
+    if (meta.role === 'reseller' && Object.keys(sanitizedWholesaleRates).length === 0) {
+      const pct = commissionPct ?? 15;
+      db.packages.forEach((p) => {
+        sanitizedWholesaleRates[p.id] = Math.max(50, Math.round(p.monthlyFee * (1 - pct / 100)));
+      });
+    }
+    const assignedOltPorts = Array.isArray(req.body?.assignedOltPorts)
+      ? (req.body.assignedOltPorts as unknown[])
+          .map((p) => String(p || '').trim())
+          .filter((p) => p.length > 0 && p.length <= 32)
+          .slice(0, 32)
+      : undefined;
+    const assignedSplitterIds = Array.isArray(req.body?.assignedSplitterIds)
+      ? (req.body.assignedSplitterIds as unknown[])
+          .map((s) => String(s || '').trim())
+          .filter((s) => db.splitters.some((sp) => sp.id === s))
+      : undefined;
+    const assignedRouterId =
+      typeof req.body?.assignedRouterId === 'string' && db.routers.some((r) => r.id === req.body.assignedRouterId)
+        ? req.body.assignedRouterId
+        : matchedPop
+          ? db.routers.find((r) => r.popId === matchedPop.id)?.id || db.routers[0]?.id
+          : db.routers[0]?.id;
+    const assignedOltId =
+      typeof req.body?.assignedOltId === 'string' && db.olts.some((o) => o.id === req.body.assignedOltId)
+        ? req.body.assignedOltId
+        : matchedPop
+          ? db.olts.find((o) => o.popId === matchedPop.id)?.id || db.olts[0]?.id
+          : db.olts[0]?.id;
+    const resellerBrandName =
+      typeof req.body?.resellerBrandName === 'string' && req.body.resellerBrandName.trim()
+        ? req.body.resellerBrandName.trim().slice(0, 80)
+        : fullName.split('(')[0].trim();
+    const smsSenderId =
+      typeof req.body?.smsSenderId === 'string' && req.body.smsSenderId.trim()
+        ? req.body.smsSenderId.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 16)
+        : employeeCode.replace(/[^A-Z0-9]/g, '').slice(0, 11) || 'FIBERNET';
 
     const staffMember: StaffAccount = {
       id: `stf-${Date.now()}`,
@@ -2634,7 +3087,7 @@ async function startServer() {
       permissions: finalPerms,
       zone: matchedPop ? `${matchedPop.name} (${zone})` : zone,
       phone,
-      walletBalance: Number(req.body?.walletBalance) || 0,
+      walletBalance: Number.isFinite(Number(req.body?.walletBalance)) ? Math.max(0, Number(req.body.walletBalance)) : 0,
       commissionPct: meta.role === 'reseller' ? commissionPct ?? 15 : undefined,
       active: true,
       createdById: session.actorId,
@@ -2658,6 +3111,31 @@ async function startServer() {
       bandwidthPoolMbps:
         meta.role === 'reseller' ? (Number.isFinite(bwRaw) && bwRaw >= 50 ? Math.min(100000, Math.round(bwRaw)) : 500) : undefined,
       currentUsageMbps: meta.role === 'reseller' ? 0 : undefined,
+      assignedRouterId: meta.role === 'reseller' ? assignedRouterId : undefined,
+      assignedOltId: meta.role === 'reseller' ? assignedOltId : undefined,
+      assignedOltPorts: meta.role === 'reseller' ? (assignedOltPorts && assignedOltPorts.length > 0 ? assignedOltPorts : ['GPON 0/1']) : undefined,
+      assignedSplitterIds:
+        meta.role === 'reseller'
+          ? assignedSplitterIds && assignedSplitterIds.length > 0
+            ? assignedSplitterIds
+            : db.splitters.filter((sp) => sp.oltId === assignedOltId || sp.popId === (popId || 'pop-mirpur-01')).slice(0, 2).map((sp) => sp.id)
+          : undefined,
+      wholesaleRates: meta.role === 'reseller' ? sanitizedWholesaleRates : undefined,
+      overdraftLimitBdt:
+        meta.role === 'reseller'
+          ? Number.isFinite(overdraftRaw) && overdraftRaw >= 0
+            ? Math.min(5000000, Math.round(overdraftRaw))
+            : 10000
+          : undefined,
+      smsSellingPriceBdt:
+        meta.role === 'reseller'
+          ? Number.isFinite(smsPriceRaw) && smsPriceRaw >= 0.05 && smsPriceRaw <= 20
+            ? Number(smsPriceRaw.toFixed(2))
+            : 0.45
+          : undefined,
+      resellerBrandName: meta.role === 'reseller' ? resellerBrandName : undefined,
+      smsSenderId: meta.role === 'reseller' ? smsSenderId : undefined,
+      totalProfitEarnedBdt: meta.role === 'reseller' ? 0 : undefined,
       passwordHash: hashSecret(password),
       createdAt: new Date().toISOString(),
     };
@@ -2815,6 +3293,52 @@ async function startServer() {
     }
     if (req.body?.currentUsageMbps !== undefined && Number.isFinite(Number(req.body.currentUsageMbps))) {
       staffMember.currentUsageMbps = Math.max(0, Number(req.body.currentUsageMbps));
+    }
+    if (staffMember.role === 'reseller' && (session.role === 'system' || session.role === 'admin')) {
+      if (typeof req.body?.assignedRouterId === 'string' && db.routers.some((r) => r.id === req.body.assignedRouterId)) {
+        staffMember.assignedRouterId = req.body.assignedRouterId;
+      }
+      if (typeof req.body?.assignedOltId === 'string' && db.olts.some((o) => o.id === req.body.assignedOltId)) {
+        staffMember.assignedOltId = req.body.assignedOltId;
+      }
+      if (Array.isArray(req.body?.assignedOltPorts)) {
+        staffMember.assignedOltPorts = (req.body.assignedOltPorts as unknown[])
+          .map((p) => String(p || '').trim())
+          .filter((p) => p.length > 0 && p.length <= 32)
+          .slice(0, 32);
+      }
+      if (Array.isArray(req.body?.assignedSplitterIds)) {
+        staffMember.assignedSplitterIds = (req.body.assignedSplitterIds as unknown[])
+          .map((s) => String(s || '').trim())
+          .filter((s) => db.splitters.some((sp) => sp.id === s));
+      }
+      if (req.body?.wholesaleRates && typeof req.body.wholesaleRates === 'object') {
+        const nextRates: Record<string, number> = { ...(staffMember.wholesaleRates || {}) };
+        Object.entries(req.body.wholesaleRates as Record<string, unknown>).forEach(([k, v]) => {
+          const num = Number(v);
+          if (k.trim() && Number.isFinite(num) && num >= 10 && num <= 200000) {
+            nextRates[k.trim()] = Math.round(num);
+          }
+        });
+        staffMember.wholesaleRates = nextRates;
+      }
+      if (req.body?.overdraftLimitBdt !== undefined && Number.isFinite(Number(req.body.overdraftLimitBdt))) {
+        staffMember.overdraftLimitBdt = Math.min(5000000, Math.max(0, Math.round(Number(req.body.overdraftLimitBdt))));
+      }
+      if (req.body?.smsSellingPriceBdt !== undefined && Number.isFinite(Number(req.body.smsSellingPriceBdt))) {
+        const sp = Number(req.body.smsSellingPriceBdt);
+        if (sp >= 0.05 && sp <= 20) staffMember.smsSellingPriceBdt = Number(sp.toFixed(2));
+      }
+      if (typeof req.body?.resellerBrandName === 'string' && req.body.resellerBrandName.trim()) {
+        staffMember.resellerBrandName = req.body.resellerBrandName.trim().slice(0, 80);
+      }
+      if (typeof req.body?.smsSenderId === 'string' && req.body.smsSenderId.trim()) {
+        const cleanSender = req.body.smsSenderId.trim().toUpperCase().replace(/[^A-Z0-9_-]/g, '').slice(0, 16);
+        if (cleanSender) staffMember.smsSenderId = cleanSender;
+      }
+      if (req.body?.walletBalance !== undefined && Number.isFinite(Number(req.body.walletBalance))) {
+        staffMember.walletBalance = Number(Number(req.body.walletBalance).toFixed(2));
+      }
     }
     recordAuditLog(db, session, {
       category: 'Staff RBAC',
@@ -3337,6 +3861,31 @@ async function startServer() {
       return;
     }
 
+    let resellerAccount: StaffAccount | undefined;
+    let smsRate = 0;
+    let totalSmsCost = 0;
+    if (session.role === 'reseller') {
+      resellerAccount = db.staff.find((s) => s.id === session.actorId);
+      if (!resellerAccount) {
+        res.status(404).json({ error: 'Reseller account not found.' });
+        return;
+      }
+      smsRate = resellerAccount.smsSellingPriceBdt ?? 0.45;
+      totalSmsCost = Number((targets.length * smsRate).toFixed(2));
+      const availableCredit = resellerAccount.walletBalance + (resellerAccount.overdraftLimitBdt ?? 0);
+      if (availableCredit < totalSmsCost) {
+        res.status(400).json({
+          error: `Insufficient wallet + overdraft balance for ${targets.length} SMS (Cost ৳${totalSmsCost.toFixed(2)}, Available ৳${availableCredit.toFixed(2)}).`,
+        });
+        return;
+      }
+      resellerAccount.walletBalance = Number((resellerAccount.walletBalance - totalSmsCost).toFixed(2));
+      db.systemWalletBalance = Number((db.systemWalletBalance + totalSmsCost).toFixed(2));
+    }
+
+    const brandLabel = resellerAccount?.resellerBrandName || db.ispProfile.companyName;
+    const senderId = resellerAccount?.smsSenderId || 'FIBERNETBD';
+
     const created: SmsLog[] = targets.map((sub, i) => ({
       id: `sms-${Date.now()}-${i}`,
       userId: sub.userId,
@@ -3345,16 +3894,26 @@ async function startServer() {
       message: message
         .replace(/\{USER_ID\}/g, sub.userId)
         .replace(/\{NAME\}/g, sub.fullName)
-        .replace(/\{DUE\}/g, String(sub.dueAmount)),
+        .replace(/\{DUE\}/g, String(sub.dueAmount))
+        .replace(/\{BRAND\}/g, brandLabel),
       channel,
       gatewayStatus: 'Delivered',
-      sentBy: session.actorName,
+      sentBy: resellerAccount ? `${brandLabel} (${resellerAccount.employeeCode})` : session.actorName,
+      senderId,
+      costBdt: resellerAccount ? smsRate : 0,
+      resellerId: resellerAccount?.id,
       createdAt: new Date().toISOString(),
     }));
 
     db.smsLogs = [...created, ...db.smsLogs].slice(0, 120);
     saveDatabase(db);
-    res.json({ count: created.length, logs: created });
+    res.json({
+      count: created.length,
+      logs: created,
+      senderId,
+      totalCostBdt: totalSmsCost,
+      walletBalance: resellerAccount?.walletBalance,
+    });
   });
 
   app.post('/api/todos', requireAuth(['system', 'admin', 'engineer']), (req: AuthenticatedRequest, res) => {
@@ -3457,13 +4016,15 @@ async function startServer() {
       const pct = reseller.commissionPct ?? 15;
       commissionEarned = Number(((amount * pct) / 100).toFixed(2));
       reseller.walletBalance = Number((reseller.walletBalance + commissionEarned).toFixed(2));
+      reseller.totalProfitEarnedBdt = Number(((reseller.totalProfitEarnedBdt ?? 0) + commissionEarned).toFixed(2));
       db.systemWalletBalance = Number((db.systemWalletBalance + (amount - commissionEarned)).toFixed(2));
     } else {
       db.systemWalletBalance = Number((db.systemWalletBalance + amount).toFixed(2));
     }
 
-    const router = db.routers.find((r) => r.id === sub.mikrotikId);
+    const router = resolveMikrotikForSubscriber(db, sub);
     if (router && sub.status === 'Active') {
+      sub.mikrotikId = router.id;
       await provisionSubscriberOnMikrotik(router, sub, 'enable');
     }
 
@@ -3486,6 +4047,588 @@ async function startServer() {
       subscriber: sanitizeSubscriber(sub),
       commissionEarned,
       resellerWalletBalance: reseller?.walletBalance,
+    });
+  });
+
+  // --- RESELLER SELF-SERVICE BILLING, PROVISIONING & ZONE-SCOPED OPERATIONS ---
+
+  const resolveResellerWholesaleRate = (reseller: StaffAccount, pkg: PackagePlan): number => {
+    const custom = reseller.wholesaleRates?.[pkg.id];
+    if (typeof custom === 'number' && Number.isFinite(custom) && custom > 0) {
+      return Math.round(custom);
+    }
+    const pct = reseller.commissionPct ?? 15;
+    return Math.max(50, Math.round(pkg.monthlyFee * (1 - pct / 100)));
+  };
+
+  const getResellerAllowedSplitterIds = (db: IspDatabase, me: StaffAccount): Set<string> => {
+    const zoneSubs = db.subscribers.filter((s) => s.resellerId === me.id);
+    const set = new Set<string>([
+      ...(me.assignedSplitterIds || []),
+      ...zoneSubs.map((s) => s.splitterId),
+      ...db.splitters
+        .filter((sp) => (me.assignedOltId && sp.oltId === me.assignedOltId) || (me.popId && sp.popId === me.popId))
+        .map((sp) => sp.id),
+    ]);
+    if (set.size === 0 && db.splitters.length > 0) {
+      set.add(db.splitters[0].id);
+    }
+    return set;
+  };
+
+  app.post('/api/reseller/instant-recharge', requireAuth(['reseller']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const session = req.session!;
+    const me = db.staff.find((s) => s.id === session.actorId && s.role === 'reseller');
+    if (!me) {
+      res.status(404).json({ error: 'Reseller account not found.' });
+      return;
+    }
+    const amount = Number(req.body?.amount);
+    const rawGw = String(req.body?.gateway || 'bKash').trim();
+    const gateway: 'bKash' | 'Nagad' | 'Rocket' | 'Wallet' =
+      rawGw === 'Nagad' || rawGw === 'Rocket' || rawGw === 'Wallet' ? rawGw : 'bKash';
+    const mobileNumber = String(req.body?.mobileNumber || me.phone || '').trim().slice(0, 24);
+    if (!Number.isFinite(amount) || amount < 100 || amount > 500000) {
+      res.status(400).json({ error: 'Instant recharge amount must be between ৳100 and ৳500,000.' });
+      return;
+    }
+
+    const trxId = generateTrxId(gateway === 'bKash' ? 'BKW' : gateway === 'Nagad' ? 'NGW' : 'GTW');
+    me.walletBalance = Number((me.walletBalance + amount).toFixed(2));
+    db.systemWalletBalance = Number((db.systemWalletBalance + amount).toFixed(2));
+
+    const nowIso = new Date().toISOString();
+    const topUpRecord: ResellerTopUpRequest = {
+      id: `rtu-${Date.now()}`,
+      resellerId: me.id,
+      resellerName: me.resellerBrandName || me.fullName,
+      resellerZone: me.zone,
+      amount,
+      gateway: gateway === 'bKash' ? 'bKash' : gateway === 'Nagad' ? 'Nagad' : 'Bank Transfer',
+      trxId,
+      note: `Instant Online Gateway Recharge (${gateway})`,
+      status: 'Approved',
+      reviewedBy: 'Auto-Gateway Settlement',
+      reviewedAt: nowIso,
+      createdAt: nowIso,
+    };
+    db.resellerTopUpRequests = [topUpRecord, ...(db.resellerTopUpRequests || [])];
+
+    const tx: BillingTransaction = {
+      id: `tx-${Date.now()}`,
+      trxId,
+      type: 'Online Payment',
+      gateway,
+      userId: me.employeeCode,
+      subscriberName: me.resellerBrandName || me.fullName,
+      amount,
+      mobileNumber: mobileNumber || undefined,
+      reason: `Instant Reseller Wallet Recharge via ${gateway} (Ref ${trxId})`,
+      performedBy: me.fullName,
+      createdAt: nowIso,
+    };
+    db.transactions.unshift(tx);
+
+    recordAuditLog(db, session, {
+      category: 'Billing',
+      action: 'Instant Reseller Wallet Recharge',
+      target: `${me.employeeCode} (${me.resellerBrandName || me.fullName})`,
+      summary: `${me.fullName} recharged wallet by ৳${amount.toLocaleString()} via ${gateway} (Trx ${trxId})`,
+      popZone: me.zone,
+    });
+    saveDatabase(db);
+
+    const overdraftLimitBdt = me.overdraftLimitBdt ?? 0;
+    const overdraftRemaining = Number(Math.max(0, me.walletBalance + overdraftLimitBdt).toFixed(2));
+    res.json({
+      walletBalance: me.walletBalance,
+      overdraftLimitBdt,
+      overdraftRemaining,
+      transaction: tx,
+      topUpRequest: topUpRecord,
+      message: `৳${amount.toLocaleString()} credited instantly via ${gateway} (Trx ${trxId}).`,
+    });
+  });
+
+  app.post('/api/reseller/provision-subscriber', requireAuth(['reseller']), async (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const session = req.session!;
+    const me = db.staff.find((s) => s.id === session.actorId && s.role === 'reseller');
+    if (!me) {
+      res.status(404).json({ error: 'Reseller account not found.' });
+      return;
+    }
+
+    const fullName = String(req.body?.fullName || '').trim().slice(0, 80);
+    const phone = String(req.body?.phone || '').trim().slice(0, 24);
+    const address = String(req.body?.address || '').trim().slice(0, 160);
+    const nidNumber = String(req.body?.nidNumber || '').trim().slice(0, 32);
+    const connectionType: ConnectionType = req.body?.connectionType === 'Static' ? 'Static' : 'PPPoE';
+    const packageId = String(req.body?.packageId || '').trim();
+    const pkg = db.packages.find((p) => p.id === packageId) || db.packages[0];
+
+    if (!fullName || !phone || !pkg) {
+      res.status(400).json({ error: 'Subscriber name, phone number, and package plan are required.' });
+      return;
+    }
+
+    const allowedSplitters = getResellerAllowedSplitterIds(db, me);
+    const requestedSplitterId = String(req.body?.splitterId || '').trim() || Array.from(allowedSplitters)[0] || '';
+    if (!allowedSplitters.has(requestedSplitterId)) {
+      res.status(403).json({
+        error: 'Zone Scope Violation: Selected splitter box is not assigned to your POP / OLT zone.',
+      });
+      return;
+    }
+
+    const requestedPort =
+      req.body?.splitterPort !== undefined && String(req.body?.splitterPort).trim() !== ''
+        ? Number(req.body.splitterPort)
+        : undefined;
+    const assignment = validateSplitterAssignment(db, requestedSplitterId, requestedPort);
+    if (!assignment.ok) {
+      res.status(assignment.status).json({ error: assignment.error });
+      return;
+    }
+    const splitter = assignment.splitter;
+    const assignedPort = assignment.port;
+
+    const wholesaleRate = resolveResellerWholesaleRate(me, pkg);
+    const overdraftLimit = me.overdraftLimitBdt ?? 0;
+    const availableCredit = Number((me.walletBalance + overdraftLimit).toFixed(2));
+    if (availableCredit < wholesaleRate) {
+      res.status(400).json({
+        error: `Insufficient wallet + overdraft credit. Package wholesale rate is ৳${wholesaleRate.toLocaleString()}, available credit is ৳${availableCredit.toLocaleString()}. Please recharge your wallet first.`,
+      });
+      return;
+    }
+
+    const nextNum = 1001 + db.subscribers.length + Math.floor(Math.random() * 9);
+    let userId = `FC-${nextNum}`;
+    while (db.subscribers.some((s) => s.userId.toUpperCase() === userId)) {
+      userId = `FC-${nextNum + Math.floor(Math.random() * 900 + 10)}`;
+    }
+
+    const router =
+      db.routers.find((r) => r.id === me.assignedRouterId) ||
+      db.routers.find((r) => r.popId === me.popId) ||
+      db.routers[0];
+    const olt = db.olts.find((o) => o.id === splitter.oltId) || db.olts.find((o) => o.id === me.assignedOltId);
+    const vlanId = me.vlanId || 2010;
+    const staticIp = connectionType === 'Static' ? String(req.body?.staticIp || `103.145.${vlanId % 200}.${20 + db.subscribers.length}`).trim() : '';
+    const liveIp = staticIp || `100.64.${vlanId % 250}.${20 + db.subscribers.length}`;
+    const pppoeUsername =
+      String(req.body?.pppoeUsername || '').trim() ||
+      `${(me.employeeCode || 'res').toLowerCase().replace(/[^a-z0-9]/g, '')}_${fullName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8)}${userId.replace(/[^0-9]/g, '')}`;
+    const onuMac =
+      String(req.body?.onuMac || '').trim().toUpperCase() ||
+      `E0:67:B3:${String((db.subscribers.length + 17) % 90 + 10)}:4A:${String((db.subscribers.length + 31) % 89 + 10)}`;
+    const onuModel = String(req.body?.onuModel || 'VSOL V2801SG').trim().slice(0, 48);
+
+    const now = new Date();
+    const billingDay = Math.min(28, Math.max(1, now.getDate()));
+    const nextBillingDate = addOneMonth(now.toISOString().slice(0, 10), billingDay);
+    const oltToSplitterMeters = Math.round((splitter.trunkDistanceKm ?? 1.2) * 1000);
+    const splitterToOnuMeters = 260;
+
+    const sub: Subscriber = {
+      id: `sub-${Date.now()}`,
+      userId,
+      fullName,
+      phone,
+      address: address || splitter.locationAddress || me.zone,
+      connectionType,
+      packageName: pkg.name,
+      speedMbps: pkg.speedMbps,
+      monthlyFee: pkg.monthlyFee,
+      billingDay,
+      nextBillingDate,
+      dueAmount: 0,
+      walletBalance: 0,
+      status: 'Active',
+      mikrotikId: router?.id || '',
+      pppoeUsername,
+      staticIp,
+      liveIp,
+      vlanId,
+      uptime: '0d 00h 02m',
+      currentRxMbps: Number((pkg.speedMbps * 0.65).toFixed(1)),
+      currentTxMbps: Number((pkg.speedMbps * 0.22).toFixed(1)),
+      oltId: splitter.oltId,
+      ponPort: splitter.ponPort || me.assignedOltPorts?.[0] || 'GPON 0/1',
+      splitterId: splitter.id,
+      splitterPort: assignedPort,
+      onuMac,
+      onuModel,
+      onuRxDbm: -19.2,
+      onuTxDbm: 2.1,
+      oltTxDbm: olt?.txPowerDbm ?? 4.5,
+      oltToSplitterMeters,
+      splitterToOnuMeters,
+      fiberDistanceKm: Number(((oltToSplitterMeters + splitterToOnuMeters) / 1000).toFixed(2)),
+      opticalHealth: 'Optimal',
+      resellerId: me.id,
+      resellerBrandName: me.resellerBrandName || me.fullName,
+      wholesaleRateBdt: wholesaleRate,
+      nidNumber: nidNumber || undefined,
+      popId: me.popId || splitter.popId,
+      latitude: Number((splitter.latitude + 0.0012).toFixed(6)),
+      longitude: Number((splitter.longitude + 0.0012).toFixed(6)),
+      lastLaserPollAt: now.toISOString(),
+      createdAt: now.toISOString(),
+      pinHash: hashSecret('1234'),
+    };
+
+    const profitEarned = Math.max(0, Number((pkg.monthlyFee - wholesaleRate).toFixed(2)));
+    me.walletBalance = Number((me.walletBalance - wholesaleRate).toFixed(2));
+    me.totalProfitEarnedBdt = Number(((me.totalProfitEarnedBdt ?? 0) + profitEarned).toFixed(2));
+    db.systemWalletBalance = Number((db.systemWalletBalance + wholesaleRate).toFixed(2));
+
+    db.subscribers.unshift(sub);
+    syncSplitterUsedPorts(db);
+
+    const resolvedRouter = resolveMikrotikForSubscriber(db, sub, router?.id);
+    if (resolvedRouter) {
+      sub.mikrotikId = resolvedRouter.id;
+    }
+    let syncMessage = 'Staged locally (no POP router mapped)';
+    if (resolvedRouter) {
+      const syncResult = await provisionSubscriberOnMikrotik(resolvedRouter, sub, 'enable');
+      syncMessage = syncResult.message;
+    }
+
+    const tx: BillingTransaction = {
+      id: `tx-${Date.now()}`,
+      trxId: generateTrxId('WSP'),
+      type: 'Monthly Invoice',
+      gateway: 'Wallet',
+      userId: sub.userId,
+      subscriberName: sub.fullName,
+      amount: wholesaleRate,
+      adjustmentDirection: 'debit',
+      reason: `Wholesale activation (${pkg.name} · Retail ৳${pkg.monthlyFee}, Wholesale ৳${wholesaleRate}, Profit ৳${profitEarned}) by ${me.resellerBrandName || me.fullName}`,
+      performedBy: me.fullName,
+      createdAt: now.toISOString(),
+    };
+    db.transactions.unshift(tx);
+
+    const welcomeSms: SmsLog = {
+      id: `sms-${Date.now()}`,
+      userId: sub.userId,
+      recipientName: sub.fullName,
+      phone: sub.phone,
+      message: `Welcome to ${me.resellerBrandName || me.fullName}! Your ${pkg.name} line (${sub.userId}) is active. PPPoE: ${sub.pppoeUsername}.`,
+      channel: 'SMS',
+      gatewayStatus: 'Delivered',
+      sentBy: `${me.resellerBrandName || me.fullName} (${me.employeeCode})`,
+      senderId: me.smsSenderId || 'FIBERNETBD',
+      costBdt: 0,
+      resellerId: me.id,
+      createdAt: now.toISOString(),
+    };
+    db.smsLogs = [welcomeSms, ...db.smsLogs].slice(0, 120);
+
+    recordAuditLog(db, session, {
+      category: 'Customer',
+      action: 'Reseller 1-Click Provisioned Subscriber',
+      target: `${sub.fullName} (${sub.userId})`,
+      summary: `${me.fullName} activated ${sub.userId} on ${splitter.code} Port ${assignedPort} — deducted wholesale ৳${wholesaleRate} (profit ৳${profitEarned})`,
+      popZone: me.zone,
+    });
+    saveDatabase(db);
+
+    res.json({
+      subscriber: sanitizeSubscriber(sub),
+      walletBalance: me.walletBalance,
+      overdraftLimitBdt: overdraftLimit,
+      overdraftRemaining: Number(Math.max(0, me.walletBalance + overdraftLimit).toFixed(2)),
+      totalProfitEarnedBdt: me.totalProfitEarnedBdt,
+      wholesaleDeducted: wholesaleRate,
+      profitEarned,
+      syncMessage,
+    });
+  });
+
+  app.post('/api/reseller/bulk-renew', requireAuth(['reseller']), async (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const session = req.session!;
+    const me = db.staff.find((s) => s.id === session.actorId && s.role === 'reseller');
+    if (!me) {
+      res.status(404).json({ error: 'Reseller account not found.' });
+      return;
+    }
+
+    const rawIds: unknown[] = Array.isArray(req.body?.subscriberIds) ? req.body.subscriberIds : [];
+    const uniqueIds = Array.from(
+      new Set(rawIds.map((id) => String(id || '').trim()).filter(Boolean))
+    ).slice(0, 100);
+    if (uniqueIds.length === 0) {
+      res.status(400).json({ error: 'Select at least one subscriber to renew.' });
+      return;
+    }
+
+    const targets: Subscriber[] = [];
+    for (const id of uniqueIds) {
+      const sub = db.subscribers.find((s) => s.id === id || s.userId.toUpperCase() === id.toUpperCase());
+      if (!sub) {
+        res.status(404).json({ error: `Subscriber ${id} not found.` });
+        return;
+      }
+      if (sub.resellerId !== me.id) {
+        res.status(403).json({
+          error: `Zone Scope Violation: Subscriber ${sub.userId} belongs to another reseller zone.`,
+        });
+        return;
+      }
+      targets.push(sub);
+    }
+
+    const items = targets.map((sub) => {
+      const matchedPkg =
+        db.packages.find((p) => p.name === sub.packageName) ||
+        db.packages.find((p) => p.speedMbps === sub.speedMbps) ||
+        ({
+          id: `custom-${sub.speedMbps}`,
+          name: sub.packageName,
+          speedMbps: sub.speedMbps,
+          monthlyFee: sub.monthlyFee,
+          connectionType: sub.connectionType,
+          contentionRatio: '1:8',
+        } as PackagePlan);
+      const wholesale = sub.wholesaleRateBdt && sub.wholesaleRateBdt > 0
+        ? sub.wholesaleRateBdt
+        : resolveResellerWholesaleRate(me, matchedPkg);
+      const profit = Math.max(0, Number((sub.monthlyFee - wholesale).toFixed(2)));
+      return { sub, wholesale, profit };
+    });
+
+    const totalWholesaleCost = Number(items.reduce((acc, i) => acc + i.wholesale, 0).toFixed(2));
+    const totalProfitEarned = Number(items.reduce((acc, i) => acc + i.profit, 0).toFixed(2));
+    const overdraftLimit = me.overdraftLimitBdt ?? 0;
+    const availableCredit = Number((me.walletBalance + overdraftLimit).toFixed(2));
+
+    if (availableCredit < totalWholesaleCost) {
+      res.status(400).json({
+        error: `Insufficient wallet + overdraft credit for bulk renewal of ${items.length} users (Total Wholesale ৳${totalWholesaleCost.toLocaleString()}, Available ৳${availableCredit.toLocaleString()}).`,
+      });
+      return;
+    }
+
+    me.walletBalance = Number((me.walletBalance - totalWholesaleCost).toFixed(2));
+    me.totalProfitEarnedBdt = Number(((me.totalProfitEarnedBdt ?? 0) + totalProfitEarned).toFixed(2));
+    db.systemWalletBalance = Number((db.systemWalletBalance + totalWholesaleCost).toFixed(2));
+
+    const nowIso = new Date().toISOString();
+    for (const item of items) {
+      item.sub.dueAmount = 0;
+      item.sub.status = 'Active';
+      item.sub.reconnectedAt = nowIso;
+      item.sub.disconnectReason = undefined;
+      item.sub.nextBillingDate = addOneMonth(item.sub.nextBillingDate, item.sub.billingDay);
+      const router = resolveMikrotikForSubscriber(db, item.sub, me.assignedRouterId);
+      if (router) {
+        item.sub.mikrotikId = router.id;
+        await provisionSubscriberOnMikrotik(router, item.sub, 'enable');
+      }
+      db.transactions.unshift({
+        id: `tx-${Date.now()}-${item.sub.userId}`,
+        trxId: generateTrxId('BRN'),
+        type: 'Online Payment',
+        gateway: 'Wallet',
+        userId: item.sub.userId,
+        subscriberName: item.sub.fullName,
+        amount: item.wholesale,
+        adjustmentDirection: 'debit',
+        reason: `Bulk Renewal (Wholesale ৳${item.wholesale}, Margin ৳${item.profit}) by ${me.resellerBrandName || me.fullName}`,
+        performedBy: me.fullName,
+        createdAt: nowIso,
+      });
+    }
+
+    recordAuditLog(db, session, {
+      category: 'Billing',
+      action: 'Reseller Bulk Renewal',
+      target: `${items.length} subscribers (${me.employeeCode})`,
+      summary: `${me.fullName} bulk-renewed ${items.length} subscribers — deducted ৳${totalWholesaleCost.toLocaleString()} wholesale (earned ৳${totalProfitEarned.toLocaleString()} profit)`,
+      popZone: me.zone,
+    });
+    saveDatabase(db);
+
+    res.json({
+      renewedCount: items.length,
+      totalWholesaleDeducted: totalWholesaleCost,
+      totalProfitEarned,
+      walletBalance: me.walletBalance,
+      overdraftLimitBdt: overdraftLimit,
+      overdraftRemaining: Number(Math.max(0, me.walletBalance + overdraftLimit).toFixed(2)),
+      subscribers: items.map((i) => sanitizeSubscriber(i.sub)),
+      message: `Bulk renewed ${items.length} subscribers (Wholesale debit ৳${totalWholesaleCost.toLocaleString()}, Profit +৳${totalProfitEarned.toLocaleString()}).`,
+    });
+  });
+
+  app.post('/api/reseller/linemen', requireAuth(['reseller']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const session = req.session!;
+    const me = db.staff.find((s) => s.id === session.actorId && s.role === 'reseller');
+    if (!me) {
+      res.status(404).json({ error: 'Reseller account not found.' });
+      return;
+    }
+    const fullName = String(req.body?.fullName || '').trim().slice(0, 80);
+    const username = String(req.body?.username || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 32);
+    const phone = String(req.body?.phone || '').trim().slice(0, 24);
+    const area = String(req.body?.area || me.zone).trim().slice(0, 100);
+    const password = String(req.body?.password || '').trim();
+    if (!fullName || !username || !phone || password.length < 4) {
+      res.status(400).json({ error: 'Full name, username, phone, and password (min 4 chars) are required.' });
+      return;
+    }
+    db.resellerLinemen = db.resellerLinemen || [];
+    if (db.resellerLinemen.some((l) => l.username.toLowerCase() === username)) {
+      res.status(409).json({ error: `Lineman username "${username}" already exists.` });
+      return;
+    }
+    const lineman: ResellerLinemanAccount = {
+      id: `rlm-${Date.now()}`,
+      resellerId: me.id,
+      fullName,
+      username,
+      phone,
+      area,
+      active: true,
+      passwordHash: hashSecret(password),
+      createdAt: new Date().toISOString(),
+    };
+    db.resellerLinemen.unshift(lineman);
+    recordAuditLog(db, session, {
+      category: 'Staff RBAC',
+      action: 'Created Reseller Lineman Sub-Account',
+      target: `${lineman.fullName} (@${lineman.username})`,
+      summary: `${me.fullName} created local lineman sub-account @${lineman.username} for ${lineman.area}`,
+      popZone: me.zone,
+    });
+    saveDatabase(db);
+    res.json(sanitizeLineman(lineman));
+  });
+
+  app.patch('/api/reseller/linemen/:id/toggle', requireAuth(['reseller']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const session = req.session!;
+    db.resellerLinemen = db.resellerLinemen || [];
+    const lineman = db.resellerLinemen.find((l) => l.id === req.params.id);
+    if (!lineman) {
+      res.status(404).json({ error: 'Lineman account not found.' });
+      return;
+    }
+    if (lineman.resellerId !== session.actorId) {
+      res.status(403).json({ error: 'Access denied: lineman belongs to another reseller.' });
+      return;
+    }
+    lineman.active = !lineman.active;
+    saveDatabase(db);
+    res.json(sanitizeLineman(lineman));
+  });
+
+  app.delete('/api/reseller/linemen/:id', requireAuth(['reseller']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const session = req.session!;
+    db.resellerLinemen = db.resellerLinemen || [];
+    const idx = db.resellerLinemen.findIndex((l) => l.id === req.params.id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Lineman account not found.' });
+      return;
+    }
+    if (db.resellerLinemen[idx].resellerId !== session.actorId) {
+      res.status(403).json({ error: 'Access denied: lineman belongs to another reseller.' });
+      return;
+    }
+    const [removed] = db.resellerLinemen.splice(idx, 1);
+    saveDatabase(db);
+    res.json({ deleted: true, id: removed.id });
+  });
+
+  app.post('/api/reseller/escalate-ticket', requireAuth(['reseller']), async (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const session = req.session!;
+    const me = db.staff.find((s) => s.id === session.actorId && s.role === 'reseller');
+    if (!me) {
+      res.status(404).json({ error: 'Reseller account not found.' });
+      return;
+    }
+    const userId = String(req.body?.userId || '').trim().toUpperCase();
+    const sub = db.subscribers.find((s) => s.userId.toUpperCase() === userId);
+    if (!sub) {
+      res.status(404).json({ error: `Subscriber ${userId} not found.` });
+      return;
+    }
+    if (sub.resellerId !== me.id) {
+      res.status(403).json({ error: 'Zone Scope Violation: Cannot escalate ticket for another reseller subscriber.' });
+      return;
+    }
+
+    const allowedCategories: SupportTicket['category'][] = [
+      'LOS / Fiber Cut',
+      'Slow Speed',
+      'ONU Installation',
+      'Router Setup',
+      'Line Unblock',
+      'Billing Query',
+    ];
+    const category: SupportTicket['category'] = allowedCategories.includes(req.body?.category)
+      ? (req.body.category as SupportTicket['category'])
+      : 'LOS / Fiber Cut';
+    const priority: SupportTicket['priority'] =
+      req.body?.priority === 'Critical' || req.body?.priority === 'Corporate' ? req.body.priority : 'Critical';
+    const targetTeam =
+      req.body?.targetTeam === 'noc'
+        ? 'NOC Desk (/noc)'
+        : req.body?.targetTeam === 'engineer'
+          ? 'Field Engineering (/engr)'
+          : 'NOC & Field Engineering (/noc + /engr)';
+    const message = String(req.body?.message || '').trim().slice(0, 500);
+    if (!message) {
+      res.status(400).json({ error: 'Escalation fault details are required.' });
+      return;
+    }
+
+    const sp = db.splitters.find((s) => s.id === sub.splitterId);
+    const ticket: SupportTicket = {
+      id: `tkt-${Date.now()}`,
+      ticketNo: `ESC-${Math.floor(1000 + Math.random() * 9000)}`,
+      userId: sub.userId,
+      subscriberName: `${sub.fullName} [${me.resellerBrandName || me.employeeCode}]`,
+      category,
+      priority,
+      message: `[Reseller Escalation -> ${targetTeam}] (ONU ${sub.onuRxDbm.toFixed(1)} dBm · ${sub.ponPort}) ${message}`,
+      status: 'Open',
+      assignedTo: targetTeam,
+      splitterCode: sp?.code,
+      splitterLocation: sp?.locationAddress,
+      createdAt: new Date().toISOString(),
+    };
+    db.tickets.unshift(ticket);
+
+    if (category === 'LOS / Fiber Cut' || priority === 'Critical') {
+      await dispatchNocAlert(db, {
+        eventType: 'LOS / Fiber Cut',
+        title: `Reseller Fiber Escalation ${ticket.ticketNo}: ${sub.userId}`,
+        message: `${me.resellerBrandName || me.fullName} escalated ${category} on ${sp?.code || 'Splitter'} (${sub.onuRxDbm.toFixed(1)} dBm) to ${targetTeam}.`,
+        gpsPin: sp ? `${sp.latitude},${sp.longitude}` : undefined,
+      });
+    }
+
+    recordAuditLog(db, session, {
+      category: 'Ticket',
+      action: 'Escalated Physical Fiber Ticket',
+      target: `${ticket.ticketNo} (${sub.userId})`,
+      summary: `${me.fullName} escalated ${category} ticket ${ticket.ticketNo} for ${sub.userId} to ${targetTeam}`,
+      popZone: me.zone,
+    });
+    saveDatabase(db);
+    res.json({
+      ticket,
+      message: `Escalated ${ticket.ticketNo} to ${targetTeam} with optical & splitter telemetry attached.`,
     });
   });
 
@@ -3929,9 +5072,12 @@ async function startServer() {
     }
     db.systemWalletBalance = Number((db.systemWalletBalance + amount).toFixed(2));
 
-    const router = db.routers.find((r) => r.id === sub.mikrotikId);
+    const router = resolveMikrotikForSubscriber(db, sub);
+    let webhookSyncMsg: string | undefined;
     if (router && sub.status === 'Active') {
-      await provisionSubscriberOnMikrotik(router, sub, 'enable');
+      sub.mikrotikId = router.id;
+      const sync = await provisionSubscriberOnMikrotik(router, sub, 'enable');
+      webhookSyncMsg = sync.message;
     }
 
     const trxId =
@@ -3958,6 +5104,8 @@ async function startServer() {
     res.json({
       received: true,
       transaction: tx,
+      syncMessage: webhookSyncMsg,
+      routedRouter: router ? formatRoutedRouterMeta(router) : undefined,
       subscriber: sanitizeSubscriber(sub),
     });
   });

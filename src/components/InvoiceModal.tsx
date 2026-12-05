@@ -8,6 +8,12 @@ interface InvoiceModalProps {
   transaction?: BillingTransaction | null;
   allTransactions: BillingTransaction[];
   ispProfile?: IspProfile;
+  resellerBrand?: {
+    brandName?: string;
+    phone?: string;
+    senderId?: string;
+    zone?: string;
+  } | null;
   onClose: () => void;
 }
 
@@ -17,13 +23,16 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   transaction,
   allTransactions,
   ispProfile,
+  resellerBrand,
   onClose,
 }) => {
   if (!open) return null;
 
   const targetUid = transaction?.userId || subscriber?.userId || '';
   const history = allTransactions.filter((t) => t.userId === targetUid).slice(0, 6);
-  const company = ispProfile?.companyName || 'Alo Communications Limited';
+  const effectiveBrandName =
+    resellerBrand?.brandName || subscriber?.resellerBrandName || ispProfile?.companyName || 'Alo Communications Limited';
+  const isWhiteLabelReseller = Boolean(resellerBrand?.brandName || subscriber?.resellerBrandName);
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4">
@@ -58,14 +67,31 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           {/* Invoice Header */}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800 pb-5">
             <div>
-              <div className="font-display text-xl font-bold text-cyan-300">{company}</div>
-              <div className="mt-1 text-xs text-slate-400">
-                {ispProfile?.portalUrl || 'https://portal.alobd.com'} · Hotline:{' '}
-                {ispProfile?.hotline || '16715'}
-              </div>
-              <div className="text-xs text-slate-400">
-                Support: {ispProfile?.supportEmail || 'info@alobd.com'}
-              </div>
+              <div className="font-display text-xl font-bold text-cyan-300">{effectiveBrandName}</div>
+              {isWhiteLabelReseller ? (
+                <>
+                  <div className="mt-1 text-xs text-slate-400">
+                    Authorized Broadband Partner
+                    {resellerBrand?.zone ? ` · ${resellerBrand.zone}` : ''}
+                    {resellerBrand?.phone ? ` · Hotline: ${resellerBrand.phone}` : ''}
+                  </div>
+                  {resellerBrand?.senderId && (
+                    <div className="font-mono text-[11px] text-slate-500">
+                      SMS Sender ID: {resellerBrand.senderId}
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div className="mt-1 text-xs text-slate-400">
+                    {ispProfile?.portalUrl || 'https://portal.alobd.com'} · Hotline:{' '}
+                    {ispProfile?.hotline || '16715'}
+                  </div>
+                  <div className="text-xs text-slate-400">
+                    Support: {ispProfile?.supportEmail || 'info@alobd.com'}
+                  </div>
+                </>
+              )}
             </div>
             <div className="text-right font-mono text-xs">
               <div className="text-sm font-bold text-slate-100">

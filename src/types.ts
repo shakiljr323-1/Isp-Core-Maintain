@@ -98,6 +98,13 @@ export interface MikrotikRouter {
   zone: string;
   popId?: string;
   routerRole?: 'Core BGP' | 'PPPoE NAS' | 'Failover NAS';
+  connectionMode?: 'direct' | 'wireguard';
+  wireguardTunnelIp?: string;
+  wireguardListenPort?: number;
+  wireguardRouterPublicKey?: string;
+  wireguardVpsEndpoint?: string;
+  wireguardVpsPublicKey?: string;
+  pppoeProfiles?: string[];
   ramPct?: number;
   liveRxGbps?: number;
   liveTxGbps?: number;
@@ -260,6 +267,9 @@ export interface Subscriber {
   fiberDistanceKm: number;
   opticalHealth: OpticalHealth;
   resellerId?: string;
+  resellerBrandName?: string;
+  wholesaleRateBdt?: number;
+  nidNumber?: string;
   popId?: string;
   interfaceName?: string;
   disconnectReason?: 'Payment Due' | 'Fiber Cut / LOS' | 'User Request';
@@ -267,6 +277,17 @@ export interface Subscriber {
   latitude?: number;
   longitude?: number;
   lastLaserPollAt: string;
+  createdAt: string;
+}
+
+export interface ResellerLinemanAccount {
+  id: string;
+  resellerId: string;
+  fullName: string;
+  username: string;
+  phone: string;
+  area: string;
+  active: boolean;
   createdAt: string;
 }
 
@@ -298,6 +319,16 @@ export interface StaffAccount {
   vlanStatus?: 'Active' | 'Suspended';
   bandwidthPoolMbps?: number;
   currentUsageMbps?: number;
+  assignedRouterId?: string;
+  assignedOltId?: string;
+  assignedOltPorts?: string[];
+  assignedSplitterIds?: string[];
+  wholesaleRates?: Record<string, number>;
+  overdraftLimitBdt?: number;
+  smsSellingPriceBdt?: number;
+  resellerBrandName?: string;
+  smsSenderId?: string;
+  totalProfitEarnedBdt?: number;
   createdAt: string;
 }
 
@@ -581,6 +612,9 @@ export interface SmsLog {
   channel: 'SMS' | 'WhatsApp';
   gatewayStatus: 'Delivered' | 'Queued';
   sentBy: string;
+  senderId?: string;
+  costBdt?: number;
+  resellerId?: string;
   createdAt: string;
 }
 
@@ -920,6 +954,7 @@ export interface WorkspaceData {
   whatsappReminderLogs?: WhatsappReminderLog[];
   retentionActions?: RetentionActionRecord[];
   scheduledMaintenances?: ScheduledMaintenanceWindow[];
+  resellerLinemen?: ResellerLinemanAccount[];
 }
 
 export interface PublicBillLookup {

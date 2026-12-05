@@ -87,6 +87,7 @@ import {
   PublicNetworkStatusPayload,
   PublicPortalMeta,
   RecruitmentRole,
+  ResellerLinemanAccount,
   ResellerTopUpRequest,
   RetentionActionRecord,
   RogueSharingAlert,
@@ -276,28 +277,94 @@ export const ispApi = {
     token: string,
     payload: {
       name: string;
-      host: string;
+      connectionMode?: 'direct' | 'wireguard';
+      host?: string;
       apiPort: number;
-      restPort: number;
-      useSsl: boolean;
+      restPort?: number;
+      useSsl?: boolean;
       username: string;
-      password: string;
+      password?: string;
       zone: string;
-      model: string;
+      popId?: string;
+      model?: string;
+      routerRole?: MikrotikRouter['routerRole'];
+      wireguardListenPort?: number;
+      wireguardVpsEndpoint?: string;
     }
   ) =>
-    apiFetch<{ router: MikrotikRouter; sync: { reachable: boolean; mode: string; message: string } }>(
-      '/api/routers',
-      { method: 'POST', body: JSON.stringify(payload) },
-      token
-    ),
+    apiFetch<{
+      router: MikrotikRouter;
+      sync: {
+        reachable: boolean;
+        mode: string;
+        message: string;
+        rosVersion?: string;
+        cpuLoad?: number;
+        activeSessions?: number;
+        pppoeProfiles?: string[];
+      };
+      wireguardScript?: string;
+    }>('/api/routers', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  updateRouter: (
+    token: string,
+    id: string,
+    payload: {
+      name?: string;
+      connectionMode?: 'direct' | 'wireguard';
+      host?: string;
+      apiPort?: number;
+      restPort?: number;
+      useSsl?: boolean;
+      username?: string;
+      password?: string;
+      zone?: string;
+      popId?: string;
+      model?: string;
+      routerRole?: MikrotikRouter['routerRole'];
+      wireguardListenPort?: number;
+      wireguardVpsEndpoint?: string;
+    }
+  ) =>
+    apiFetch<{
+      router: MikrotikRouter;
+      wireguardScript?: string;
+    }>(`/api/routers/${id}`, { method: 'PUT', body: JSON.stringify(payload) }, token),
+
+  deleteRouter: (token: string, id: string) =>
+    apiFetch<{
+      deletedId: string;
+      reassignedSubscribers: number;
+      reassignedOlts: number;
+      fallbackRouterId?: string;
+    }>(`/api/routers/${id}`, { method: 'DELETE' }, token),
+
+  getRouterWireguardScript: (token: string, id: string) =>
+    apiFetch<{
+      routerId: string;
+      routerName: string;
+      tunnelIp: string;
+      vpsEndpoint: string;
+      vpsPublicKey: string;
+      routerPublicKey: string;
+      listenPort: number;
+      script: string;
+    }>(`/api/routers/${id}/wireguard-script`, {}, token),
 
   testRouter: (token: string, id: string) =>
-    apiFetch<{ router: MikrotikRouter; sync: { reachable: boolean; mode: string; message: string } }>(
-      `/api/routers/${id}/test`,
-      { method: 'POST' },
-      token
-    ),
+    apiFetch<{
+      router: MikrotikRouter;
+      sync: {
+        reachable: boolean;
+        mode: string;
+        message: string;
+        rosVersion?: string;
+        cpuLoad?: number;
+        activeSessions?: number;
+        pppoeProfiles?: string[];
+      };
+      pppoeProfiles: string[];
+    }>(`/api/routers/${id}/test`, { method: 'POST' }, token),
 
   addOlt: (
     token: string,
@@ -444,6 +511,15 @@ export const ispApi = {
       vlanId?: number;
       vlanStatus?: 'Active' | 'Suspended';
       bandwidthPoolMbps?: number;
+      assignedRouterId?: string;
+      assignedOltId?: string;
+      assignedOltPorts?: string[];
+      assignedSplitterIds?: string[];
+      wholesaleRates?: Record<string, number>;
+      overdraftLimitBdt?: number;
+      smsSellingPriceBdt?: number;
+      resellerBrandName?: string;
+      smsSenderId?: string;
     }
   ) => apiFetch<StaffAccount>('/api/staff', { method: 'POST', body: JSON.stringify(payload) }, token),
 
@@ -460,6 +536,7 @@ export const ispApi = {
       permissions?: StaffPermission[];
       zone?: string;
       phone?: string;
+      walletBalance?: number;
       commissionPct?: number;
       popId?: string;
       cityPop?: string;
@@ -469,6 +546,15 @@ export const ispApi = {
       vlanStatus?: 'Active' | 'Suspended';
       bandwidthPoolMbps?: number;
       currentUsageMbps?: number;
+      assignedRouterId?: string;
+      assignedOltId?: string;
+      assignedOltPorts?: string[];
+      assignedSplitterIds?: string[];
+      wholesaleRates?: Record<string, number>;
+      overdraftLimitBdt?: number;
+      smsSellingPriceBdt?: number;
+      resellerBrandName?: string;
+      smsSenderId?: string;
     }
   ) => apiFetch<StaffAccount>(`/api/staff/${id}`, { method: 'PUT', body: JSON.stringify(payload) }, token),
 
@@ -593,7 +679,13 @@ export const ispApi = {
     ),
 
   sendSms: (token: string, payload: { userId: string; message: string; channel?: 'SMS' | 'WhatsApp' }) =>
-    apiFetch<{ count: number; logs: SmsLog[] }>('/api/sms/send', { method: 'POST', body: JSON.stringify(payload) }, token),
+    apiFetch<{
+      count: number;
+      logs: SmsLog[];
+      senderId?: string;
+      totalCostBdt?: number;
+      walletBalance?: number;
+    }>('/api/sms/send', { method: 'POST', body: JSON.stringify(payload) }, token),
 
   createTodo: (
     token: string,
@@ -618,6 +710,86 @@ export const ispApi = {
       commissionEarned: number;
       resellerWalletBalance?: number;
     }>('/api/reseller/collect-payment', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  resellerInstantRecharge: (
+    token: string,
+    payload: { amount: number; gateway: 'bKash' | 'Nagad' | 'Rocket' | 'Wallet'; mobileNumber?: string }
+  ) =>
+    apiFetch<{
+      walletBalance: number;
+      overdraftLimitBdt: number;
+      overdraftRemaining: number;
+      transaction: BillingTransaction;
+      topUpRequest: ResellerTopUpRequest;
+      message: string;
+    }>('/api/reseller/instant-recharge', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  resellerProvisionSubscriber: (
+    token: string,
+    payload: {
+      fullName: string;
+      phone: string;
+      address?: string;
+      nidNumber?: string;
+      connectionType: 'PPPoE' | 'Static';
+      packageId: string;
+      pppoeUsername?: string;
+      staticIp?: string;
+      splitterId: string;
+      splitterPort?: number;
+      onuMac?: string;
+      onuModel?: string;
+    }
+  ) =>
+    apiFetch<{
+      subscriber: Subscriber;
+      walletBalance: number;
+      overdraftLimitBdt: number;
+      overdraftRemaining: number;
+      totalProfitEarnedBdt: number;
+      wholesaleDeducted: number;
+      profitEarned: number;
+      syncMessage: string;
+    }>('/api/reseller/provision-subscriber', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  resellerBulkRenew: (token: string, payload: { subscriberIds: string[] }) =>
+    apiFetch<{
+      renewedCount: number;
+      totalWholesaleDeducted: number;
+      totalProfitEarned: number;
+      walletBalance: number;
+      overdraftLimitBdt: number;
+      overdraftRemaining: number;
+      subscribers: Subscriber[];
+      message: string;
+    }>('/api/reseller/bulk-renew', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  resellerCreateLineman: (
+    token: string,
+    payload: { fullName: string; username: string; phone: string; area: string; password: string }
+  ) => apiFetch<ResellerLinemanAccount>('/api/reseller/linemen', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  resellerToggleLineman: (token: string, id: string) =>
+    apiFetch<ResellerLinemanAccount>(`/api/reseller/linemen/${id}/toggle`, { method: 'PATCH' }, token),
+
+  resellerDeleteLineman: (token: string, id: string) =>
+    apiFetch<{ deleted: boolean; id: string }>(`/api/reseller/linemen/${id}`, { method: 'DELETE' }, token),
+
+  resellerEscalateTicket: (
+    token: string,
+    payload: {
+      userId: string;
+      category: SupportTicket['category'];
+      priority?: SupportTicket['priority'];
+      targetTeam: 'noc' | 'engineer' | 'both';
+      message: string;
+    }
+  ) =>
+    apiFetch<{ ticket: SupportTicket; message: string }>(
+      '/api/reseller/escalate-ticket',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
 
   createTicket: (
     token: string,

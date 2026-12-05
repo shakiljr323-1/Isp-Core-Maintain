@@ -57,6 +57,8 @@ import { AdvancedCarrierSuite } from './components/AdvancedCarrierSuite';
 import { TelcoAdvancedOpsSuite } from './components/TelcoAdvancedOpsSuite';
 import { RecruitmentAdminDashboard } from './components/RecruitmentAdminDashboard';
 import { ResellerStaffPortal } from './components/ResellerStaffPortal';
+import { MikrotikRouterPoolManager } from './components/MikrotikRouterPoolManager';
+import { MultiRouterHealthGrid } from './components/MultiRouterHealthGrid';
 import { SubscriberModal } from './components/SubscriberModal';
 import { SystemSettingsPanel } from './components/SystemSettingsPanel';
 import { ConnectionMixChart, OpticalLaserChart, RevenueCollectionChart } from './components/TelemetryCharts';
@@ -218,6 +220,7 @@ export default function App() {
   const [tjSpliceAsset, setTjSpliceAsset] = useState<FieldAsset | null>(null);
   const [slaModalOpen, setSlaModalOpen] = useState(false);
   const [slaClientKey, setSlaClientKey] = useState<string | null>(null);
+  const [hardwareSubTab, setHardwareSubTab] = useState<'integration' | 'router-pool'>('integration');
 
   const showNotice = useCallback((msg: string) => {
     setNotice(msg);
@@ -1064,23 +1067,88 @@ export default function App() {
       );
     }
 
-    // 1. Hardware Settings (locked behind System/Admin auth or secret path)
+    // 1. Hardware Settings & MikroTik Router Pool Tab (locked behind System/Admin auth or secret path)
     if (activeNav === 'hardware-settings') {
       return (
-        <SystemSettingsPanel
-          token={authToken}
-          role={session?.role}
-          onNotify={showNotice}
-          onRefresh={handleRefresh}
-          onOpenAuth={() => handleOpenAuth(activeRole)}
-          onSecretPathChange={(newPath, enforce) => {
-            setSecretAdminPath(newPath);
-            setEnforceSecretPath(enforce);
-            if (enforce && !isSecretSettingsPath(window.location.pathname, newPath)) {
-              pushCustomPath(newPath);
-            }
-          }}
-        />
+        <div className="space-y-5">
+          <div className="flex flex-wrap items-center gap-2 border-b border-slate-800 pb-3">
+            <button
+              type="button"
+              onClick={() => setHardwareSubTab('integration')}
+              className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+                hardwareSubTab === 'integration'
+                  ? 'bg-cyan-600 text-white'
+                  : 'border border-slate-800 bg-[#0d1526] text-slate-300 hover:border-slate-700'
+              }`}
+            >
+              Server &amp; Hardware Integration
+            </button>
+            <button
+              type="button"
+              onClick={() => setHardwareSubTab('router-pool')}
+              className={`rounded-lg px-3.5 py-2 text-xs font-semibold transition-colors ${
+                hardwareSubTab === 'router-pool'
+                  ? 'bg-cyan-600 text-white'
+                  : 'border border-slate-800 bg-[#0d1526] text-slate-300 hover:border-slate-700'
+              }`}
+            >
+              MikroTik Router Pool ({routers.length})
+            </button>
+          </div>
+
+          {hardwareSubTab === 'router-pool' ? (
+            <MikrotikRouterPoolManager
+              token={authToken}
+              role={activeRole}
+              routers={effectiveData.routers || []}
+              popStations={popStations}
+              subscribers={effectiveData.subscribers || []}
+              onRefresh={handleRefresh}
+              onNotify={showNotice}
+              onOpenAuth={() => handleOpenAuth(activeRole)}
+            />
+          ) : (
+            <SystemSettingsPanel
+              token={authToken}
+              role={session?.role}
+              onNotify={showNotice}
+              onRefresh={handleRefresh}
+              onOpenAuth={() => handleOpenAuth(activeRole)}
+              onSecretPathChange={(newPath, enforce) => {
+                setSecretAdminPath(newPath);
+                setEnforceSecretPath(enforce);
+                if (enforce && !isSecretSettingsPath(window.location.pathname, newPath)) {
+                  pushCustomPath(newPath);
+                }
+              }}
+            />
+          )}
+        </div>
+      );
+    }
+
+    // 1b. Dedicated Multi-MikroTik Router Pool & Live Health Grid (/system, /head, /noc)
+    if (activeNav === 'mikrotik-router-pool') {
+      return (
+        <div className="space-y-6">
+          <MikrotikRouterPoolManager
+            token={authToken}
+            role={activeRole}
+            routers={effectiveData.routers || []}
+            popStations={popStations}
+            subscribers={effectiveData.subscribers || []}
+            onRefresh={handleRefresh}
+            onNotify={showNotice}
+            onOpenAuth={() => handleOpenAuth(activeRole)}
+          />
+          <MultiRouterHealthGrid
+            token={authToken}
+            routers={effectiveData.routers || []}
+            popStations={popStations}
+            onRefreshWorkspace={handleRefresh}
+            onNotify={showNotice}
+          />
+        </div>
       );
     }
 
@@ -1336,40 +1404,29 @@ export default function App() {
 
     // 3. Reseller Portal (/reseller) strictly zone-isolated
     if (activeRole === 'reseller') {
-      if (
-        activeNav === 'reseller-list' ||
-        activeNav === 'reseller-payments' ||
-        activeNav === 'add-customer' ||
-        activeNav === 'list-customers' ||
-        activeNav === 'due-report' ||
-        activeNav === 'sms-send' ||
-        activeNav === 'sms-report' ||
-        activeNav === 'dashboard'
-      ) {
-        return (
-          <ResellerPortal
-            token={authToken}
-            activeNav={activeNav}
-            data={effectiveData}
-            onRefresh={handleRefresh}
-            onNotify={showNotice}
-            onOpenNewSubscriber={() => {
-              setEditingSubscriber(null);
-              setPrefillRequest(null);
-              setEngineerEditOnly(false);
-              setSubscriberModalOpen(true);
-            }}
-            onEditSubscriber={(sub) => {
-              setEditingSubscriber(sub);
-              setPrefillRequest(null);
-              setEngineerEditOnly(false);
-              setSubscriberModalOpen(true);
-            }}
-            onOpenInvoice={(sub, tx) => setInvoiceTarget({ sub, tx })}
-            onOpenAuth={() => handleOpenAuth('reseller')}
-          />
-        );
-      }
+      return (
+        <ResellerPortal
+          token={authToken}
+          activeNav={activeNav}
+          data={effectiveData}
+          onRefresh={handleRefresh}
+          onNotify={showNotice}
+          onOpenNewSubscriber={() => {
+            setEditingSubscriber(null);
+            setPrefillRequest(null);
+            setEngineerEditOnly(false);
+            setSubscriberModalOpen(true);
+          }}
+          onEditSubscriber={(sub) => {
+            setEditingSubscriber(sub);
+            setPrefillRequest(null);
+            setEngineerEditOnly(false);
+            setSubscriberModalOpen(true);
+          }}
+          onOpenInvoice={(sub, tx) => setInvoiceTarget({ sub: sub ?? null, tx: tx ?? null })}
+          onOpenAuth={() => handleOpenAuth('reseller')}
+        />
+      );
     }
 
     // 3.0 POP Marketing & Field Sales CRM (/marketing, /head, /noc)
@@ -2121,32 +2178,41 @@ export default function App() {
       );
     }
 
-    // 9. Reseller List & Wallet + Customer Payments (Zone) on Head Ops (/)
+    // 9. Reseller Onboarding & Management inside /head (system) & /system (admin)
     if (activeNav === 'reseller-list' || activeNav === 'reseller-payments') {
+      const canManageResellers = Boolean(
+        authToken && (activeRole === 'system' || activeRole === 'admin')
+      );
       return (
         <div className="space-y-6">
           <ResellerStaffPortal
             staff={staff}
             subscribers={subscribers}
             tickets={tickets}
+            packages={packages}
+            routers={routers}
+            olts={olts}
+            splitters={splitters}
             popStations={popStations}
             backboneRoutes={backboneRoutes}
             topUpRequests={effectiveData?.resellerTopUpRequests || []}
-            isAuthenticatedSystem={isAuthenticatedSystem}
+            isAuthenticatedSystem={canManageResellers}
             onCreateStaff={async (payload) => {
               if (!authToken) {
-                handleOpenAuth('system');
+                handleOpenAuth(activeRole === 'admin' ? 'admin' : 'system');
                 return;
               }
-              await ispApi.createStaff(authToken, payload);
-              showNotice(`Created ${payload.role} account ${payload.username}.`);
+              const created = await ispApi.createStaff(authToken, payload);
+              showNotice(
+                `Onboarded ${created.resellerBrandName || created.fullName} (${created.employeeCode} · @${created.username}) with custom wholesale rate card.`
+              );
               handleRefresh();
             }}
             onUpdateStaff={async (staffId, payload) => {
-              if (authToken && isAuthenticatedSystem) {
+              if (authToken && canManageResellers) {
                 const updated = await ispApi.updateStaff(authToken, staffId, payload);
                 showNotice(
-                  `Updated MAC uplink ${updated.username}: VLAN ${updated.vlanId} (${updated.vlanStatus}) · ${updated.bandwidthPoolMbps} Mbps pool.`
+                  `Updated ${updated.resellerBrandName || updated.username}: VLAN ${updated.vlanId} (${updated.vlanStatus}) · Overdraft ৳${(updated.overdraftLimitBdt ?? 0).toLocaleString()}.`
                 );
                 handleRefresh();
                 return;
@@ -2159,7 +2225,7 @@ export default function App() {
                     st.id === staffId ? { ...st, ...payload } : st
                   ),
                 });
-                showNotice('Preview updated MAC reseller POP/VLAN/bandwidth pool. Sign in as Master to persist.');
+                showNotice('Preview updated MAC reseller config. Sign in to persist.');
               }
             }}
             onResolveTicket={async (ticket) => {
@@ -2173,7 +2239,7 @@ export default function App() {
             }}
             onDecideTopUp={async (requestId, decision) => {
               if (!authToken) {
-                handleOpenAuth('system');
+                handleOpenAuth(activeRole === 'admin' ? 'admin' : 'system');
                 return;
               }
               await ispApi.decideResellerTopUp(authToken, requestId, decision);
@@ -2186,12 +2252,12 @@ export default function App() {
             }}
             onOpenTransfer={() => {
               if (!authToken) {
-                handleOpenAuth('system');
+                handleOpenAuth(activeRole === 'admin' ? 'admin' : 'system');
                 return;
               }
               setTransferModalOpen(true);
             }}
-            onOpenAuth={() => handleOpenAuth('system')}
+            onOpenAuth={() => handleOpenAuth(activeRole === 'admin' ? 'admin' : 'system')}
           />
           <BillingWebhookCenter
             subscribers={subscribers}
@@ -2368,15 +2434,29 @@ export default function App() {
               </button>
               <button
                 type="button"
-                onClick={() => setActiveNav('hardware-settings')}
+                onClick={() => setActiveNav('mikrotik-router-pool')}
                 className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20"
               >
                 <Server className="h-3.5 w-3.5" />
-                <span>Hardware Config</span>
+                <span>Router Pool</span>
               </button>
             </div>
           </div>
         </div>
+
+        {/* Multi-Router Live Health Grid (Real-Time Rx/Tx & Active Sessions across all connected MikroTiks) */}
+        <MultiRouterHealthGrid
+          token={authToken}
+          routers={routers}
+          popStations={popStations}
+          onRefreshWorkspace={handleRefresh}
+          onNotify={showNotice}
+          onOpenPoolManager={
+            activeRole === 'system' || activeRole === 'admin' || activeRole === 'noc'
+              ? () => setActiveNav('mikrotik-router-pool')
+              : undefined
+          }
+        />
 
         {/* NetFlow / sFlow Traffic Category Analyzer + SLA Uptime Shortcut */}
         <NetflowTrafficPanel
@@ -2803,6 +2883,16 @@ export default function App() {
         transaction={invoiceTarget?.tx}
         allTransactions={transactions}
         ispProfile={ispProfile}
+        resellerBrand={
+          activeRole === 'reseller' && effectiveData?.reseller
+            ? {
+                brandName: effectiveData.reseller.resellerBrandName || effectiveData.reseller.fullName,
+                phone: effectiveData.reseller.phone,
+                senderId: effectiveData.reseller.smsSenderId,
+                zone: effectiveData.reseller.zone,
+              }
+            : null
+        }
         onClose={() => setInvoiceTarget(null)}
       />
 

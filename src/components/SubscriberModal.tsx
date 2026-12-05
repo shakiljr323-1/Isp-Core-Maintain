@@ -154,6 +154,14 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
       setVlanId('105');
       setOltId(defSpl?.oltId || olts[0]?.id || '');
       setSplitterId(defSpl?.id || '');
+      const autoPopRouter =
+        (defSpl?.popId &&
+          (routers.find((r) => r.popId === defSpl.popId && r.status === 'Connected' && r.routerRole !== 'Failover NAS') ||
+            routers.find((r) => r.popId === defSpl.popId))) ||
+        (defSpl?.oltId &&
+          routers.find((r) => r.id === olts.find((o) => o.id === defSpl.oltId)?.uplinkRouterId)) ||
+        routers[0];
+      setMikrotikId(autoPopRouter?.id || '');
       setSplitterPort(String(firstOpen?.stats.freePorts[0] ?? 1));
       setOnuMac('E0:67:B3:22:41:09');
       setOnuModel('VSOL V2801SG');
@@ -229,11 +237,31 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
     numericPort > selectedStats.totalPorts ||
     Boolean(portOccupant);
 
+  function resolveRouterForSplitter(sp: OpticalSplitter): MikrotikRouter | undefined {
+    const parentOlt = olts.find((o) => o.id === sp.oltId);
+    const popId = sp.popId || parentOlt?.popId;
+    if (popId) {
+      const popPrimary = routers.find(
+        (r) => r.popId === popId && r.status === 'Connected' && r.routerRole !== 'Failover NAS'
+      );
+      if (popPrimary) return popPrimary;
+      const popAny = routers.find((r) => r.popId === popId);
+      if (popAny) return popAny;
+    }
+    if (parentOlt?.uplinkRouterId) {
+      const uplink = routers.find((r) => r.id === parentOlt.uplinkRouterId);
+      if (uplink) return uplink;
+    }
+    return routers[0];
+  }
+
   function handleSelectSplitter(nextId: string) {
     setSplitterId(nextId);
     const found = rankedSplitters.find((r) => r.splitter.id === nextId);
     if (found) {
       setOltId(found.splitter.oltId);
+      const popRouter = resolveRouterForSplitter(found.splitter);
+      if (popRouter) setMikrotikId(popRouter.id);
       setOltToSplitterMeters(String(Math.round(found.splitter.trunkDistanceKm * 1000)));
       if (validGps) {
         const estDrop = Math.max(35, Math.round(found.distanceMeters * 1.18));
@@ -255,6 +283,8 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
       if (nearestAvailable) {
         setSplitterId(nearestAvailable.splitter.id);
         setOltId(nearestAvailable.splitter.oltId);
+        const popRouter = resolveRouterForSplitter(nearestAvailable.splitter);
+        if (popRouter) setMikrotikId(popRouter.id);
         setOltToSplitterMeters(String(Math.round(nearestAvailable.splitter.trunkDistanceKm * 1000)));
         setSplitterToOnuMeters(String(Math.max(35, Math.round(nearestAvailable.distanceMeters * 1.18))));
         if (nearestAvailable.stats.freePorts.length > 0) {
@@ -536,7 +566,9 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
 
               <div className="grid grid-cols-1 gap-3 rounded-lg border border-slate-800 bg-[#090f1d] p-4 sm:grid-cols-4">
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300">MikroTik Router</label>
+                  <label className="block text-xs font-semibold text-slate-300">
+                    POP MikroTik Router (Auto-Routed)
+                  </label>
                   <select
                     value={mikrotikId}
                     onChange={(e) => setMikrotikId(e.target.value)}
@@ -544,7 +576,7 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
                   >
                     {routers.map((r) => (
                       <option key={r.id} value={r.id}>
-                        {r.name}
+                        {r.name} · {r.zone} {r.connectionMode === 'wireguard' ? `[WG ${r.wireguardTunnelIp || r.host}]` : ''}
                       </option>
                     ))}
                   </select>

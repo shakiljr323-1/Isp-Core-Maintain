@@ -90,6 +90,7 @@ export type EnterpriseNavKey =
   | 'login-msg'
   | 'online-users'
   | 'users-interface'
+  | 'mikrotik-router-pool'
   | 'reseller-list'
   | 'reseller-payments'
   | 'add-customer'
@@ -187,6 +188,7 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
       { key: 'company-presentation', label: 'Company Services & Pitch Deck', icon: Presentation, roles: ['system'] },
       { key: 'online-users', label: 'Online Users (All)', icon: Wifi, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'users-interface', label: 'Users by Interface', icon: Router, roles: ['system', 'admin', 'noc'] },
+      { key: 'mikrotik-router-pool', label: 'MikroTik Router Pool', icon: Router, roles: ['system', 'admin', 'noc'] },
     ],
   },
   {
@@ -217,8 +219,8 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
     id: 'sdt',
     title: 'SDT / ZONE & MAC',
     items: [
-      { key: 'reseller-list', label: 'MAC Resellers & Wallets', icon: Wallet, roles: ['system', 'reseller'] },
-      { key: 'reseller-payments', label: 'Customer Payments (Zone)', icon: CreditCard, roles: ['system', 'reseller'] },
+      { key: 'reseller-list', label: 'MAC Resellers & Wallets', icon: Wallet, roles: ['system', 'admin', 'reseller'] },
+      { key: 'reseller-payments', label: 'Customer Payments (Zone)', icon: CreditCard, roles: ['system', 'admin', 'reseller'] },
     ],
   },
   {
