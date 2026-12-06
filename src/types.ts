@@ -329,7 +329,75 @@ export interface StaffAccount {
   resellerBrandName?: string;
   smsSenderId?: string;
   totalProfitEarnedBdt?: number;
+  isStandaloneMicroIsp?: boolean;
+  microIspPlan?: MicroIspPlanTier;
+  maxSubscribersLimit?: number;
+  maxLinemenLimit?: number;
+  subscriptionMonthlyFeeBdt?: number;
+  subscriptionExpiresAt?: string;
+  subscriptionStatus?: 'Active' | 'Expired' | 'Suspended';
   createdAt: string;
+}
+
+export type MicroIspPlanTier = 'Micro-ISP 100' | 'Micro-ISP 300' | 'Micro-ISP 600';
+
+export interface SingleResellerOrder {
+  id: string;
+  orderNo: string;
+  ispBrandName: string;
+  ownerName: string;
+  phone: string;
+  email?: string;
+  cityOrArea: string;
+  preferredUsername: string;
+  plan: MicroIspPlanTier;
+  maxSubscribers: number;
+  maxLinemen: number;
+  monthlyFeeBdt: number;
+  initialWalletTopUpBdt: number;
+  totalPayableBdt: number;
+  paymentGateway: 'bKash' | 'Nagad' | 'Rocket' | 'Cash / Bank';
+  paymentTrxId: string;
+  paymentSenderNumber: string;
+  status: 'Pending Verification' | 'Active' | 'Suspended' | 'Rejected';
+  provisionedStaffId?: string;
+  provisionedUsername?: string;
+  assignedPopId?: string;
+  assignedRouterId?: string;
+  expiresAt?: string;
+  approvedBy?: string;
+  notes?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type DemoServiceInterest =
+  | 'Full Enterprise OSS/BSS Suite'
+  | 'Standalone MAC/POP Reseller Portal'
+  | 'Custom FTTx Fiber GIS Mapping Service'
+  | 'Hybrid AI + Human 16xxx Cloud PBX'
+  | 'Multi-MikroTik & Juniper Core Automation';
+
+export interface DemoAccessRequest {
+  id: string;
+  requestCode: string;
+  fullName: string;
+  ispCompanyName: string;
+  phone: string;
+  email: string;
+  interestedService: DemoServiceInterest;
+  notes?: string;
+  headDemoUserId: string;
+  systemDemoUserId: string;
+  emailDeliveryStatus:
+    | 'Sent via Resend'
+    | 'Sandbox Ready (SMTP/Resend Not Configured)'
+    | 'Email Dispatch Failed';
+  emailDeliveryDetail?: string;
+  status: 'Active Demo' | 'Contacted' | 'Converted' | 'Revoked';
+  expiresAt: string;
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface AuditLogEntry {

@@ -414,7 +414,7 @@ export const LoginPage3D: React.FC<LoginPage3DProps> = ({
               className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-cyan-400 hover:text-cyan-300 hover:underline"
             >
               <Globe className="h-3.5 w-3.5" />
-              <span>Product Showcase &amp; Pricing (/showcase)</span>
+              <span>SaaS Home &amp; Pricing (/)</span>
             </button>
           )}
           {onOpenPublicStatus && (

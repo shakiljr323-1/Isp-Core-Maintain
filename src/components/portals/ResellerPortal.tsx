@@ -598,6 +598,53 @@ export const ResellerPortal: React.FC<ResellerPortalProps> = ({
         </div>
       </div>
 
+      {/* Standalone Micro-ISP Plan Quota Bar */}
+      {reseller?.isStandaloneMicroIsp && (
+        <div className="noc-card rounded-xl border border-emerald-500/30 px-5 py-3.5 flex flex-wrap items-center justify-between gap-4">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs">
+            <span className="font-mono font-bold text-emerald-300">
+              {reseller.microIspPlan || 'Micro-ISP Plan'}
+            </span>
+            <span className="text-slate-600">·</span>
+            <span className="font-mono tabular-nums text-slate-200">
+              Subscribers: <strong>{zoneSubs.length}</strong> / {reseller.maxSubscribersLimit ?? 100}
+            </span>
+            <span className="text-slate-600">·</span>
+            <span className="font-mono tabular-nums text-slate-200">
+              Linemen: <strong>{linemen.length}</strong> / {reseller.maxLinemenLimit ?? 1}
+            </span>
+            <span className="text-slate-600">·</span>
+            <span className="font-mono text-slate-400">
+              Valid Until: <strong className="text-cyan-300">{reseller.subscriptionExpiresAt || 'Active'}</strong>
+            </span>
+          </div>
+          <div className="flex items-center gap-2.5">
+            <div className="h-2 w-36 overflow-hidden rounded-full bg-slate-800">
+              <div
+                className={`h-full ${
+                  zoneSubs.length >= (reseller.maxSubscribersLimit ?? 100) * 0.9
+                    ? 'bg-rose-400'
+                    : 'bg-emerald-400'
+                }`}
+                style={{
+                  width: `${Math.min(
+                    100,
+                    Math.max(4, Math.round((zoneSubs.length / Math.max(1, reseller.maxSubscribersLimit ?? 100)) * 100))
+                  )}%`,
+                }}
+              />
+            </div>
+            <span className="font-mono text-[11px] tabular-nums text-slate-400">
+              {Math.min(
+                100,
+                Math.round((zoneSubs.length / Math.max(1, reseller.maxSubscribersLimit ?? 100)) * 100)
+              )}
+              % Used
+            </span>
+          </div>
+        </div>
+      )}
+
       {/* 4-KPI Financial & Optical Strip */}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="noc-card rounded-xl p-4">

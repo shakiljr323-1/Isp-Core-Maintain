@@ -16,11 +16,13 @@ import {
   Server,
   Settings2,
   ShieldCheck,
+  Store,
   UserCheck,
   Wallet,
   Wrench,
   X,
 } from 'lucide-react';
+import { SingleResellerSalesDesk } from './SingleResellerSalesDesk';
 import {
   BackboneRoute,
   MikrotikRouter,
@@ -99,6 +101,8 @@ interface ResellerStaffPortalProps {
   backboneRoutes?: BackboneRoute[];
   topUpRequests?: ResellerTopUpRequest[];
   isAuthenticatedSystem: boolean;
+  authToken?: string;
+  onRefresh?: () => void;
   onCreateStaff?: (payload: ResellerCreatePayload) => Promise<void> | void;
   onUpdateStaff?: (staffId: string, payload: ResellerUpdatePayload) => Promise<void> | void;
   onResolveTicket?: (ticket: SupportTicket) => Promise<void> | void;
@@ -129,6 +133,8 @@ export const ResellerStaffPortal: React.FC<ResellerStaffPortalProps> = ({
   backboneRoutes = [],
   topUpRequests = [],
   isAuthenticatedSystem,
+  authToken,
+  onRefresh,
   onCreateStaff,
   onUpdateStaff,
   onResolveTicket,
@@ -136,7 +142,7 @@ export const ResellerStaffPortal: React.FC<ResellerStaffPortalProps> = ({
   onOpenTransfer,
   onOpenAuth,
 }) => {
-  const [roleView, setRoleView] = useState<'resellers' | 'technicians'>('resellers');
+  const [roleView, setRoleView] = useState<'resellers' | 'single-store' | 'technicians'>('resellers');
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardMode, setWizardMode] = useState<'create' | 'edit'>('create');
   const [editingResellerId, setEditingResellerId] = useState<string | null>(null);
@@ -446,6 +452,18 @@ export const ResellerStaffPortal: React.FC<ResellerStaffPortalProps> = ({
                 }`}
               >
                 POP / MAC Resellers ({resellers.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setRoleView('single-store')}
+                className={`inline-flex items-center gap-1 rounded-md px-3 py-1 text-xs font-semibold whitespace-nowrap ${
+                  roleView === 'single-store'
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <Store className="h-3 w-3" />
+                <span>Sell Single Reseller Accounts</span>
               </button>
               <button
                 type="button"
@@ -1069,7 +1087,32 @@ export const ResellerStaffPortal: React.FC<ResellerStaffPortalProps> = ({
           </form>
         )}
 
-        {roleView === 'resellers' ? (
+        {roleView === 'single-store' ? (
+          <div className="mt-5">
+            {authToken && isAuthenticatedSystem ? (
+              <SingleResellerSalesDesk
+                mode="admin"
+                token={authToken}
+                onDataChanged={onRefresh}
+              />
+            ) : (
+              <div className="rounded-xl border border-amber-500/35 bg-amber-950/20 p-5 text-xs text-amber-100 flex flex-wrap items-center justify-between gap-3">
+                <span>
+                  Sign in as Head Ops (/head) or System Admin (/system) to approve online Micro-ISP orders and sell standalone Single Reseller accounts.
+                </span>
+                {onOpenAuth && (
+                  <button
+                    type="button"
+                    onClick={onOpenAuth}
+                    className="rounded-lg bg-amber-500 px-3.5 py-2 font-semibold text-slate-950 hover:bg-amber-400"
+                  >
+                    Sign In Now
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+        ) : roleView === 'resellers' ? (
           <div className="mt-5 space-y-4">
             {/* Pending / Recent Top-Up Requests */}
             {topUpRequests.length > 0 && (

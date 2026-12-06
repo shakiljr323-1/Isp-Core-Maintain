@@ -40,6 +40,8 @@ import {
   CorporateTunnelLink,
   DarkFiberDirection,
   DarkFiberLease,
+  DemoAccessRequest,
+  DemoServiceInterest,
   DemoTrialLink,
   DiscoveredOnu,
   FiberCoreColor,
@@ -71,6 +73,7 @@ import {
   MediaAccessStatus,
   MediaCatalogItem,
   MediaServerConfig,
+  MicroIspPlanTier,
   MikrotikRouter,
   MikrotikThroughputSnapshot,
   MushakInvoice,
@@ -94,6 +97,7 @@ import {
   SaasPlan,
   SaasVendorInfo,
   ScheduledMaintenanceWindow,
+  SingleResellerOrder,
   SmsLog,
   SpeedCheckResult,
   StaffAccount,
@@ -2509,7 +2513,151 @@ export const ispApi = {
       { method: 'POST', body: JSON.stringify(payload) },
       token
     ),
+
+  // --- PUBLIC SINGLE RESELLER / MICRO-ISP ONLINE STOREFRONT ---
+  submitSingleResellerOrder: (payload: {
+    ispBrandName: string;
+    ownerName: string;
+    phone: string;
+    email?: string;
+    cityOrArea: string;
+    preferredUsername: string;
+    password: string;
+    plan: MicroIspPlanTier;
+    initialWalletTopUpBdt?: number;
+    paymentGateway: 'bKash' | 'Nagad' | 'Rocket' | 'Cash / Bank';
+    paymentTrxId: string;
+    paymentSenderNumber: string;
+  }) =>
+    apiFetch<{ order: SingleResellerOrder; message: string }>(
+      '/api/public/reseller-store/order',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
+  checkSingleResellerOrderStatus: (orderNo: string, phone: string) =>
+    apiFetch<{
+      orderNo: string;
+      ispBrandName: string;
+      plan: MicroIspPlanTier;
+      maxSubscribers: number;
+      maxLinemen: number;
+      monthlyFeeBdt: number;
+      initialWalletTopUpBdt: number;
+      totalPayableBdt: number;
+      status: SingleResellerOrder['status'];
+      provisionedUsername?: string;
+      expiresAt?: string;
+      loginPath: string;
+      updatedAt: string;
+    }>(
+      `/api/public/reseller-store/order-status?orderNo=${encodeURIComponent(orderNo)}&phone=${encodeURIComponent(phone)}`
+    ),
+
+  // --- AUTO-EMAIL DEMO CREDENTIALS (/head & /system) & 1-CLICK SANDBOX LAUNCH ---
+  requestDemoAccess: (payload: {
+    fullName: string;
+    ispCompanyName: string;
+    phone: string;
+    email: string;
+    interestedService: DemoServiceInterest;
+    notes?: string;
+  }) =>
+    apiFetch<{
+      request: DemoAccessRequest;
+      demoCredentials: {
+        headUserId: string;
+        systemUserId: string;
+        tempPassword: string;
+        expiresAt: string;
+      };
+      emailDeliveryStatus: DemoAccessRequest['emailDeliveryStatus'];
+      launchToken: string;
+      message: string;
+    }>('/api/demo/request-access', { method: 'POST', body: JSON.stringify(payload) }),
+
+  launchDemoSandbox: (launchToken: string, targetPortal: 'system' | 'admin') =>
+    apiFetch<AuthSession>('/api/demo/sandbox-launch', {
+      method: 'POST',
+      body: JSON.stringify({ launchToken, targetPortal }),
+    }),
+
+  // --- ADMIN (/head & /system) SINGLE RESELLER SALES DESK ---
+  getAdminSingleResellers: (token: string) =>
+    apiFetch<SingleResellerDeskPayload>('/api/admin/single-resellers', {}, token),
+
+  directSellAdminSingleReseller: (token: string, payload: DirectSellSingleResellerPayload) =>
+    apiFetch<{ order: SingleResellerOrder; account: StaffAccount; message: string }>(
+      '/api/admin/single-resellers/direct-sell',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  approveAdminSingleResellerOrder: (
+    token: string,
+    orderId: string,
+    payload: { popId?: string; routerId?: string; overdraftLimitBdt?: number; commissionPct?: number; smsSenderId?: string }
+  ) =>
+    apiFetch<{ order: SingleResellerOrder; account: StaffAccount; message: string }>(
+      `/api/admin/single-resellers/${encodeURIComponent(orderId)}/approve`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  actionAdminSingleResellerOrder: (
+    token: string,
+    orderId: string,
+    payload: { action: 'renew_30d' | 'upgrade_plan' | 'suspend' | 'reactivate' | 'reject'; plan?: MicroIspPlanTier }
+  ) =>
+    apiFetch<{ order: SingleResellerOrder; account?: StaffAccount; message: string }>(
+      `/api/admin/single-resellers/${encodeURIComponent(orderId)}/action`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
 };
+
+export interface SingleResellerDeskOrder extends SingleResellerOrder {
+  liveSubscriberCount: number;
+  liveLinemanCount: number;
+  liveWalletBalance: number;
+  liveSubscriptionStatus?: 'Active' | 'Expired' | 'Suspended';
+}
+
+export interface DirectSellSingleResellerPayload {
+  ispBrandName: string;
+  ownerName: string;
+  phone: string;
+  email?: string;
+  cityOrArea: string;
+  preferredUsername: string;
+  password: string;
+  plan: MicroIspPlanTier;
+  initialWalletTopUpBdt?: number;
+  paymentGateway?: 'bKash' | 'Nagad' | 'Rocket' | 'Cash / Bank';
+  paymentTrxId?: string;
+  popId?: string;
+  routerId?: string;
+  overdraftLimitBdt?: number;
+  commissionPct?: number;
+  smsSenderId?: string;
+  notes?: string;
+}
+
+export interface SingleResellerDeskPayload {
+  plans: Record<
+    MicroIspPlanTier,
+    { maxSubscribers: number; maxLinemen: number; monthlyFeeBdt: number; defaultOverdraftBdt: number }
+  >;
+  orders: SingleResellerDeskOrder[];
+  soldAccounts: Array<StaffAccount & { subscriberCount: number; linemanCount: number }>;
+  popStations: PopStation[];
+  routers: MikrotikRouter[];
+  summary: {
+    activeCount: number;
+    pendingCount: number;
+    mrrBdt: number;
+    totalSeatsSold: number;
+  };
+}
 
 // --- SOFTWARE COMPANY OWNER PORTAL (/master-owner) API ---
 export const masterOwnerApi = {
@@ -2855,6 +3003,57 @@ export const masterOwnerApi = {
     apiFetch<{ invoice: SaasSubscriptionInvoice; message: string }>(
       `/api/master-owner/overage-invoice/${encodeURIComponent(tenantId)}`,
       { method: 'POST', body: JSON.stringify({ baseAmountBdt }) },
+      token
+    ),
+
+  // --- MASTER OWNER SINGLE RESELLER SALES DESK ---
+  getSingleResellers: (token: string) =>
+    apiFetch<SingleResellerDeskPayload>('/api/master-owner/single-resellers', {}, token),
+
+  directSellSingleReseller: (token: string, payload: DirectSellSingleResellerPayload) =>
+    apiFetch<{ order: SingleResellerOrder; account: StaffAccount; message: string }>(
+      '/api/master-owner/single-resellers/direct-sell',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  approveSingleResellerOrder: (
+    token: string,
+    orderId: string,
+    payload: { popId?: string; routerId?: string; overdraftLimitBdt?: number; commissionPct?: number; smsSenderId?: string }
+  ) =>
+    apiFetch<{ order: SingleResellerOrder; account: StaffAccount; message: string }>(
+      `/api/master-owner/single-resellers/${encodeURIComponent(orderId)}/approve`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  actionSingleResellerOrder: (
+    token: string,
+    orderId: string,
+    payload: { action: 'renew_30d' | 'upgrade_plan' | 'suspend' | 'reactivate' | 'reject'; plan?: MicroIspPlanTier }
+  ) =>
+    apiFetch<{ order: SingleResellerOrder; account?: StaffAccount; message: string }>(
+      `/api/master-owner/single-resellers/${encodeURIComponent(orderId)}/action`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  // --- MASTER OWNER DEMO LEADS & SERVICE REQUESTS ---
+  getDemoLeads: (token: string) =>
+    apiFetch<{
+      requests: DemoAccessRequest[];
+      summary: { total: number; activeDemos: number; contacted: number; converted: number };
+    }>('/api/master-owner/demo-leads', {}, token),
+
+  updateDemoLead: (
+    token: string,
+    id: string,
+    payload: { status?: DemoAccessRequest['status']; notes?: string }
+  ) =>
+    apiFetch<{ request: DemoAccessRequest; message: string }>(
+      `/api/master-owner/demo-leads/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
       token
     ),
 };

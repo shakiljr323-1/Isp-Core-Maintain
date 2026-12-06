@@ -157,8 +157,10 @@ export default function App() {
   const [isInterviewRoute, setIsInterviewRoute] = useState<boolean>(() =>
     isInterviewPath(initialPathname)
   );
+  const initialHasDemoParam =
+    typeof window !== 'undefined' && Boolean(new URLSearchParams(window.location.search).get('demo'));
   const [isPublicShowcaseRoute, setIsPublicShowcaseRoute] = useState<boolean>(() =>
-    isPublicShowcasePath(initialPathname)
+    !initialHasDemoParam && isPublicShowcasePath(initialPathname)
   );
   const initialSecretRoute = isSecretSettingsPath(initialPathname);
   const initialRole: PortalRole =
@@ -374,16 +376,17 @@ export default function App() {
       }
       setIsInterviewRoute(false);
 
-      if (isPublicShowcasePath(pathname)) {
+      const hasDemoParam = Boolean(new URLSearchParams(window.location.search).get('demo'));
+      if (!hasDemoParam && isPublicShowcasePath(pathname) && (!session || pathname === '/showcase' || pathname === '/pricing')) {
         setIsPublicShowcaseRoute(true);
         return;
       }
       setIsPublicShowcaseRoute(false);
 
-      // 1. Unauthenticated users visiting any protected route -> redirect to 3D Login Page at /
+      // 1. Unauthenticated users visiting any protected tenant portal route -> show 3D Portal Login at /login
       if (!session) {
         if (!isLoginRootPath(pathname)) {
-          window.history.replaceState({}, '', '/');
+          window.history.replaceState({}, '', '/login');
         }
         return;
       }
@@ -554,7 +557,8 @@ export default function App() {
     setAuthError('');
     setAuthRequires2fa(false);
     setMobileMenuOpen(false);
-    pushCustomPath('/');
+    setIsPublicShowcaseRoute(false);
+    pushCustomPath('/login');
   }
 
   function handleOpenAuth(portal: PortalRole = activeRole) {
@@ -2197,6 +2201,8 @@ export default function App() {
             backboneRoutes={backboneRoutes}
             topUpRequests={effectiveData?.resellerTopUpRequests || []}
             isAuthenticatedSystem={canManageResellers}
+            authToken={authToken || undefined}
+            onRefresh={handleRefresh}
             onCreateStaff={async (payload) => {
               if (!authToken) {
                 handleOpenAuth(activeRole === 'admin' ? 'admin' : 'system');
@@ -2596,25 +2602,44 @@ export default function App() {
         }}
         onOpenShowcase={() => {
           setIsMasterOwnerRoute(false);
-          pushCustomPath('/showcase');
+          pushCustomPath('/');
           setIsPublicShowcaseRoute(true);
         }}
       />
     );
   }
 
-  // Zero-Login Public SaaS Showcase & Pricing Calculator at /showcase or /pricing
+  // Flagship Enterprise Telecom SaaS Landing & Home Page at / (and /showcase, /pricing)
   if (isPublicShowcaseRoute) {
     return (
       <PublicSaasShowcasePage
-        onBackToLogin={() => {
-          window.history.pushState({}, '', '/');
+        onOpenPortalLogin={() => {
+          pushCustomPath('/login');
           setIsPublicShowcaseRoute(false);
         }}
         onOpenPublicStatus={() => {
           pushCustomPath('/status');
           setIsPublicShowcaseRoute(false);
           setIsPublicStatusRoute(true);
+        }}
+        onOpenMasterOwner={() => {
+          pushCustomPath('/master-owner');
+          setIsPublicShowcaseRoute(false);
+          setIsMasterOwnerRoute(true);
+        }}
+        onLaunchDemoSession={(demoSession) => {
+          setSession(demoSession);
+          if (demoSession.role === 'system' || demoSession.role === 'admin') {
+            setSuperAdminToken(demoSession.token);
+          }
+          setIsPublicShowcaseRoute(false);
+          setActiveRole(demoSession.role);
+          setActiveNav(defaultNavForRole(demoSession.role));
+          pushPortalUrl(demoSession.role, demoSession.userId);
+          showNotice(
+            `Launched 48-hour live sandbox as ${demoSession.actorName} (${PORTAL_META[demoSession.role].path}).`
+          );
+          void loadWorkspace(demoSession);
         }}
       />
     );
@@ -2630,7 +2655,7 @@ export default function App() {
     return (
       <CandidateInterviewPortal
         onBackToLogin={() => {
-          window.history.pushState({}, '', '/');
+          pushCustomPath('/login');
           setIsInterviewRoute(false);
         }}
       />
@@ -2643,7 +2668,7 @@ export default function App() {
       <PublicNetworkStatusPage
         standalone={true}
         onBackToLogin={() => {
-          window.history.pushState({}, '', '/');
+          pushCustomPath('/login');
           setIsPublicStatusRoute(false);
         }}
         onNotify={showNotice}
@@ -2651,7 +2676,7 @@ export default function App() {
     );
   }
 
-  // Full-Screen 3D Optical Network Visual Login Page at / when unauthenticated
+  // Full-Screen 3D Optical Network Visual Login Page at /login (and tenant portal routes when unauthenticated)
   if (!session) {
     return (
       <LoginPage3D
@@ -2672,7 +2697,7 @@ export default function App() {
           setIsInterviewRoute(true);
         }}
         onOpenShowcase={() => {
-          pushCustomPath('/showcase');
+          pushCustomPath('/');
           setIsPublicShowcaseRoute(true);
         }}
       />

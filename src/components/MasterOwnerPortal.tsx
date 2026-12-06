@@ -14,6 +14,7 @@ import {
   Link2,
   Lock,
   LogOut,
+  Mail,
   Palette,
   Pencil,
   Plus,
@@ -25,6 +26,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Sliders,
+  Store,
   TrendingUp,
   Unlock,
   X,
@@ -33,6 +35,8 @@ import { masterOwnerApi, MasterOwnerSession } from '../api/client';
 import { CompanyServicePresentation } from './CompanyServicePresentation';
 import { OwnerFeatureAndRoiPanel } from './IspGrowthOperationsSuite';
 import { MasterOwnerSalesSuite } from './MasterOwnerSalesSuite';
+import { SingleResellerSalesDesk } from './SingleResellerSalesDesk';
+import { DemoLeadsDesk } from './DemoLeadsDesk';
 import {
   DemoTrialLink,
   FeatureFlagsConfig,
@@ -56,6 +60,8 @@ interface MasterOwnerPortalProps {
 
 type OwnerTab =
   | 'tenants'
+  | 'demo-leads'
+  | 'single-resellers'
   | 'sales-hub'
   | 'licenses'
   | 'demos'
@@ -788,6 +794,8 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
           {(
             [
               { id: 'tenants', label: 'Tenants & Licenses', icon: Building2 },
+              { id: 'demo-leads', label: 'Demo Leads & Service Requests', icon: Mail },
+              { id: 'single-resellers', label: 'Single Reseller Store', icon: Store },
               { id: 'sales-hub', label: 'Sales CRM, Invoices & Onboarding', icon: TrendingUp },
               { id: 'licenses', label: 'License Keys & Anti-Piracy', icon: KeyRound },
               { id: 'demos', label: '7-Day Demo Generator', icon: Clock },
@@ -1139,6 +1147,18 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
               </table>
             </div>
           </section>
+        )}
+
+        {/* TAB 1A: AUTOMATED DEMO LEADS & SERVICE REQUESTS */}
+        {activeTab === 'demo-leads' && <DemoLeadsDesk token={session.token} />}
+
+        {/* TAB 1B: SINGLE RESELLER ACCOUNT (MICRO-ISP) ONLINE STOREFRONT DESK */}
+        {activeTab === 'single-resellers' && (
+          <SingleResellerSalesDesk
+            mode="master-owner"
+            token={session.token}
+            onDataChanged={() => void loadOverview(session.token)}
+          />
         )}
 
         {/* TAB 2: ANTI-PIRACY LICENSE KEY GENERATOR & VERIFIER */}

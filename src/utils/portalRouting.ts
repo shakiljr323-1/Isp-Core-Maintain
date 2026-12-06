@@ -77,7 +77,7 @@ export function isMasterOwnerPath(pathname: string): boolean {
 
 export function isLoginRootPath(pathname: string): boolean {
   const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
-  return clean === '/' || clean === '/login';
+  return clean === '/login';
 }
 
 export function isPublicStatusPath(pathname: string): boolean {
@@ -92,7 +92,7 @@ export function isInterviewPath(pathname: string): boolean {
 
 export function isPublicShowcasePath(pathname: string): boolean {
   const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
-  return clean === '/showcase' || clean === '/pricing';
+  return clean === '/' || clean === '/showcase' || clean === '/pricing';
 }
 
 export function parsePortalFromPath(pathname: string): PortalRole {

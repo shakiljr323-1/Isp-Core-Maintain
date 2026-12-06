@@ -119,6 +119,8 @@ import type {
   CorporateTunnelLink,
   DarkFiberDirection,
   DarkFiberLease,
+  DemoAccessRequest,
+  DemoServiceInterest,
   DemoTrialLink,
   DiscoveredOnu,
   FiberCoreColor,
@@ -157,6 +159,7 @@ import type {
   TunnelProtocol,
   UpstreamBandwidthCost,
   WholesalePartnerLink,
+  MicroIspPlanTier,
   MikrotikRouter,
   OltDevice,
   OpticalSplitter,
@@ -167,6 +170,7 @@ import type {
   ResellerTopUpRequest,
   SaasPlan,
   ServerMetrics,
+  SingleResellerOrder,
   SmsLog,
   SpeedCheckResult,
   Subscriber,
@@ -762,6 +766,40 @@ async function startServer() {
       return;
     }
 
+    // 1B. Temporary 48-Hour Auto-Dispatched Demo Sandbox Login (demo_head_* / demo_sys_*)
+    const activeDemoReq = (db.demoAccessRequests || []).find(
+      (d) =>
+        d.status !== 'Revoked' &&
+        new Date(d.expiresAt).getTime() > Date.now() &&
+        (d.headDemoUserId.toLowerCase() === lowerId || d.systemDemoUserId.toLowerCase() === lowerId)
+    );
+    if (activeDemoReq && activeDemoReq.demoPasswordHash) {
+      if (!verifySecret(password, activeDemoReq.demoPasswordHash)) {
+        res.status(401).json({ error: 'Invalid temporary demo password. Check your email or request a new sandbox.' });
+        return;
+      }
+      const isHeadDemo = activeDemoReq.headDemoUserId.toLowerCase() === lowerId;
+      const demoRole: PortalRole = isHeadDemo ? 'system' : 'admin';
+      const demoPayload = {
+        role: demoRole,
+        actorId: `demo-${activeDemoReq.id}`,
+        actorName: `${activeDemoReq.ispCompanyName} (${isHeadDemo ? 'Head Ops Demo' : 'System Engr Demo'})`,
+        employeeCode: isHeadDemo ? 'DEMO-HEAD' : 'DEMO-SYS',
+        permissions: [...ALL_STAFF_PERMISSIONS],
+      };
+      const demoToken = signSessionToken(demoPayload);
+      res.json({
+        token: demoToken,
+        role: demoRole,
+        actorId: demoPayload.actorId,
+        actorName: demoPayload.actorName,
+        employeeCode: demoPayload.employeeCode,
+        permissions: demoPayload.permissions,
+        redirectPath: isHeadDemo ? '/head' : '/system-engr',
+      });
+      return;
+    }
+
     // 2. Individual Employee Login (matches unique Employee User ID like ENG-04 / NOC-02 / SYS-01 OR username)
     const staff = db.staff.find(
       (s) =>
@@ -942,6 +980,19 @@ async function startServer() {
       if (!staff || !verifySecret(secret, staff.passwordHash)) {
         res.status(401).json({ error: `Invalid or suspended ${portal} User ID or password.` });
         return;
+      }
+      if (portal === 'reseller' && staff.isStandaloneMicroIsp) {
+        const todayIso = new Date().toISOString().slice(0, 10);
+        if (
+          staff.subscriptionStatus === 'Suspended' ||
+          staff.subscriptionStatus === 'Expired' ||
+          (staff.subscriptionExpiresAt && staff.subscriptionExpiresAt < todayIso)
+        ) {
+          res.status(403).json({
+            error: `Your Micro-ISP Single Reseller subscription (${staff.microIspPlan || 'Micro-ISP'}) expired on ${staff.subscriptionExpiresAt || 'N/A'}. Contact your ISP SaaS Provider to renew for +30 days.`,
+          });
+          return;
+        }
       }
       const perms =
         staff.permissions && staff.permissions.length > 0
@@ -4159,6 +4210,15 @@ async function startServer() {
       res.status(404).json({ error: 'Reseller account not found.' });
       return;
     }
+    if (me.maxSubscribersLimit && me.maxSubscribersLimit > 0) {
+      const currentResellerSubs = db.subscribers.filter((s) => s.resellerId === me.id).length;
+      if (currentResellerSubs >= me.maxSubscribersLimit) {
+        res.status(403).json({
+          error: `Micro-ISP Plan Limit Reached: Your ${me.microIspPlan || 'Single Reseller'} plan allows up to ${me.maxSubscribersLimit} subscribers (${currentResellerSubs}/${me.maxSubscribersLimit} used). Please upgrade your plan.`,
+        });
+        return;
+      }
+    }
 
     const fullName = String(req.body?.fullName || '').trim().slice(0, 80);
     const phone = String(req.body?.phone || '').trim().slice(0, 24);
@@ -4474,6 +4534,15 @@ async function startServer() {
     if (!me) {
       res.status(404).json({ error: 'Reseller account not found.' });
       return;
+    }
+    if (me.maxLinemenLimit && me.maxLinemenLimit > 0) {
+      const currentLinemenCount = (db.resellerLinemen || []).filter((l) => l.resellerId === me.id).length;
+      if (currentLinemenCount >= me.maxLinemenLimit) {
+        res.status(403).json({
+          error: `Micro-ISP Plan Limit Reached: Your ${me.microIspPlan || 'Single Reseller'} plan allows up to ${me.maxLinemenLimit} local linemen (${currentLinemenCount}/${me.maxLinemenLimit} used). Please upgrade your plan.`,
+        });
+        return;
+      }
     }
     const fullName = String(req.body?.fullName || '').trim().slice(0, 80);
     const username = String(req.body?.username || '').trim().toLowerCase().replace(/[^a-z0-9_.-]/g, '').slice(0, 32);
@@ -12711,6 +12780,1050 @@ async function startServer() {
     res.status(201).json({
       lead,
       message: `Thank you! Your 7-Day Branded Demo request for ${ispCompanyName} has been sent to our Enterprise Sales team.`,
+    });
+  });
+
+  // =========================================================================
+  // ONLINE SINGLE RESELLER ACCOUNT (MICRO-ISP STARTER SAAS) STOREFRONT & DESK
+  // =========================================================================
+  const MICRO_ISP_PLANS: Record<
+    MicroIspPlanTier,
+    { maxSubscribers: number; maxLinemen: number; monthlyFeeBdt: number; defaultOverdraftBdt: number }
+  > = {
+    'Micro-ISP 100': { maxSubscribers: 100, maxLinemen: 1, monthlyFeeBdt: 1500, defaultOverdraftBdt: 5000 },
+    'Micro-ISP 300': { maxSubscribers: 300, maxLinemen: 3, monthlyFeeBdt: 2800, defaultOverdraftBdt: 12000 },
+    'Micro-ISP 600': { maxSubscribers: 600, maxLinemen: 5, monthlyFeeBdt: 4500, defaultOverdraftBdt: 25000 },
+  };
+
+  const resolveMicroIspPlanTier = (raw: unknown): MicroIspPlanTier => {
+    if (raw === 'Micro-ISP 300' || raw === 'Micro-ISP 600') return raw;
+    return 'Micro-ISP 100';
+  };
+
+  const sanitizeSingleResellerOrder = (order: SingleResellerOrder): Omit<SingleResellerOrder, 'passwordHash'> => {
+    const { passwordHash: _omit, ...rest } = order;
+    return rest;
+  };
+
+  const addDaysIso = (baseDateIso: string | undefined, days: number): string => {
+    const today = new Date();
+    const base = baseDateIso ? new Date(`${baseDateIso}T00:00:00.000Z`) : today;
+    const effective = Number.isNaN(base.getTime()) || base.getTime() < today.getTime() ? today : base;
+    return new Date(effective.getTime() + days * 86400000).toISOString().slice(0, 10);
+  };
+
+  const ensureSingleResellerOrders = (db: IspDatabase) => {
+    if (Array.isArray(db.singleResellerOrders) && db.singleResellerOrders.length > 0) return;
+    const now = new Date();
+    const defaultPop = db.popStations?.[0];
+    const defaultRouter = db.routers.find((r) => r.popId === defaultPop?.id) || db.routers[0];
+    const defaultOlt = db.olts.find((o) => o.popId === defaultPop?.id) || db.olts[0];
+    const defaultSplitters = db.splitters
+      .filter((s) => (defaultOlt ? s.oltId === defaultOlt.id : true))
+      .slice(0, 2)
+      .map((s) => s.id);
+    const activeExp = new Date(now.getTime() + 26 * 86400000).toISOString().slice(0, 10);
+
+    let seededStaff = db.staff.find((s) => s.username === 'savar_speednet');
+    if (!seededStaff) {
+      seededStaff = {
+        id: 'stf-micro-7312',
+        employeeCode: 'MISP-01',
+        username: 'savar_speednet',
+        fullName: 'Savar SpeedNet (Md. Kamrul Hasan)',
+        role: 'reseller',
+        staffTier: 'reseller',
+        permissions: ['create_customer', 'view_billing', 'manage_tickets'],
+        zone: 'Savar Bazar / Hemayetpur',
+        phone: '01755889911',
+        walletBalance: 6500,
+        commissionPct: 18,
+        active: true,
+        popId: defaultPop?.id,
+        cityPop: defaultPop?.name || 'Dhaka Core POP',
+        assignedRouterId: defaultRouter?.id,
+        assignedOltId: defaultOlt?.id,
+        assignedSplitterIds: defaultSplitters,
+        overdraftLimitBdt: 12000,
+        smsSellingPriceBdt: 0.45,
+        resellerBrandName: 'Savar SpeedNet Fiber',
+        smsSenderId: 'SAVARNET',
+        totalProfitEarnedBdt: 18400,
+        isStandaloneMicroIsp: true,
+        microIspPlan: 'Micro-ISP 300',
+        maxSubscribersLimit: 300,
+        maxLinemenLimit: 3,
+        subscriptionMonthlyFeeBdt: 2800,
+        subscriptionExpiresAt: activeExp,
+        subscriptionStatus: 'Active',
+        passwordHash: hashSecret('isp2026'),
+        createdAt: new Date(now.getTime() - 4 * 86400000).toISOString(),
+      };
+      db.staff.push(seededStaff);
+    }
+
+    db.singleResellerOrders = [
+      {
+        id: 'sro-7401',
+        orderNo: 'RES-ORD-7401',
+        ispBrandName: 'Gazipur Fiber Point',
+        ownerName: 'Md. Rakibul Islam',
+        phone: '01819445522',
+        email: 'rakib@gazipurfiber.net',
+        cityOrArea: 'Gazipur Chowrasta / Joydebpur',
+        preferredUsername: 'gazipur_fiber',
+        passwordHash: hashSecret('isp2026'),
+        plan: 'Micro-ISP 100',
+        maxSubscribers: 100,
+        maxLinemen: 1,
+        monthlyFeeBdt: 1500,
+        initialWalletTopUpBdt: 3000,
+        totalPayableBdt: 4500,
+        paymentGateway: 'bKash',
+        paymentTrxId: 'BKH94K281P',
+        paymentSenderNumber: '01819445522',
+        status: 'Pending Verification',
+        notes: 'Submitted online via Micro-ISP Reseller Storefront (includes ৳3,000 opening wallet).',
+        createdAt: new Date(now.getTime() - 3 * 3600000).toISOString(),
+        updatedAt: new Date(now.getTime() - 3 * 3600000).toISOString(),
+      },
+      {
+        id: 'sro-7312',
+        orderNo: 'RES-ORD-7312',
+        ispBrandName: 'Savar SpeedNet Fiber',
+        ownerName: 'Md. Kamrul Hasan',
+        phone: '01755889911',
+        email: 'kamrul@savarspeednet.com',
+        cityOrArea: 'Savar Bazar / Hemayetpur',
+        preferredUsername: 'savar_speednet',
+        plan: 'Micro-ISP 300',
+        maxSubscribers: 300,
+        maxLinemen: 3,
+        monthlyFeeBdt: 2800,
+        initialWalletTopUpBdt: 6500,
+        totalPayableBdt: 9300,
+        paymentGateway: 'Nagad',
+        paymentTrxId: 'NGD73M901X',
+        paymentSenderNumber: '01755889911',
+        status: 'Active',
+        provisionedStaffId: seededStaff.id,
+        provisionedUsername: seededStaff.username,
+        assignedPopId: defaultPop?.id,
+        assignedRouterId: defaultRouter?.id,
+        expiresAt: activeExp,
+        approvedBy: 'Master SaaS Owner',
+        notes: 'Approved online Micro-ISP order and activated immediately on /reseller.',
+        createdAt: new Date(now.getTime() - 4 * 86400000).toISOString(),
+        updatedAt: new Date(now.getTime() - 4 * 86400000).toISOString(),
+      },
+    ];
+  };
+
+  const buildSingleResellerDeskPayload = (db: IspDatabase) => {
+    ensureSingleResellerOrders(db);
+    const orders = (db.singleResellerOrders || []).map((o) => {
+      const linkedStaff = o.provisionedStaffId ? db.staff.find((s) => s.id === o.provisionedStaffId) : undefined;
+      const subscriberCount = linkedStaff ? db.subscribers.filter((s) => s.resellerId === linkedStaff.id).length : 0;
+      const linemanCount = linkedStaff
+        ? (db.resellerLinemen || []).filter((l) => l.resellerId === linkedStaff.id).length
+        : 0;
+      return {
+        ...sanitizeSingleResellerOrder(o),
+        liveSubscriberCount: subscriberCount,
+        liveLinemanCount: linemanCount,
+        liveWalletBalance: linkedStaff?.walletBalance ?? 0,
+        liveSubscriptionStatus: linkedStaff?.subscriptionStatus ?? (o.status === 'Active' ? 'Active' : undefined),
+      };
+    });
+
+    const soldAccounts = db.staff
+      .filter((s) => s.role === 'reseller' && s.isStandaloneMicroIsp)
+      .map((s) => ({
+        ...sanitizeStaff(s),
+        subscriberCount: db.subscribers.filter((sub) => sub.resellerId === s.id).length,
+        linemanCount: (db.resellerLinemen || []).filter((l) => l.resellerId === s.id).length,
+      }));
+
+    const activeOrders = orders.filter((o) => o.status === 'Active');
+    const pendingOrders = orders.filter((o) => o.status === 'Pending Verification');
+    const mrrBdt = activeOrders.reduce((acc, o) => acc + o.monthlyFeeBdt, 0);
+    const totalSeatsSold = activeOrders.reduce((acc, o) => acc + o.maxSubscribers, 0);
+
+    return {
+      plans: MICRO_ISP_PLANS,
+      orders,
+      soldAccounts,
+      popStations: db.popStations || [],
+      routers: db.routers.map(sanitizeRouter),
+      summary: {
+        activeCount: activeOrders.length,
+        pendingCount: pendingOrders.length,
+        mrrBdt,
+        totalSeatsSold,
+      },
+    };
+  };
+
+  const provisionSingleResellerAccount = (
+    db: IspDatabase,
+    order: SingleResellerOrder,
+    opts: {
+      passwordHash: string;
+      approvedBy: string;
+      popId?: string;
+      routerId?: string;
+      overdraftLimitBdt?: number;
+      commissionPct?: number;
+      smsSenderId?: string;
+      wholesaleRates?: Record<string, number>;
+    }
+  ): StaffAccount => {
+    const planMeta = MICRO_ISP_PLANS[order.plan];
+    const pop = db.popStations?.find((p) => p.id === opts.popId) || db.popStations?.[0];
+    const router =
+      db.routers.find((r) => r.id === opts.routerId) ||
+      db.routers.find((r) => pop && r.popId === pop.id) ||
+      db.routers[0];
+    const olt = db.olts.find((o) => (pop ? o.popId === pop.id : true)) || db.olts[0];
+    const assignedSplitterIds = db.splitters
+      .filter((sp) => (pop && sp.popId === pop.id) || (olt && sp.oltId === olt.id))
+      .slice(0, 4)
+      .map((sp) => sp.id);
+    if (assignedSplitterIds.length === 0 && db.splitters.length > 0) {
+      assignedSplitterIds.push(db.splitters[0].id);
+    }
+
+    const commissionPct = Math.max(5, Math.min(45, Math.round(Number(opts.commissionPct ?? 18))));
+    const defaultWholesaleRates: Record<string, number> = {};
+    for (const pkg of db.packages) {
+      const customVal = opts.wholesaleRates?.[pkg.id];
+      defaultWholesaleRates[pkg.id] =
+        typeof customVal === 'number' && Number.isFinite(customVal) && customVal > 0
+          ? Math.round(customVal)
+          : Math.max(50, Math.round(pkg.monthlyFee * (1 - commissionPct / 100)));
+    }
+
+    const expiresAt = addDaysIso(undefined, 30);
+    const existingMicroCount = db.staff.filter((s) => s.isStandaloneMicroIsp).length;
+    const cleanSender =
+      (opts.smsSenderId || order.ispBrandName)
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '')
+        .slice(0, 11) || 'MICROISP';
+
+    const staffAccount: StaffAccount = {
+      id: `stf-micro-${Date.now()}`,
+      employeeCode: `MISP-${String(existingMicroCount + 1).padStart(2, '0')}`,
+      username: order.preferredUsername,
+      fullName: `${order.ispBrandName} (${order.ownerName})`,
+      role: 'reseller',
+      staffTier: 'reseller',
+      permissions: ['create_customer', 'view_billing', 'manage_tickets'],
+      zone: order.cityOrArea,
+      phone: order.phone,
+      walletBalance: order.initialWalletTopUpBdt,
+      commissionPct,
+      active: true,
+      popId: pop?.id,
+      cityPop: pop?.name || order.cityOrArea,
+      assignedRouterId: router?.id,
+      assignedOltId: olt?.id,
+      assignedOltPorts: olt ? ['GPON 0/1'] : [],
+      assignedSplitterIds,
+      wholesaleRates: defaultWholesaleRates,
+      overdraftLimitBdt:
+        opts.overdraftLimitBdt !== undefined
+          ? Math.max(0, Math.round(Number(opts.overdraftLimitBdt)))
+          : planMeta.defaultOverdraftBdt,
+      smsSellingPriceBdt: 0.45,
+      resellerBrandName: order.ispBrandName,
+      smsSenderId: cleanSender,
+      totalProfitEarnedBdt: 0,
+      isStandaloneMicroIsp: true,
+      microIspPlan: order.plan,
+      maxSubscribersLimit: planMeta.maxSubscribers,
+      maxLinemenLimit: planMeta.maxLinemen,
+      subscriptionMonthlyFeeBdt: planMeta.monthlyFeeBdt,
+      subscriptionExpiresAt: expiresAt,
+      subscriptionStatus: 'Active',
+      passwordHash: opts.passwordHash,
+      createdAt: new Date().toISOString(),
+    };
+
+    db.staff.unshift(staffAccount);
+
+    order.status = 'Active';
+    order.provisionedStaffId = staffAccount.id;
+    order.provisionedUsername = staffAccount.username;
+    order.assignedPopId = pop?.id;
+    order.assignedRouterId = router?.id;
+    order.expiresAt = expiresAt;
+    order.approvedBy = opts.approvedBy;
+    order.updatedAt = new Date().toISOString();
+    delete order.passwordHash;
+
+    db.systemWalletBalance = Number((db.systemWalletBalance + order.monthlyFeeBdt).toFixed(2));
+    const tx: BillingTransaction = {
+      id: `tx-misp-${Date.now()}`,
+      trxId: order.paymentTrxId || generateTrxId('MISP'),
+      type: 'Online Payment',
+      gateway: order.paymentGateway === 'Cash / Bank' ? 'Cash' : order.paymentGateway,
+      userId: staffAccount.username.toUpperCase(),
+      subscriberName: `${order.ispBrandName} (${order.plan})`,
+      amount: order.totalPayableBdt,
+      reason: `Single Reseller Account Sale (${order.plan}: ৳${order.monthlyFeeBdt} + Wallet ৳${order.initialWalletTopUpBdt})`,
+      performedBy: opts.approvedBy,
+      createdAt: new Date().toISOString(),
+    };
+    db.transactions.unshift(tx);
+
+    return staffAccount;
+  };
+
+  // Public Online Storefront: Buy a Single Reseller Account
+  app.post('/api/public/reseller-store/order', (req, res) => {
+    const db = loadDatabase();
+    ensureSingleResellerOrders(db);
+
+    const ispBrandName = String(req.body?.ispBrandName || '').trim().slice(0, 90);
+    const ownerName = String(req.body?.ownerName || '').trim().slice(0, 80);
+    const phone = String(req.body?.phone || '').trim().slice(0, 24);
+    const email = String(req.body?.email || '').trim().slice(0, 100);
+    const cityOrArea = String(req.body?.cityOrArea || '').trim().slice(0, 100);
+    const preferredUsername = String(req.body?.preferredUsername || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_.-]/g, '')
+      .slice(0, 32);
+    const password = String(req.body?.password || '').trim();
+    const plan = resolveMicroIspPlanTier(req.body?.plan);
+    const planMeta = MICRO_ISP_PLANS[plan];
+    const initialWalletTopUpBdt = Math.max(
+      0,
+      Math.min(100000, Math.round(Number(req.body?.initialWalletTopUpBdt || 0)))
+    );
+    const rawGw = String(req.body?.paymentGateway || 'bKash').trim();
+    const paymentGateway: 'bKash' | 'Nagad' | 'Rocket' | 'Cash / Bank' =
+      rawGw === 'Nagad' || rawGw === 'Rocket' || rawGw === 'Cash / Bank' ? rawGw : 'bKash';
+    const paymentTrxId = String(req.body?.paymentTrxId || '')
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '')
+      .slice(0, 32);
+    const paymentSenderNumber = String(req.body?.paymentSenderNumber || phone).trim().slice(0, 24);
+
+    if (!ispBrandName || !ownerName || phone.replace(/\D/g, '').length < 8 || !cityOrArea) {
+      res.status(400).json({ error: 'ISP brand name, owner name, valid phone number, and service area are required.' });
+      return;
+    }
+    if (preferredUsername.length < 4) {
+      res.status(400).json({ error: 'Preferred login username must be at least 4 alphanumeric characters.' });
+      return;
+    }
+    if (password.length < 6) {
+      res.status(400).json({ error: 'Portal login password must be at least 6 characters.' });
+      return;
+    }
+    if (paymentTrxId.length < 6) {
+      res.status(400).json({ error: 'Please enter a valid bKash / Nagad / Rocket Transaction ID (min 6 characters).' });
+      return;
+    }
+
+    const usernameTaken =
+      db.staff.some((s) => s.username.toLowerCase() === preferredUsername) ||
+      (db.singleResellerOrders || []).some(
+        (o) => o.status !== 'Rejected' && o.preferredUsername.toLowerCase() === preferredUsername
+      );
+    if (usernameTaken) {
+      res.status(409).json({
+        error: `Username "${preferredUsername}" is already taken. Please choose a different Reseller User ID.`,
+      });
+      return;
+    }
+
+    const orderNo = `RES-ORD-${Math.floor(1000 + Math.random() * 9000)}`;
+    const nowIso = new Date().toISOString();
+    const order: SingleResellerOrder = {
+      id: `sro-${Date.now()}`,
+      orderNo,
+      ispBrandName,
+      ownerName,
+      phone,
+      email: email || undefined,
+      cityOrArea,
+      preferredUsername,
+      passwordHash: hashSecret(password),
+      plan,
+      maxSubscribers: planMeta.maxSubscribers,
+      maxLinemen: planMeta.maxLinemen,
+      monthlyFeeBdt: planMeta.monthlyFeeBdt,
+      initialWalletTopUpBdt,
+      totalPayableBdt: planMeta.monthlyFeeBdt + initialWalletTopUpBdt,
+      paymentGateway,
+      paymentTrxId,
+      paymentSenderNumber,
+      status: 'Pending Verification',
+      notes: `Online order via /showcase (${paymentGateway} Trx: ${paymentTrxId}).`,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    db.singleResellerOrders!.unshift(order);
+    saveDatabase(db);
+    res.status(201).json({
+      order: sanitizeSingleResellerOrder(order),
+      message: `Order ${orderNo} submitted! Once our team verifies ${paymentGateway} Trx ${paymentTrxId}, your /reseller portal (@${preferredUsername}) will activate immediately.`,
+    });
+  });
+
+  // Public Order Status Checker (requires matching Order No + Phone / last 4 digits)
+  app.get('/api/public/reseller-store/order-status', (req, res) => {
+    const db = loadDatabase();
+    ensureSingleResellerOrders(db);
+    const orderNo = String(req.query.orderNo || '').trim().toUpperCase();
+    const phoneDigits = String(req.query.phone || '').replace(/\D/g, '');
+    if (!orderNo || phoneDigits.length < 4) {
+      res.status(400).json({ error: 'Enter your Order Number and phone number (or last 4 digits) to check status.' });
+      return;
+    }
+    const order = (db.singleResellerOrders || []).find((o) => o.orderNo.toUpperCase() === orderNo);
+    if (!order) {
+      res.status(404).json({ error: `Order ${orderNo} not found. Please check your Order Number.` });
+      return;
+    }
+    const orderDigits = order.phone.replace(/\D/g, '');
+    const phoneMatches =
+      orderDigits === phoneDigits ||
+      (phoneDigits.length >= 4 && orderDigits.endsWith(phoneDigits.slice(-4)));
+    if (!phoneMatches) {
+      res.status(403).json({ error: 'Phone number does not match this order record.' });
+      return;
+    }
+    res.json({
+      orderNo: order.orderNo,
+      ispBrandName: order.ispBrandName,
+      plan: order.plan,
+      maxSubscribers: order.maxSubscribers,
+      maxLinemen: order.maxLinemen,
+      monthlyFeeBdt: order.monthlyFeeBdt,
+      initialWalletTopUpBdt: order.initialWalletTopUpBdt,
+      totalPayableBdt: order.totalPayableBdt,
+      status: order.status,
+      provisionedUsername: order.status === 'Active' ? order.provisionedUsername : undefined,
+      expiresAt: order.expiresAt,
+      loginPath: '/reseller',
+      updatedAt: order.updatedAt,
+    });
+  });
+
+  // Shared Single Reseller Sales Desk Handlers (mounted for Master Owner AND Head/System Admin)
+  const handleGetSingleResellers = (_req: express.Request, res: express.Response) => {
+    const db = loadDatabase();
+    const payload = buildSingleResellerDeskPayload(db);
+    saveDatabase(db);
+    res.json(payload);
+  };
+
+  const handleDirectSellSingleReseller = (actorName: string) => (req: express.Request, res: express.Response) => {
+    const db = loadDatabase();
+    ensureSingleResellerOrders(db);
+
+    const ispBrandName = String(req.body?.ispBrandName || '').trim().slice(0, 90);
+    const ownerName = String(req.body?.ownerName || '').trim().slice(0, 80);
+    const phone = String(req.body?.phone || '').trim().slice(0, 24);
+    const email = String(req.body?.email || '').trim().slice(0, 100);
+    const cityOrArea = String(req.body?.cityOrArea || '').trim().slice(0, 100);
+    const preferredUsername = String(req.body?.preferredUsername || '')
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9_.-]/g, '')
+      .slice(0, 32);
+    const password = String(req.body?.password || '').trim();
+    const plan = resolveMicroIspPlanTier(req.body?.plan);
+    const planMeta = MICRO_ISP_PLANS[plan];
+    const initialWalletTopUpBdt = Math.max(
+      0,
+      Math.min(500000, Math.round(Number(req.body?.initialWalletTopUpBdt || 0)))
+    );
+    const rawGw = String(req.body?.paymentGateway || 'bKash').trim();
+    const paymentGateway: 'bKash' | 'Nagad' | 'Rocket' | 'Cash / Bank' =
+      rawGw === 'Nagad' || rawGw === 'Rocket' || rawGw === 'Cash / Bank' ? rawGw : 'bKash';
+    const paymentTrxId =
+      String(req.body?.paymentTrxId || '')
+        .trim()
+        .toUpperCase()
+        .replace(/[^A-Z0-9_-]/g, '')
+        .slice(0, 32) || generateTrxId('DIRECT');
+
+    if (!ispBrandName || !ownerName || !phone || !cityOrArea || preferredUsername.length < 4 || password.length < 6) {
+      res.status(400).json({
+        error: 'Brand name, owner name, phone, area, username (min 4), and password (min 6) are required.',
+      });
+      return;
+    }
+
+    if (db.staff.some((s) => s.username.toLowerCase() === preferredUsername)) {
+      res.status(409).json({ error: `Username "${preferredUsername}" already exists.` });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const order: SingleResellerOrder = {
+      id: `sro-${Date.now()}`,
+      orderNo: `RES-ORD-${Math.floor(1000 + Math.random() * 9000)}`,
+      ispBrandName,
+      ownerName,
+      phone,
+      email: email || undefined,
+      cityOrArea,
+      preferredUsername,
+      plan,
+      maxSubscribers: planMeta.maxSubscribers,
+      maxLinemen: planMeta.maxLinemen,
+      monthlyFeeBdt: planMeta.monthlyFeeBdt,
+      initialWalletTopUpBdt,
+      totalPayableBdt: planMeta.monthlyFeeBdt + initialWalletTopUpBdt,
+      paymentGateway,
+      paymentTrxId,
+      paymentSenderNumber: phone,
+      status: 'Active',
+      notes: String(req.body?.notes || '').trim().slice(0, 240) || `Direct Single Reseller sale by ${actorName}.`,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    const staffAccount = provisionSingleResellerAccount(db, order, {
+      passwordHash: hashSecret(password),
+      approvedBy: actorName,
+      popId: req.body?.popId ? String(req.body.popId) : undefined,
+      routerId: req.body?.routerId ? String(req.body.routerId) : undefined,
+      overdraftLimitBdt: req.body?.overdraftLimitBdt !== undefined ? Number(req.body.overdraftLimitBdt) : undefined,
+      commissionPct: req.body?.commissionPct !== undefined ? Number(req.body.commissionPct) : 18,
+      smsSenderId: req.body?.smsSenderId ? String(req.body.smsSenderId) : undefined,
+    });
+
+    db.singleResellerOrders!.unshift(order);
+    saveDatabase(db);
+    res.status(201).json({
+      order: sanitizeSingleResellerOrder(order),
+      account: sanitizeStaff(staffAccount),
+      message: `Single Reseller Account "${ispBrandName}" (@${staffAccount.username}) activated immediately on /reseller!`,
+    });
+  };
+
+  const handleApproveSingleResellerOrder =
+    (actorName: string) => (req: express.Request, res: express.Response) => {
+      const db = loadDatabase();
+      ensureSingleResellerOrders(db);
+      const order = (db.singleResellerOrders || []).find((o) => o.id === req.params.orderId);
+      if (!order) {
+        res.status(404).json({ error: 'Single Reseller order not found.' });
+        return;
+      }
+      if (order.status === 'Active') {
+        res.status(400).json({ error: 'This order is already active and provisioned.' });
+        return;
+      }
+      if (db.staff.some((s) => s.username.toLowerCase() === order.preferredUsername.toLowerCase())) {
+        res.status(409).json({ error: `Username "${order.preferredUsername}" is already in use.` });
+        return;
+      }
+
+      const fallbackPass = String(req.body?.overridePassword || '').trim();
+      const effectiveHash =
+        fallbackPass.length >= 6 ? hashSecret(fallbackPass) : order.passwordHash || hashSecret('isp2026');
+
+      const staffAccount = provisionSingleResellerAccount(db, order, {
+        passwordHash: effectiveHash,
+        approvedBy: actorName,
+        popId: req.body?.popId ? String(req.body.popId) : undefined,
+        routerId: req.body?.routerId ? String(req.body.routerId) : undefined,
+        overdraftLimitBdt: req.body?.overdraftLimitBdt !== undefined ? Number(req.body.overdraftLimitBdt) : undefined,
+        commissionPct: req.body?.commissionPct !== undefined ? Number(req.body.commissionPct) : 18,
+        smsSenderId: req.body?.smsSenderId ? String(req.body.smsSenderId) : undefined,
+      });
+
+      saveDatabase(db);
+      res.json({
+        order: sanitizeSingleResellerOrder(order),
+        account: sanitizeStaff(staffAccount),
+        message: `Order ${order.orderNo} approved! Account @${staffAccount.username} is now LIVE on /reseller.`,
+      });
+    };
+
+  const handleActionSingleResellerOrder =
+    (actorName: string) => (req: express.Request, res: express.Response) => {
+      const db = loadDatabase();
+      ensureSingleResellerOrders(db);
+      const order = (db.singleResellerOrders || []).find((o) => o.id === req.params.orderId);
+      if (!order) {
+        res.status(404).json({ error: 'Single Reseller order not found.' });
+        return;
+      }
+      const action = String(req.body?.action || '').trim();
+      const staff = order.provisionedStaffId
+        ? db.staff.find((s) => s.id === order.provisionedStaffId)
+        : undefined;
+      let message = '';
+
+      if (action === 'renew_30d') {
+        const nextExp = addDaysIso(order.expiresAt || staff?.subscriptionExpiresAt, 30);
+        order.expiresAt = nextExp;
+        order.status = 'Active';
+        if (staff) {
+          staff.active = true;
+          staff.subscriptionExpiresAt = nextExp;
+          staff.subscriptionStatus = 'Active';
+        }
+        db.systemWalletBalance = Number((db.systemWalletBalance + order.monthlyFeeBdt).toFixed(2));
+        db.transactions.unshift({
+          id: `tx-misp-ren-${Date.now()}`,
+          trxId: generateTrxId('MREN'),
+          type: 'Online Payment',
+          gateway: 'bKash',
+          userId: (order.provisionedUsername || order.preferredUsername).toUpperCase(),
+          subscriberName: `${order.ispBrandName} (${order.plan})`,
+          amount: order.monthlyFeeBdt,
+          reason: `Single Reseller +30d Renewal (New Expiry: ${nextExp})`,
+          performedBy: actorName,
+          createdAt: new Date().toISOString(),
+        });
+        message = `Renewed ${order.ispBrandName} for +30 days (Valid until ${nextExp}).`;
+      } else if (action === 'upgrade_plan') {
+        const nextPlan = resolveMicroIspPlanTier(req.body?.plan);
+        const planMeta = MICRO_ISP_PLANS[nextPlan];
+        order.plan = nextPlan;
+        order.maxSubscribers = planMeta.maxSubscribers;
+        order.maxLinemen = planMeta.maxLinemen;
+        order.monthlyFeeBdt = planMeta.monthlyFeeBdt;
+        order.totalPayableBdt = planMeta.monthlyFeeBdt + order.initialWalletTopUpBdt;
+        if (staff) {
+          staff.microIspPlan = nextPlan;
+          staff.maxSubscribersLimit = planMeta.maxSubscribers;
+          staff.maxLinemenLimit = planMeta.maxLinemen;
+          staff.subscriptionMonthlyFeeBdt = planMeta.monthlyFeeBdt;
+          if ((staff.overdraftLimitBdt ?? 0) < planMeta.defaultOverdraftBdt) {
+            staff.overdraftLimitBdt = planMeta.defaultOverdraftBdt;
+          }
+        }
+        message = `Upgraded ${order.ispBrandName} to ${nextPlan} (Up to ${planMeta.maxSubscribers} subscribers & ${planMeta.maxLinemen} linemen).`;
+      } else if (action === 'suspend') {
+        order.status = 'Suspended';
+        if (staff) {
+          staff.active = false;
+          staff.subscriptionStatus = 'Suspended';
+        }
+        message = `Suspended ${order.ispBrandName} (@${order.provisionedUsername || order.preferredUsername}). Portal access locked.`;
+      } else if (action === 'reactivate') {
+        order.status = 'Active';
+        if (staff) {
+          staff.active = true;
+          staff.subscriptionStatus = 'Active';
+          if (!staff.subscriptionExpiresAt || staff.subscriptionExpiresAt < new Date().toISOString().slice(0, 10)) {
+            const nextExp = addDaysIso(undefined, 30);
+            staff.subscriptionExpiresAt = nextExp;
+            order.expiresAt = nextExp;
+          }
+        }
+        message = `Reactivated ${order.ispBrandName}. Reseller portal access restored.`;
+      } else if (action === 'reject') {
+        order.status = 'Rejected';
+        delete order.passwordHash;
+        if (staff) {
+          staff.active = false;
+          staff.subscriptionStatus = 'Suspended';
+        }
+        message = `Rejected order ${order.orderNo}.`;
+      } else {
+        res.status(400).json({ error: 'Invalid action. Use renew_30d, upgrade_plan, suspend, reactivate, or reject.' });
+        return;
+      }
+
+      order.updatedAt = new Date().toISOString();
+      saveDatabase(db);
+      res.json({
+        order: sanitizeSingleResellerOrder(order),
+        account: staff ? sanitizeStaff(staff) : undefined,
+        message,
+      });
+    };
+
+  // Mount for Master Owner (/master-owner)
+  app.get('/api/master-owner/single-resellers', requireMasterOwner, handleGetSingleResellers);
+  app.post('/api/master-owner/single-resellers/direct-sell', requireMasterOwner, (req, res) =>
+    handleDirectSellSingleReseller('Master SaaS Owner')(req, res)
+  );
+  app.post('/api/master-owner/single-resellers/:orderId/approve', requireMasterOwner, (req, res) =>
+    handleApproveSingleResellerOrder('Master SaaS Owner')(req, res)
+  );
+  app.post('/api/master-owner/single-resellers/:orderId/action', requireMasterOwner, (req, res) =>
+    handleActionSingleResellerOrder('Master SaaS Owner')(req, res)
+  );
+
+  // Mount for Head Ops & System Admin (/head & /system)
+  app.get('/api/admin/single-resellers', requireAuth(['system', 'admin']), handleGetSingleResellers);
+  app.post('/api/admin/single-resellers/direct-sell', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) =>
+    handleDirectSellSingleReseller(req.session?.actorName || 'ISP Admin')(req, res)
+  );
+  app.post('/api/admin/single-resellers/:orderId/approve', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) =>
+    handleApproveSingleResellerOrder(req.session?.actorName || 'ISP Admin')(req, res)
+  );
+  app.post('/api/admin/single-resellers/:orderId/action', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) =>
+    handleActionSingleResellerOrder(req.session?.actorName || 'ISP Admin')(req, res)
+  );
+
+  // =========================================================================
+  // AUTO-EMAIL DEMO CREDENTIALS (/head & /system) & MASTER OWNER DEMO LEADS
+  // =========================================================================
+  const ALLOWED_DEMO_SERVICES: DemoServiceInterest[] = [
+    'Full Enterprise OSS/BSS Suite',
+    'Standalone MAC/POP Reseller Portal',
+    'Custom FTTx Fiber GIS Mapping Service',
+    'Hybrid AI + Human 16xxx Cloud PBX',
+    'Multi-MikroTik & Juniper Core Automation',
+  ];
+
+  const demoRateLimitMap = new Map<string, number[]>();
+
+  const escapeEmailHtml = (str: string): string =>
+    str
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;')
+      .replace(/'/g, '&#39;');
+
+  const sanitizeDemoAccessRequest = (
+    reqItem: DemoAccessRequest
+  ): Omit<DemoAccessRequest, 'demoPasswordHash'> => {
+    const { demoPasswordHash: _omit, ...rest } = reqItem;
+    return rest;
+  };
+
+  const DEMO_LAUNCH_RUNTIME_KEY = crypto.randomBytes(32).toString('hex');
+
+  const signDemoLaunchToken = (requestId: string, expiresAtMs: number): string => {
+    const payload = Buffer.from(JSON.stringify({ rid: requestId, exp: expiresAtMs })).toString('base64url');
+    const secret = process.env.LICENSE_SIGNING_SECRET?.trim() || DEMO_LAUNCH_RUNTIME_KEY;
+    const sig = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+    return `${payload}.${sig}`;
+  };
+
+  const verifyDemoLaunchToken = (token: string): { rid: string; exp: number } | null => {
+    const parts = token.split('.');
+    if (parts.length !== 2) return null;
+    const [payload, sig] = parts;
+    const secret = process.env.LICENSE_SIGNING_SECRET?.trim() || DEMO_LAUNCH_RUNTIME_KEY;
+    const expected = crypto.createHmac('sha256', secret).update(payload).digest('base64url');
+    const a = Buffer.from(sig);
+    const b = Buffer.from(expected);
+    if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) return null;
+    try {
+      const parsed = JSON.parse(Buffer.from(payload, 'base64url').toString('utf8')) as {
+        rid?: string;
+        exp?: number;
+      };
+      if (!parsed.rid || !parsed.exp || parsed.exp < Date.now()) return null;
+      return { rid: parsed.rid, exp: parsed.exp };
+    } catch {
+      return null;
+    }
+  };
+
+  const ensureDemoAccessRequests = (db: IspDatabase) => {
+    if (Array.isArray(db.demoAccessRequests) && db.demoAccessRequests.length > 0) return;
+    const now = Date.now();
+    db.demoAccessRequests = [
+      {
+        id: 'dmr-9011',
+        requestCode: 'DEMO-9011',
+        fullName: 'Engr. Mahfuzur Rahman',
+        ispCompanyName: 'Sylhet Metro Optical Ltd.',
+        phone: '01711889900',
+        email: 'mahfuz@sylhetmetro.net.bd',
+        interestedService: 'Custom FTTx Fiber GIS Mapping Service',
+        notes: 'Looking to digitize 42 km backbone fiber + 120 splitter boxes with live OLT dBm mapping.',
+        headDemoUserId: 'demo_head_9011',
+        systemDemoUserId: 'demo_sys_9011',
+        demoPasswordHash: hashSecret('FC-DEMO-9011'),
+        emailDeliveryStatus: 'Sandbox Ready (SMTP/Resend Not Configured)',
+        emailDeliveryDetail: 'Seeded enterprise demo inquiry',
+        status: 'Active Demo',
+        expiresAt: new Date(now + 48 * 3600000).toISOString(),
+        createdAt: new Date(now - 5 * 3600000).toISOString(),
+        updatedAt: new Date(now - 5 * 3600000).toISOString(),
+      },
+      {
+        id: 'dmr-9004',
+        requestCode: 'DEMO-9004',
+        fullName: 'Tanvir Ahmed (MD)',
+        ispCompanyName: 'Chattogram SpeedLink ISP',
+        phone: '01819334455',
+        email: 'md@ctgspeedlink.com',
+        interestedService: 'Full Enterprise OSS/BSS Suite',
+        notes: 'Evaluating Multi-MikroTik WireGuard pool + bKash Zero-TrxID billing for 6,500 ONUs.',
+        headDemoUserId: 'demo_head_9004',
+        systemDemoUserId: 'demo_sys_9004',
+        demoPasswordHash: hashSecret('FC-DEMO-9004'),
+        emailDeliveryStatus: 'Sent via Resend',
+        emailDeliveryDetail: 'Dispatched temporary /head & /system sandbox credentials',
+        status: 'Contacted',
+        expiresAt: new Date(now + 36 * 3600000).toISOString(),
+        createdAt: new Date(now - 18 * 3600000).toISOString(),
+        updatedAt: new Date(now - 2 * 3600000).toISOString(),
+      },
+    ];
+  };
+
+  app.post('/api/demo/request-access', async (req, res) => {
+    const clientIp = String(req.ip || req.socket.remoteAddress || 'unknown');
+    const nowMs = Date.now();
+    const recent = (demoRateLimitMap.get(clientIp) || []).filter((ts) => nowMs - ts < 15 * 60 * 1000);
+    if (recent.length >= 10) {
+      res.status(429).json({
+        error: 'Too many demo requests from this network. Please wait a few minutes and try again.',
+      });
+      return;
+    }
+    recent.push(nowMs);
+    demoRateLimitMap.set(clientIp, recent);
+
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    ensureDemoAccessRequests(db);
+
+    const fullName = String(req.body?.fullName || '').trim().slice(0, 80);
+    const ispCompanyName = String(req.body?.ispCompanyName || '').trim().slice(0, 110);
+    const phone = String(req.body?.phone || '').trim().slice(0, 28);
+    const email = String(req.body?.email || '').trim().toLowerCase().slice(0, 110);
+    const notes = String(req.body?.notes || '').trim().slice(0, 400);
+    const rawService = String(req.body?.interestedService || '').trim();
+    const interestedService: DemoServiceInterest = ALLOWED_DEMO_SERVICES.includes(
+      rawService as DemoServiceInterest
+    )
+      ? (rawService as DemoServiceInterest)
+      : 'Full Enterprise OSS/BSS Suite';
+
+    const emailValid = /^[^\s@<>\r\n]+@[^\s@<>\r\n]+\.[^\s@<>\r\n]{2,}$/.test(email);
+    if (!fullName || !ispCompanyName) {
+      res.status(400).json({ error: 'Full Name and ISP / Company Name are required.' });
+      return;
+    }
+    if (phone.replace(/\D/g, '').length < 8) {
+      res.status(400).json({ error: 'Please enter a valid mobile or WhatsApp number.' });
+      return;
+    }
+    if (!emailValid) {
+      res.status(400).json({ error: 'Please enter a valid official email address.' });
+      return;
+    }
+
+    const shortCode = String(Math.floor(1000 + Math.random() * 9000));
+    const randomSuffix = crypto.randomBytes(3).toString('hex').toUpperCase();
+    const headDemoUserId = `demo_head_${shortCode}`;
+    const systemDemoUserId = `demo_sys_${shortCode}`;
+    const tempPassword = `FC-${randomSuffix}`;
+    const expiresAtMs = nowMs + 48 * 3600 * 1000;
+    const expiresAt = new Date(expiresAtMs).toISOString();
+    const nowIso = new Date(nowMs).toISOString();
+
+    let emailDeliveryStatus: DemoAccessRequest['emailDeliveryStatus'] =
+      'Sandbox Ready (SMTP/Resend Not Configured)';
+    let emailDeliveryDetail =
+      'RESEND_API_KEY not configured on server; temporary 48-hour demo credentials generated and logged.';
+
+    const resendKey = process.env.RESEND_API_KEY?.trim();
+    const fromEmail = process.env.DEMO_FROM_EMAIL?.trim() || 'FiberCore OS <onboarding@resend.dev>';
+    const appOrigin =
+      process.env.APP_URL?.trim().replace(/\/+$/, '') || `${req.protocol}://${req.get('host')}`;
+
+    if (resendKey) {
+      try {
+        const htmlBody = `
+          <div style="font-family:Arial,sans-serif;background:#070b14;color:#e2e8f0;padding:24px;border-radius:12px;">
+            <h2 style="color:#f59e0b;margin:0 0 12px;">FiberCore OS — Your 48-Hour Live Demo Credentials</h2>
+            <p>Hello ${escapeEmailHtml(fullName)},</p>
+            <p>Your temporary sandbox credentials for <strong>${escapeEmailHtml(ispCompanyName)}</strong> (${escapeEmailHtml(interestedService)}) are ready:</p>
+            <div style="background:#0f172a;border:1px solid #334155;padding:14px;border-radius:8px;margin:16px 0;font-family:monospace;">
+              <div><strong>/head Portal User ID:</strong> ${escapeEmailHtml(headDemoUserId)}</div>
+              <div><strong>/system Portal User ID:</strong> ${escapeEmailHtml(systemDemoUserId)}</div>
+              <div><strong>Temporary Password:</strong> ${escapeEmailHtml(tempPassword)}</div>
+              <div><strong>Login URL:</strong> ${escapeEmailHtml(appOrigin)}/login</div>
+              <div><strong>Valid Until:</strong> ${escapeEmailHtml(expiresAt.slice(0, 16).replace('T', ' '))} UTC</div>
+            </div>
+            <p style="font-size:12px;color:#94a3b8;">Need a custom white-label subdomain (yourisp.ourdomain.com)? Reply directly to this email.</p>
+          </div>
+        `;
+        const emailResp = await fetch('https://api.resend.com/emails', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${resendKey}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            from: fromEmail,
+            to: [email],
+            subject: `Your /head & /system Demo Credentials — ${ispCompanyName}`,
+            html: htmlBody,
+          }),
+        });
+        if (emailResp.ok) {
+          emailDeliveryStatus = 'Sent via Resend';
+          emailDeliveryDetail = `Dispatched automatically to ${email} via Resend API.`;
+        } else {
+          emailDeliveryStatus = 'Email Dispatch Failed';
+          emailDeliveryDetail = `Resend returned HTTP ${emailResp.status}; temporary credentials still active for 1-click launch.`;
+        }
+      } catch {
+        emailDeliveryStatus = 'Email Dispatch Failed';
+        emailDeliveryDetail =
+          'Outbound email request failed; temporary credentials remain active for 1-click launch.';
+      }
+    }
+
+    const demoRequest: DemoAccessRequest = {
+      id: `dmr-${nowMs}`,
+      requestCode: `DEMO-${shortCode}`,
+      fullName,
+      ispCompanyName,
+      phone,
+      email,
+      interestedService,
+      notes: notes || undefined,
+      headDemoUserId,
+      systemDemoUserId,
+      demoPasswordHash: hashSecret(tempPassword),
+      emailDeliveryStatus,
+      emailDeliveryDetail,
+      status: 'Active Demo',
+      expiresAt,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    db.demoAccessRequests!.unshift(demoRequest);
+
+    // Also log into Master Owner Prospect CRM so enterprise sales pipeline stays unified
+    const quotedMonthlyBdt =
+      interestedService === 'Full Enterprise OSS/BSS Suite'
+        ? 55000
+        : interestedService === 'Custom FTTx Fiber GIS Mapping Service'
+          ? 25000
+          : 18000;
+    const prospectLead: SaasProspectLead = {
+      id: `lead-demo-${nowMs}`,
+      ispCompanyName,
+      contactName: fullName,
+      contactPhone: phone,
+      contactEmail: email,
+      cityOrDivision: 'Bangladesh',
+      estimatedOnus: interestedService === 'Standalone MAC/POP Reseller Portal' ? 500 : 2500,
+      popCount: interestedService === 'Full Enterprise OSS/BSS Suite' ? 4 : 1,
+      recommendedPlan:
+        interestedService === 'Full Enterprise OSS/BSS Suite' ? 'National ISP Pro' : 'Starter',
+      quotedMonthlyBdt,
+      stage: 'Demo Sent',
+      source: 'Public Showcase',
+      pitchSentCount: 1,
+      notes: `Auto-Demo Request (${demoRequest.requestCode}) · Interest: ${interestedService}${notes ? ` · ${notes}` : ''}`,
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+    db.saasProspectLeads.unshift(prospectLead);
+    saveDatabase(db);
+
+    const launchToken = signDemoLaunchToken(demoRequest.id, expiresAtMs);
+    res.status(201).json({
+      request: sanitizeDemoAccessRequest(demoRequest),
+      demoCredentials: {
+        headUserId: headDemoUserId,
+        systemUserId: systemDemoUserId,
+        tempPassword,
+        expiresAt,
+      },
+      emailDeliveryStatus,
+      launchToken,
+      message: `Demo credentials for /head and /system have been sent to ${email}`,
+    });
+  });
+
+  app.post('/api/demo/sandbox-launch', (req, res) => {
+    const launchToken = String(req.body?.launchToken || '').trim();
+    const targetPortal: 'system' | 'admin' = req.body?.targetPortal === 'admin' ? 'admin' : 'system';
+    const verified = verifyDemoLaunchToken(launchToken);
+    if (!verified) {
+      res.status(401).json({ error: 'Demo launch link is invalid or expired. Please request a fresh demo.' });
+      return;
+    }
+    const db = loadDatabase();
+    ensureDemoAccessRequests(db);
+    const demoReq = (db.demoAccessRequests || []).find((d) => d.id === verified.rid);
+    if (!demoReq || demoReq.status === 'Revoked' || new Date(demoReq.expiresAt).getTime() <= Date.now()) {
+      res.status(403).json({ error: 'This demo sandbox session has been revoked or expired.' });
+      return;
+    }
+
+    const isHead = targetPortal === 'system';
+    const sessionPayload = {
+      role: targetPortal,
+      actorId: `demo-${demoReq.id}`,
+      actorName: `${demoReq.ispCompanyName} (${isHead ? 'Head Ops Demo' : 'System Engr Demo'})`,
+      employeeCode: isHead ? 'DEMO-HEAD' : 'DEMO-SYS',
+      permissions: [...ALL_STAFF_PERMISSIONS],
+    };
+    const token = signSessionToken(sessionPayload);
+    res.json({
+      token,
+      role: targetPortal,
+      actorId: sessionPayload.actorId,
+      actorName: sessionPayload.actorName,
+      employeeCode: sessionPayload.employeeCode,
+      permissions: sessionPayload.permissions,
+      redirectPath: isHead ? '/head' : '/system-engr',
+    });
+  });
+
+  app.get('/api/master-owner/demo-leads', requireMasterOwner, (_req, res) => {
+    const db = loadDatabase();
+    ensureDemoAccessRequests(db);
+    saveDatabase(db);
+    const requests = (db.demoAccessRequests || []).map(sanitizeDemoAccessRequest);
+    res.json({
+      requests,
+      summary: {
+        total: requests.length,
+        activeDemos: requests.filter((r) => r.status === 'Active Demo').length,
+        contacted: requests.filter((r) => r.status === 'Contacted').length,
+        converted: requests.filter((r) => r.status === 'Converted').length,
+      },
+    });
+  });
+
+  app.patch('/api/master-owner/demo-leads/:id', requireMasterOwner, (req, res) => {
+    const db = loadDatabase();
+    ensureDemoAccessRequests(db);
+    const item = (db.demoAccessRequests || []).find((d) => d.id === req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Demo lead request not found.' });
+      return;
+    }
+    const nextStatus = req.body?.status;
+    if (
+      nextStatus === 'Active Demo' ||
+      nextStatus === 'Contacted' ||
+      nextStatus === 'Converted' ||
+      nextStatus === 'Revoked'
+    ) {
+      item.status = nextStatus;
+    }
+    if (typeof req.body?.notes === 'string') {
+      item.notes = req.body.notes.trim().slice(0, 400);
+    }
+    item.updatedAt = new Date().toISOString();
+    saveDatabase(db);
+    res.json({
+      request: sanitizeDemoAccessRequest(item),
+      message: `Updated ${item.ispCompanyName} (${item.requestCode}) status to ${item.status}.`,
     });
   });
 
