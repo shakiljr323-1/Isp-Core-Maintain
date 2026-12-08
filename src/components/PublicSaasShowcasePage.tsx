@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
+  Briefcase,
   Check,
   CheckCircle2,
   Copy,
@@ -21,6 +22,8 @@ import heroTelecomNocImg from '../assets/images/hero_telecom_noc_1796573650491.j
 import fttxGisFiberMapImg from '../assets/images/fttx_gis_fiber_map_1796573649713.jpg';
 import mikrotikCoreRackImg from '../assets/images/mikrotik_core_rack_1796573649567.jpg';
 import { AuthSession, ispApi } from '../api/client';
+import { GlassyHomeNavbar } from './GlassyHomeNavbar';
+import { EvasiveSubmitButton, SoftGoldSplitCard } from './SoftGoldSplitCard';
 import {
   DemoAccessRequest,
   DemoServiceInterest,
@@ -33,13 +36,16 @@ interface PublicSaasShowcasePageProps {
   onOpenPortalLogin: () => void;
   onOpenPublicStatus: () => void;
   onOpenMasterOwner?: () => void;
+  onOpenStaffErp?: () => void;
   onLaunchDemoSession?: (session: AuthSession) => void;
 }
 
 const DEMO_SERVICE_OPTIONS: DemoServiceInterest[] = [
+  'Full Enterprise OSS/BSS + ERP Suite',
   'Full Enterprise OSS/BSS Suite',
   'Standalone MAC/POP Reseller Portal',
   'Custom FTTx Fiber GIS Mapping Service',
+  'ISP Internal HR, Installation & CBAS Accounting ERP',
   'Hybrid AI + Human 16xxx Cloud PBX',
   'Multi-MikroTik & Juniper Core Automation',
 ];
@@ -52,7 +58,7 @@ const COMPARISON_ROWS: Array<{
   {
     capability: 'Live FTTx GIS Fiber & Splitter Mapping',
     legacy: 'Paper diagrams, spreadsheets, or disconnected KML files',
-    ours: 'Interactive GPS Lat/Long map with TJ-Box core splices, nearest-splitter auto-match & OTDR fault distance',
+    ours: 'Keyless Esri Dark Canvas & OSM NOC map with TJ-Box core splices, nearest-splitter auto-match & OTDR fault distance',
   },
   {
     capability: 'Multi-Vendor OLT Optical dBm Telemetry',
@@ -75,6 +81,11 @@ const COMPARISON_ROWS: Array<{
     ours: 'Self-service /reseller portal with custom wholesale buy-rates, overdraft credit caps & white-label SMS',
   },
   {
+    capability: 'Built-in Staff ERP, WebAttendance & CBAS Approval',
+    legacy: 'Paper vouchers, WhatsApp requisitions & zero serial audit lock',
+    ours: 'Full /staff-erp with Physical/Logical Installation sign-off, GPS WebAttendance & System Admin -> Accounts -> DGM sequential approvals',
+  },
+  {
     capability: 'Hybrid AI + Human 16xxx Cloud PBX & BTRC ERP',
     legacy: 'External call center tools & manual Excel VAT/IPDR files',
     ours: 'Built-in 16xxx AI/human call center workflows, BTRC IPDR NAT lookup & Mushak 6.3 VAT accounting',
@@ -84,12 +95,56 @@ const COMPARISON_ROWS: Array<{
 const ENTERPRISE_TIERS: Array<{
   plan: SaasPlan;
   monthlyBdt: number;
+  abxAddonBdt: number;
   onuCap: string;
   popCap: string;
+  tagline: string;
+  featured?: boolean;
+  coreFeatures: string[];
 }> = [
-  { plan: 'Starter', monthlyBdt: 18000, onuCap: 'Up to 1,000 ONUs', popCap: '1–3 POPs' },
-  { plan: 'National ISP Pro', monthlyBdt: 55000, onuCap: 'Up to 10,000 ONUs', popCap: '4–15 POPs' },
-  { plan: 'NTTN Carrier Unlimited', monthlyBdt: 120000, onuCap: '50,000+ ONUs', popCap: '16–60+ POPs' },
+  {
+    plan: 'Starter',
+    monthlyBdt: 18000,
+    abxAddonBdt: 6500,
+    onuCap: 'Up to 1,000 ONUs',
+    popCap: '1–3 POPs',
+    tagline: 'Essential OSS/BSS automation for growing regional broadband operators.',
+    coreFeatures: [
+      'White-Label Subdomain (yourisp.skilcoreoss.com)',
+      'Core BNG / MikroTik CCR + Manual Zone Mapping',
+      'Zero-TrxID bKash / Nagad / SSLCommerz Billing',
+      'Multi-Vendor OLT dBm Monitor & Keyless GIS Map',
+    ],
+  },
+  {
+    plan: 'National ISP Pro',
+    monthlyBdt: 55000,
+    abxAddonBdt: 9500,
+    onuCap: 'Up to 10,000 ONUs',
+    popCap: '4–15 POPs',
+    tagline: 'Full multi-POP carrier suite with reseller hierarchy & Express Migration.',
+    featured: true,
+    coreFeatures: [
+      'All 8 Role Portals + 1-Hour Express Migration Wizard',
+      'Juniper MX / MikroTik / Huawei Core BNG Zone Builder',
+      'MAC/POP Reseller Wallets, Overdraft & OTT Add-Ons',
+      'BTRC IPDR Compliance, Mushak 6.3 VAT & WhatsApp QR',
+    ],
+  },
+  {
+    plan: 'NTTN Carrier Unlimited',
+    monthlyBdt: 120000,
+    abxAddonBdt: 14000,
+    onuCap: '50,000+ ONUs',
+    popCap: '16–60+ POPs',
+    tagline: 'Nationwide carrier-grade OSS/BSS for Tier-1 ISPs & NTTN backbone teams.',
+    coreFeatures: [
+      'Unlimited POPs, Core BNGs & Multi-Vendor OLT Fleet',
+      'Dedicated Parallel-Run Migration & Rollback Concierge',
+      'OTDR/RFTS Fault Mapping, BGP RPKI & DDoS RTBH Shield',
+      'Custom SLA, Dedicated DB Cluster & Full API Access',
+    ],
+  },
 ];
 
 const MICRO_ISP_CARDS: Array<{
@@ -162,19 +217,24 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
   onOpenPortalLogin,
   onOpenPublicStatus,
   onOpenMasterOwner,
+  onOpenStaffErp,
   onLaunchDemoSession,
 }) => {
   const [loading, setLoading] = useState(true);
   const [enabled, setEnabled] = useState(true);
-  const [vendorCompany, setVendorCompany] = useState('FiberCore OS');
-  const [supportEmail, setSupportEmail] = useState('sales@fibercore-isp.com');
+  const [vendorCompany, setVendorCompany] = useState('SkilCoreOSS');
+  const [supportEmail, setSupportEmail] = useState('sales@skilcoreoss.com');
   const [supportHotline, setSupportHotline] = useState('+880 1700-009900');
   const [activeTenantsCount, setActiveTenantsCount] = useState(12);
   const [managedOnuCapacity, setManagedOnuCapacity] = useState(120000);
 
   // Interactive Subdomain Preview input
-  const [previewBrandSlug, setPreviewBrandSlug] = useState('alpha-fiber');
-  const [selectedEnterpriseTier, setSelectedEnterpriseTier] = useState<SaasPlan>('National ISP Pro');
+  const [previewBrandSlug, setPreviewBrandSlug] = useState('yourisp');
+  const [abxAddOnByPlan, setAbxAddOnByPlan] = useState<Record<SaasPlan, boolean>>({
+    Starter: false,
+    'National ISP Pro': true,
+    'NTTN Carrier Unlimited': true,
+  });
 
   // Interactive "Request Demo Credentials (Auto-Email Reply)" Modal + Inline Form state
   const [demoModalOpen, setDemoModalOpen] = useState(false);
@@ -182,7 +242,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
   const [demoCompany, setDemoCompany] = useState('');
   const [demoPhone, setDemoPhone] = useState('');
   const [demoEmail, setDemoEmail] = useState('');
-  const [demoService, setDemoService] = useState<DemoServiceInterest>('Full Enterprise OSS/BSS Suite');
+  const [demoService, setDemoService] = useState<DemoServiceInterest>('Full Enterprise OSS/BSS + ERP Suite');
   const [demoNotes, setDemoNotes] = useState('');
   const [demoSubmitting, setDemoSubmitting] = useState(false);
   const [demoError, setDemoError] = useState<string | null>(null);
@@ -258,8 +318,11 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
     return cleaned || 'yourisp';
   }, [previewBrandSlug]);
 
-  function openDemoModalWithService(service: DemoServiceInterest) {
+  function openDemoModalWithService(service: DemoServiceInterest, prefillNote?: string) {
     setDemoService(service);
+    if (prefillNote !== undefined) {
+      setDemoNotes(prefillNote);
+    }
     setDemoError(null);
     setDemoModalOpen(true);
   }
@@ -367,54 +430,58 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
     if (demoResult) {
       return (
         <div className="space-y-4">
-          <div className="rounded-xl border border-amber-400/35 bg-amber-500/10 p-4 space-y-2">
+          <div className="neu-gold-raised p-4 space-y-2 border border-[#c99b2e]/35">
             <div className="flex items-start gap-2.5">
-              <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-amber-300" />
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br from-[#ebd074] to-[#c99b2e] text-[#1a1306]">
+                <CheckCircle2 className="h-4 w-4" />
+              </div>
               <div>
-                <h4 className="text-sm font-bold text-white">
+                <h4 className="text-sm font-bold text-[#1a1610]">
                   Demo credentials for /head and /system have been sent to {demoResult.request.email}
                 </h4>
-                <p className="mt-1 text-xs text-slate-300">
-                  Reference {demoResult.request.requestCode} · Delivery: {demoResult.emailDeliveryStatus}
+                <p className="mt-1 text-xs text-[#615644]">
+                  Reference <span className="font-mono font-semibold text-[#8c6211]">{demoResult.request.requestCode}</span> · Delivery: {demoResult.emailDeliveryStatus}
                 </p>
               </div>
             </div>
           </div>
 
-          <div className="rounded-xl border border-slate-800 bg-[#070b14] p-4 space-y-2.5 font-mono text-xs">
-            <div className="flex items-center justify-between text-[11px] text-slate-400 border-b border-slate-800 pb-2">
-              <span>48-Hour Temporary Sandbox Credentials</span>
+          <div className="neu-gold-inset p-4 space-y-3 font-mono text-xs">
+            <div className="flex items-center justify-between text-[11px] text-[#6d6250] border-b border-[#c99b2e]/20 pb-2">
+              <span className="font-semibold uppercase tracking-wider text-[#8c6211]">
+                48-Hour Temporary Sandbox Credentials
+              </span>
               <button
                 type="button"
                 onClick={copyDemoCredentials}
-                className="inline-flex items-center gap-1 text-amber-300 hover:text-amber-200 whitespace-nowrap"
+                className="neu-gold-btn-secondary inline-flex items-center gap-1.5 px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap"
               >
-                {copiedDemo ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+                {copiedDemo ? <Check className="h-3.5 w-3.5 text-[#0f766e]" /> : <Copy className="h-3.5 w-3.5 text-[#9c6e11]" />}
                 <span>{copiedDemo ? 'Copied' : 'Copy All'}</span>
               </button>
             </div>
-            <div className="grid gap-2 sm:grid-cols-2">
-              <div>
-                <div className="text-[11px] text-slate-500">/head Portal User ID</div>
-                <div className="font-bold text-white">{demoResult.demoCredentials.headUserId}</div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="neu-gold-raised-sm px-3 py-2.5">
+                <div className="text-[10px] uppercase tracking-wider text-[#7a6f5d]">/head Portal User ID</div>
+                <div className="mt-0.5 font-bold text-[#1a1610]">{demoResult.demoCredentials.headUserId}</div>
               </div>
-              <div>
-                <div className="text-[11px] text-slate-500">/system Portal User ID</div>
-                <div className="font-bold text-white">{demoResult.demoCredentials.systemUserId}</div>
+              <div className="neu-gold-raised-sm px-3 py-2.5">
+                <div className="text-[10px] uppercase tracking-wider text-[#7a6f5d]">/system Portal User ID</div>
+                <div className="mt-0.5 font-bold text-[#1a1610]">{demoResult.demoCredentials.systemUserId}</div>
               </div>
             </div>
-            <div>
-              <div className="text-[11px] text-slate-500">Temporary Password</div>
-              <div className="font-bold text-amber-300">{demoResult.demoCredentials.tempPassword}</div>
+            <div className="neu-gold-raised-sm px-3 py-2.5">
+              <div className="text-[10px] uppercase tracking-wider text-[#7a6f5d]">Temporary Password</div>
+              <div className="mt-0.5 font-bold text-[#9c6e11]">{demoResult.demoCredentials.tempPassword}</div>
             </div>
           </div>
 
-          <div className="grid gap-2.5 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2">
             <button
               type="button"
               disabled={launchingPortal !== null}
               onClick={() => void handleLaunchSandbox('system')}
-              className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-400 px-4 py-3 text-xs font-bold text-slate-950 hover:bg-amber-300 disabled:opacity-50 transition whitespace-nowrap"
+              className="neu-gold-btn inline-flex items-center justify-center gap-2 px-4 py-3 text-xs font-bold whitespace-nowrap"
             >
               <span>{launchingPortal === 'system' ? 'Launching /head...' : '1-Click Launch /head Sandbox'}</span>
               <ExternalLink className="h-3.5 w-3.5" />
@@ -423,10 +490,10 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
               type="button"
               disabled={launchingPortal !== null}
               onClick={() => void handleLaunchSandbox('admin')}
-              className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-4 py-3 text-xs font-semibold text-white hover:border-amber-400/60 disabled:opacity-50 transition whitespace-nowrap"
+              className="neu-gold-btn-secondary inline-flex items-center justify-center gap-2 px-4 py-3 text-xs font-bold whitespace-nowrap"
             >
               <span>{launchingPortal === 'admin' ? 'Launching /system...' : '1-Click Launch /system Sandbox'}</span>
-              <ExternalLink className="h-3.5 w-3.5 text-amber-300" />
+              <ExternalLink className="h-3.5 w-3.5 text-[#9c6e11]" />
             </button>
           </div>
 
@@ -436,7 +503,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
               setDemoResult(null);
               setDemoError(null);
             }}
-            className="text-xs text-slate-400 hover:text-white underline-offset-4 hover:underline"
+            className="text-xs font-medium text-[#7a6434] hover:text-[#1a1610] underline-offset-4 hover:underline"
           >
             Request credentials for another ISP company
           </button>
@@ -445,69 +512,79 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
     }
 
     return (
-      <form onSubmit={handleRequestDemoAccess} className="space-y-3.5">
+      <form onSubmit={handleRequestDemoAccess} className="space-y-4">
         {demoError && (
-          <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+          <div className="rounded-2xl border border-[#dc2626]/30 bg-[#fef2f2] px-4 py-3 text-xs font-medium text-[#991b1b] shadow-[inset_2px_2px_5px_rgba(220,38,38,0.08)]">
             {demoError}
           </div>
         )}
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3.5 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">Full Name</label>
+            <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+              Full Name
+            </label>
             <input
               type="text"
               required
               value={demoFullName}
               onChange={(e) => setDemoFullName(e.target.value)}
               placeholder="e.g. Tariqul Islam"
-              className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+              className="neu-gold-input px-4 py-3 text-xs font-medium"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">ISP / Company Name</label>
+            <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+              ISP / Company Name
+            </label>
             <input
               type="text"
               required
               value={demoCompany}
               onChange={(e) => setDemoCompany(e.target.value)}
               placeholder="e.g. Padma Fiber Ltd."
-              className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+              className="neu-gold-input px-4 py-3 text-xs font-medium"
             />
           </div>
         </div>
 
-        <div className="grid gap-3 sm:grid-cols-2">
+        <div className="grid gap-3.5 sm:grid-cols-2">
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">Mobile / WhatsApp Number</label>
+            <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+              Mobile / WhatsApp Number
+            </label>
             <input
               type="text"
               required
               value={demoPhone}
               onChange={(e) => setDemoPhone(e.target.value)}
               placeholder="+880 17XX-XXXXXX"
-              className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-3.5 py-2.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+              className="neu-gold-input px-4 py-3 font-mono text-xs font-medium tabular-nums"
             />
           </div>
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">Official Email</label>
+            <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+              Official Email
+            </label>
             <input
               type="email"
               required
               value={demoEmail}
               onChange={(e) => setDemoEmail(e.target.value)}
               placeholder="director@yourisp.net.bd"
-              className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+              className="neu-gold-input px-4 py-3 text-xs font-medium"
             />
           </div>
         </div>
 
         <div>
-          <label className="mb-1 block text-xs font-medium text-slate-300">Interested Service</label>
+          <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+            Interested Service
+          </label>
           <select
             value={demoService}
             onChange={(e) => setDemoService(e.target.value as DemoServiceInterest)}
-            className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-3.5 py-2.5 text-xs text-white focus:border-amber-400 focus:outline-none"
+            className="neu-gold-input px-4 py-3 text-xs font-medium"
           >
             {DEMO_SERVICE_OPTIONS.map((opt) => (
               <option key={opt} value={opt}>
@@ -519,7 +596,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
 
         {!compact && (
           <div>
-            <label className="mb-1 block text-xs font-medium text-slate-300">
+            <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
               OLT / MikroTik Count or Custom Subdomain Note (Optional)
             </label>
             <input
@@ -527,23 +604,35 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
               value={demoNotes}
               onChange={(e) => setDemoNotes(e.target.value)}
               placeholder="e.g. 4x VSOL GPON, 3x CCR2116, want alpha.ourdomain.com"
-              className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+              className="neu-gold-input px-4 py-3 text-xs font-medium"
             />
           </div>
         )}
 
-        <button
-          type="submit"
-          disabled={demoSubmitting}
-          className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-xs font-bold text-slate-950 hover:bg-amber-300 disabled:opacity-60 transition whitespace-nowrap"
-        >
-          <Mail className="h-4 w-4" />
-          <span>
-            {demoSubmitting
-              ? 'Dispatching /head & /system Credentials...'
-              : 'Send /head & /system Demo Password to Email'}
-          </span>
-        </button>
+        {(() => {
+          const emailValid = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(demoEmail.trim());
+          const missingDemoFields: string[] = [];
+          if (demoFullName.trim().length < 2) missingDemoFields.push('Full Name');
+          if (demoCompany.trim().length < 2) missingDemoFields.push('ISP Company');
+          if (demoPhone.trim().length < 6) missingDemoFields.push('Mobile/WhatsApp');
+          if (!emailValid) missingDemoFields.push('Valid Official Email');
+          const isDemoReady = missingDemoFields.length === 0;
+          return (
+            <EvasiveSubmitButton
+              isReady={isDemoReady}
+              busy={demoSubmitting}
+              missingHint={`Complete required details first: ${missingDemoFields.join(', ')}`}
+              className="whitespace-nowrap"
+            >
+              <Mail className="h-4 w-4 shrink-0" />
+              <span>
+                {demoSubmitting
+                  ? 'Dispatching /head & /system Credentials...'
+                  : 'Send /head & /system Demo Password to Email'}
+              </span>
+            </EvasiveSubmitButton>
+          );
+        })()}
       </form>
     );
   };
@@ -589,65 +678,15 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
 
   return (
     <div className="min-h-screen bg-[#060912] text-slate-100 selection:bg-amber-400/30 selection:text-amber-100">
-      {/* Strict 3-Zone Top Navigation Bar */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/80 bg-[#060912]/90 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl items-center justify-between gap-8 px-4 py-4 sm:px-6">
-          <a
-            href="/"
-            className="text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0"
-          >
-            {vendorCompany}
-          </a>
-
-          <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-slate-300">
-            <a
-              href="#comparison"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Why Switch
-            </a>
-            <a
-              href="#modular-services"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Services
-            </a>
-            <a
-              href="#micro-isp-store"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Single Reseller
-            </a>
-            <a
-              href="#demo-sandbox"
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Demo Sandbox
-            </a>
-            <button
-              type="button"
-              onClick={onOpenPublicStatus}
-              className="hover:text-white transition-colors whitespace-nowrap shrink-0"
-            >
-              Network Status
-            </button>
-          </nav>
-
-          <div className="flex items-center shrink-0">
-            <button
-              type="button"
-              onClick={onOpenPortalLogin}
-              className="inline-flex items-center gap-2 rounded-lg bg-amber-400 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-300 transition whitespace-nowrap shrink-0"
-            >
-              <span>Portal Sign In</span>
-              <ArrowRight className="h-3.5 w-3.5" />
-            </button>
-          </div>
-        </div>
-      </header>
+      {/* Floating Glassmorphism Pill Navbar (Home Page Only) */}
+      <GlassyHomeNavbar
+        vendorCompany={vendorCompany}
+        onOpenPortalLogin={onOpenPortalLogin}
+        onOpenPublicStatus={onOpenPublicStatus}
+      />
 
       {/* Hero Section & White-Label Tenant Subdomain Showcase */}
-      <section className="relative border-b border-slate-800/80">
+      <section id="home" className="relative border-b border-slate-800/80">
         <div
           className="pointer-events-none absolute inset-0 opacity-30"
           style={{
@@ -655,13 +694,13 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
               'radial-gradient(circle at 14% 18%, rgba(245,158,11,0.18), transparent 44%), radial-gradient(circle at 86% 20%, rgba(14,165,233,0.14), transparent 42%)',
           }}
         />
-        <div className="relative mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:py-20">
+        <div className="relative mx-auto max-w-7xl px-4 pt-28 pb-14 sm:px-6 sm:pt-32 lg:pt-36 lg:pb-20">
           <div className="grid gap-10 lg:grid-cols-12 lg:items-stretch">
             {/* Left Proposition Column */}
             <div className="lg:col-span-6 flex flex-col justify-between space-y-8">
               <div className="space-y-5">
                 <p className="text-xs font-medium text-amber-300">
-                  Carrier-Grade Telecom OSS/BSS · Dedicated White-Label Subdomains for Every ISP
+                  SkilCoreOSS / ShakilNetOSS · Carrier-Grade ISP OSS/BSS &amp; Internal ERP SaaS
                 </p>
 
                 <h1
@@ -671,33 +710,44 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                     textWrap: 'balance',
                   }}
                 >
-                  Run Every POP, OLT, FTTx Fiber Core &amp; Reseller Under Your Own Domain.
+                  Run Every POP, OLT, FTTx Fiber Core &amp; Internal ERP Under Your Own Domain.
                 </h1>
 
                 <p className="max-w-xl text-sm sm:text-base text-slate-300 leading-relaxed">
-                  Unify Multi-MikroTik and Juniper core automation, live GPS FTTx fiber mapping,
-                  multi-vendor OLT optical telemetry, Zero-TrxID bKash billing, and Hybrid AI 16xxx
-                  Cloud PBX inside one white-label platform deployed at{' '}
-                  <span className="font-mono text-amber-200">{cleanSubdomain}.fibercore.app</span>{' '}
+                  Unify Multi-MikroTik and Juniper core automation, keyless Esri/OSM FTTx GIS fiber mapping,
+                  multi-vendor OLT optical telemetry, Zero-TrxID bKash billing, and Staff HR/CBAS Sequential Approvals
+                  inside one white-label platform deployed at{' '}
+                  <span className="font-mono text-amber-200">{cleanSubdomain}.skilcoreoss.com</span>{' '}
                   or your own custom domain with your logo and brand theme.
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
                   <button
                     type="button"
-                    onClick={() => openDemoModalWithService('Full Enterprise OSS/BSS Suite')}
+                    onClick={() => openDemoModalWithService('Full Enterprise OSS/BSS + ERP Suite')}
                     className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-xs sm:text-sm font-bold text-slate-950 hover:bg-amber-300 transition whitespace-nowrap"
                   >
                     <Mail className="h-4 w-4" />
                     <span>Get /head &amp; /system Demo Password via Email</span>
                   </button>
-                  <a
-                    href="#modular-services"
-                    className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-[#0d1322] px-5 py-3 text-xs sm:text-sm font-semibold text-slate-100 hover:border-amber-400/50 transition whitespace-nowrap"
-                  >
-                    <span>Order FTTx Map / Reseller Portal</span>
-                    <ArrowRight className="h-4 w-4 text-amber-300" />
-                  </a>
+                  {onOpenStaffErp ? (
+                    <button
+                      type="button"
+                      onClick={onOpenStaffErp}
+                      className="inline-flex items-center gap-2 rounded-xl border border-amber-400/45 bg-[#0d1322] px-5 py-3 text-xs sm:text-sm font-semibold text-amber-200 hover:border-amber-300 hover:bg-amber-400/10 transition whitespace-nowrap"
+                    >
+                      <Briefcase className="h-4 w-4 text-amber-300" />
+                      <span>Open Internal Staff ERP (/staff-erp)</span>
+                    </button>
+                  ) : (
+                    <a
+                      href="#modular-services"
+                      className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-[#0d1322] px-5 py-3 text-xs sm:text-sm font-semibold text-slate-100 hover:border-amber-400/50 transition whitespace-nowrap"
+                    >
+                      <span>Order FTTx Map / Reseller Portal</span>
+                      <ArrowRight className="h-4 w-4 text-amber-300" />
+                    </a>
+                  )}
                 </div>
               </div>
 
@@ -718,10 +768,10 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                       aria-label="Preview your ISP subdomain"
                       className="w-28 bg-transparent font-semibold text-white focus:outline-none"
                     />
-                    <span className="text-slate-400">.fibercore.app</span>
+                    <span className="text-slate-400">.skilcoreoss.com</span>
                   </div>
                   <div className="font-mono text-[11px] text-slate-400">
-                    /head · /system · /noc · /engr · /reseller · /client
+                    /head · /system · /noc · /engr · /reseller · /staff-erp
                   </div>
                 </div>
               </div>
@@ -780,7 +830,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
       </section>
 
       {/* Section 2: Why Choose Us Over Legacy ISP Software */}
-      <section id="comparison" className="border-b border-slate-800/80 bg-[#080d19]">
+      <section id="comparison" className="scroll-mt-24 border-b border-slate-800/80 bg-[#080d19]">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 space-y-8">
           <div className="max-w-2xl space-y-2">
             <p className="text-xs font-medium text-amber-300">Architecture Comparison</p>
@@ -825,90 +875,291 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
         </div>
       </section>
 
-      {/* Section 3: Modular & Standalone Service Packages (Asymmetric Bento Grid) */}
-      <section id="modular-services" className="mx-auto max-w-7xl px-4 py-16 sm:px-6 space-y-8">
-        <div className="max-w-2xl space-y-2">
-          <p className="text-xs font-medium text-amber-300">Flexible Deployment Models</p>
+      {/* Section 3: Core ISP Plans (+ ABX Toggle), Super Bundles & Modular Services */}
+      <section id="modular-services" className="scroll-mt-24 mx-auto max-w-7xl px-4 py-16 sm:px-6 space-y-10">
+        <div className="max-w-3xl space-y-2">
+          <p className="text-xs font-medium text-amber-300">Transparent Carrier Pricing &amp; Super Bundles</p>
           <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            Order Standalone Services or the Full Enterprise OSS/BSS Suite
+            3 Core ISP Plans with Optional ABX Biometric &amp; CBAS ERP Add-On
           </h2>
           <p className="text-sm text-slate-400">
-            Start with one high-ROI module — like city-wide FTTx Fiber GIS mapping or a standalone Reseller Portal — or deploy the complete carrier stack on your own domain.
+            Toggle <strong className="text-slate-200">+ Add ABX ERP &amp; Biometric Attendance</strong> on any plan to bundle ZKTeco/Hikvision ADMS fingerprint sync, mobile GPS WebAttendance, Employee GPS Map, and strict CBAS <span className="font-mono text-amber-200">System Admin → Accounts → DGM</span> approvals.
           </p>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-12">
-          {/* 01. Full Enterprise OSS/BSS Suite (Marquee 7-col Card) */}
-          <div className="lg:col-span-7 flex flex-col justify-between overflow-hidden rounded-2xl border border-amber-400/35 bg-[#0c111e]">
-            <div className="relative h-52 overflow-hidden border-b border-slate-800 bg-[#070b14]">
+        {/* 3 Core ISP Plans with Interactive + Add ABX ERP & Biometric Attendance Toggle */}
+        <div className="grid gap-6 lg:grid-cols-3">
+          {ENTERPRISE_TIERS.map((tier) => {
+            const abxEnabled = abxAddOnByPlan[tier.plan];
+            const totalMonthly = tier.monthlyBdt + (abxEnabled ? tier.abxAddonBdt : 0);
+            return (
+              <div
+                key={tier.plan}
+                className={`flex flex-col justify-between rounded-2xl border p-6 transition ${
+                  tier.featured
+                    ? 'border-amber-400/60 bg-[#0d1424]'
+                    : 'border-slate-800 bg-[#0c111e] hover:border-slate-700'
+                }`}
+              >
+                <div className="space-y-4">
+                  <div className="flex items-start justify-between gap-2">
+                    <div>
+                      <div className="text-xs font-medium text-amber-300">
+                        {tier.onuCap} · {tier.popCap}
+                      </div>
+                      <h3 className="mt-1 text-xl font-bold text-white">{tier.plan}</h3>
+                    </div>
+                    {tier.featured && (
+                      <span className="font-mono text-[11px] font-semibold text-amber-300">Most Deployed</span>
+                    )}
+                  </div>
+
+                  <p className="text-xs leading-relaxed text-slate-400">{tier.tagline}</p>
+
+                  <div className="border-y border-slate-800/80 py-4">
+                    <div className="flex items-baseline gap-1.5">
+                      <span className="font-mono text-3xl font-bold tabular-nums text-white">
+                        {formatBdt(totalMonthly)}
+                      </span>
+                      <span className="text-xs text-slate-400">/ month</span>
+                    </div>
+                    <div className="mt-1 font-mono text-[11px] text-slate-400">
+                      Base OSS/BSS {formatBdt(tier.monthlyBdt)}
+                      {abxEnabled ? (
+                        <span className="text-emerald-400"> + ABX ERP {formatBdt(tier.abxAddonBdt)}</span>
+                      ) : (
+                        <span> · Optional ABX ERP +{formatBdt(tier.abxAddonBdt)}/mo</span>
+                      )}
+                    </div>
+
+                    {/* Interactive + Add ABX ERP & Biometric Attendance Option Toggle */}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setAbxAddOnByPlan((prev) => ({ ...prev, [tier.plan]: !prev[tier.plan] }))
+                      }
+                      aria-pressed={abxEnabled}
+                      className={`mt-3.5 flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition ${
+                        abxEnabled
+                          ? 'border-emerald-500/50 bg-emerald-950/35 text-emerald-100'
+                          : 'border-slate-700 bg-[#070b14] text-slate-300 hover:border-amber-400/50'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <div className="text-xs font-semibold">
+                          + Add ABX ERP &amp; Biometric Attendance Option
+                        </div>
+                        <div className="mt-0.5 text-[11px] text-slate-400">
+                          ZKTeco/Hikvision ADMS, GPS Map &amp; CBAS Approvals (+{formatBdt(tier.abxAddonBdt)}/mo)
+                        </div>
+                      </div>
+                      <div
+                        className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition-colors ${
+                          abxEnabled ? 'bg-emerald-500' : 'bg-slate-700'
+                        }`}
+                      >
+                        <span
+                          className={`inline-block h-3.5 w-3.5 transform rounded-full bg-white transition-transform ${
+                            abxEnabled ? 'translate-x-[18px]' : 'translate-x-1'
+                          }`}
+                        />
+                      </div>
+                    </button>
+                  </div>
+
+                  <ul className="space-y-2.5 text-xs text-slate-300">
+                    {tier.coreFeatures.map((feat) => (
+                      <li key={feat} className="flex items-start gap-2">
+                        <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-400" />
+                        <span>{feat}</span>
+                      </li>
+                    ))}
+                    {abxEnabled && (
+                      <>
+                        <li className="flex items-start gap-2 text-emerald-200">
+                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                          <span>Biometric Fingerprint Push (ZKTeco / Hikvision ADMS) + GPS WebAttendance</span>
+                        </li>
+                        <li className="flex items-start gap-2 text-emerald-200">
+                          <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-emerald-400" />
+                          <span>Live Employee GPS Map, HR Payroll &amp; CBAS Serial Approval Lock</span>
+                        </li>
+                      </>
+                    )}
+                  </ul>
+                </div>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    openDemoModalWithService(
+                      abxEnabled ? 'Full Enterprise OSS/BSS + ERP Suite' : 'Full Enterprise OSS/BSS Suite',
+                      `Selected Plan: ${tier.plan} (${formatBdt(totalMonthly)}/mo)${
+                        abxEnabled ? ' + ABX ERP & Biometric Attendance Option' : ' (Core OSS/BSS only)'
+                      }`
+                    )
+                  }
+                  className={`mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition whitespace-nowrap ${
+                    tier.featured
+                      ? 'bg-amber-400 text-slate-950 hover:bg-amber-300'
+                      : 'border border-slate-700 bg-[#070b14] text-white hover:border-amber-400/60'
+                  }`}
+                >
+                  <span>Request /head &amp; /system Demo</span>
+                  <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+              </div>
+            );
+          })}
+        </div>
+
+        {/* 2 Super Bundle Offers */}
+        <div className="grid gap-6 lg:grid-cols-2">
+          {/* Super Bundle 1: Complete ISP + FTTx GIS + ABX Bundle */}
+          <div className="flex flex-col justify-between overflow-hidden rounded-2xl border border-amber-400/45 bg-gradient-to-br from-[#10182a] via-[#0c111e] to-[#080d18]">
+            <div className="relative h-44 overflow-hidden border-b border-slate-800 bg-[#070b14]">
               <img
                 src={mikrotikCoreRackImg}
                 alt="Carrier-grade core router and single-mode optical patch rack"
                 referrerPolicy="no-referrer"
                 className="h-full w-full object-cover"
               />
-              <div className="absolute inset-0 bg-gradient-to-t from-[#0c111e] via-[#0c111e]/40 to-transparent" />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0c111e] via-[#0c111e]/45 to-transparent" />
               <div className="absolute bottom-4 left-6 right-6 flex items-end justify-between gap-4">
                 <div>
-                  <div className="text-xs font-medium text-amber-300">01. Complete Carrier Platform</div>
-                  <h3 className="text-xl font-bold text-white">Full Enterprise OSS/BSS Suite</h3>
+                  <div className="text-xs font-semibold uppercase tracking-wider text-amber-300">
+                    Super Bundle 01 · Save ৳14,000/mo
+                  </div>
+                  <h3 className="mt-0.5 text-lg sm:text-xl font-bold text-white">
+                    Complete ISP + FTTx GIS + ABX Super Bundle
+                  </h3>
                 </div>
-                <div className="text-right font-mono tabular-nums">
-                  <div className="text-[11px] text-slate-300">Starting From</div>
-                  <div className="text-xl font-bold text-amber-300">৳18,000/mo</div>
+                <div className="text-right font-mono tabular-nums shrink-0">
+                  <div className="text-[11px] text-slate-400 line-through">৳58,500/mo</div>
+                  <div className="text-xl font-bold text-amber-300">৳44,500/mo</div>
                 </div>
               </div>
             </div>
-
-            <div className="p-6 space-y-5 flex-1 flex flex-col justify-between">
-              <div className="space-y-4">
-                <p className="text-sm text-slate-300 leading-relaxed">
-                  Complete Multi-POP network automation, Zero-TrxID bKash/Nagad billing, CRM, BTRC IPDR &amp; Mushak 6.3 VAT ERP, and Hybrid AI + Human 16xxx Cloud PBX — hosted on your own white-label subdomain (<span className="font-mono text-amber-200">yourisp.fibercore.app</span>) or custom domain.
+            <div className="p-6 flex-1 flex flex-col justify-between space-y-5">
+              <div className="space-y-3">
+                <p className="text-xs sm:text-sm leading-relaxed text-slate-300">
+                  Everything a growing or national ISP needs on one white-label subdomain (<span className="font-mono text-amber-200">{cleanSubdomain}.skilcoreoss.com</span>): full 32-module Carrier OSS/BSS, Core BNG Manual Zone Mapping, 100% Keyless Esri/OSM FTTx GIS Plant, 1-Hour Express Migration Wizard, and complete ABX Biometric &amp; CBAS Accounting ERP.
                 </p>
-
-                {/* Interactive Enterprise Tier Selector */}
-                <div className="grid gap-2.5 sm:grid-cols-3">
-                  {ENTERPRISE_TIERS.map((tier) => {
-                    const active = selectedEnterpriseTier === tier.plan;
-                    return (
-                      <button
-                        key={tier.plan}
-                        type="button"
-                        onClick={() => setSelectedEnterpriseTier(tier.plan)}
-                        className={`rounded-xl border p-3 text-left transition ${
-                          active
-                            ? 'border-amber-400 bg-amber-400/10'
-                            : 'border-slate-800 bg-[#070b14] hover:border-slate-700'
-                        }`}
-                      >
-                        <div className="text-xs font-bold text-white">{tier.plan}</div>
-                        <div className="mt-1 font-mono text-sm font-bold tabular-nums text-amber-300">
-                          {formatBdt(tier.monthlyBdt)}/mo
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-slate-400">
-                          {tier.onuCap} · {tier.popCap}
-                        </div>
-                      </button>
-                    );
-                  })}
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-300">
+                  <div className="flex items-center gap-2">
+                    <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                    <span>All 8 Role Portals + /staff-erp</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                    <span>Keyless Esri/OSM GIS + OTDR Map</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                    <span>ZKTeco/Hikvision ADMS + GPS Map</span>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                    <span>Zero-Downtime Migration Concierge</span>
+                  </div>
                 </div>
               </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-800">
-                <span className="text-xs text-slate-400">
-                  Selected: <strong className="text-white">{selectedEnterpriseTier}</strong> · Includes all 8 portals
-                </span>
-                <button
-                  type="button"
-                  onClick={() => openDemoModalWithService('Full Enterprise OSS/BSS Suite')}
-                  className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-amber-300 transition whitespace-nowrap"
-                >
-                  <span>Request /head &amp; /system Demo</span>
-                  <ArrowRight className="h-3.5 w-3.5" />
-                </button>
-              </div>
+              <button
+                type="button"
+                onClick={() =>
+                  openDemoModalWithService(
+                    'Full Enterprise OSS/BSS + ERP Suite',
+                    'Super Bundle 01: Complete ISP + FTTx GIS + ABX Super Bundle (৳44,500/mo)'
+                  )
+                }
+                className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-xs font-bold text-slate-950 hover:bg-amber-300 transition whitespace-nowrap"
+              >
+                <span>Claim Complete ISP + GIS + ABX Bundle Demo</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
             </div>
           </div>
+
+          {/* Super Bundle 2: Standalone ABX Office & Biometric ERP Bundle */}
+          <div className="flex flex-col justify-between rounded-2xl border border-cyan-500/40 bg-gradient-to-br from-[#0b1628] via-[#0c111e] to-[#080d18] p-6 space-y-5">
+            <div className="space-y-3">
+              <div className="flex items-start justify-between gap-4">
+                <div>
+                  <div className="text-xs font-semibold uppercase tracking-wider text-cyan-300">
+                    Super Bundle 02 · Deploy Standalone Anywhere
+                  </div>
+                  <h3 className="mt-1 text-lg sm:text-xl font-bold text-white">
+                    Standalone ABX Office &amp; Biometric ERP Bundle
+                  </h3>
+                </div>
+                <div className="text-right font-mono tabular-nums shrink-0">
+                  <div className="text-[11px] text-slate-400 line-through">৳21,500/mo</div>
+                  <div className="text-xl font-bold text-cyan-300">৳14,500/mo</div>
+                </div>
+              </div>
+
+              <p className="text-xs sm:text-sm leading-relaxed text-slate-300">
+                Keep your current billing system and immediately deploy enterprise internal operations: Employee Directory, ZKTeco/Hikvision ADMS Biometric Fingerprint Push, Mobile WebAuthn/GPS WebAttendance, Live Employee GPS Tracking Map, Physical/Logical Installation Workflow, HR Payroll, and CBAS Accounting with strict <span className="font-mono text-cyan-200">System Admin → Accounts → DGM</span> serial approval lock.
+              </p>
+
+              <ul className="space-y-2 border-t border-slate-800/80 pt-3 text-xs text-slate-300">
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400" />
+                  <span>Biometric Terminal Push (ZKTeco / Hikvision ADMS) + Mobile GPS Check-In</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400" />
+                  <span>CBAS Bill Entry, Conveyance &amp; Cash Requisitions with Serial Approval Engine</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400" />
+                  <span>Dedicated Executive Dashboards for System Admin, Accounts &amp; DGM Bulk Sign-Off</span>
+                </li>
+                <li className="flex items-start gap-2">
+                  <CheckCircle2 className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-400" />
+                  <span>Unlimited Staff Roles &amp; Automatic Employee-Wise Advance Ledger</span>
+                </li>
+              </ul>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-3">
+              {onOpenStaffErp && (
+                <button
+                  type="button"
+                  onClick={onOpenStaffErp}
+                  className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl bg-cyan-500 px-4 py-3 text-xs font-bold text-slate-950 hover:bg-cyan-400 transition whitespace-nowrap"
+                >
+                  <Briefcase className="h-4 w-4" />
+                  <span>Open Live /staff-erp</span>
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() =>
+                  openDemoModalWithService(
+                    'ISP Internal HR, Installation & CBAS Accounting ERP',
+                    'Super Bundle 02: Standalone ABX Office & Biometric ERP Bundle (৳14,500/mo)'
+                  )
+                }
+                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-cyan-500/40 bg-[#070b14] px-4 py-3 text-xs font-semibold text-white hover:border-cyan-400 transition whitespace-nowrap"
+              >
+                <span>Order Standalone ABX Bundle</span>
+                <ArrowRight className="h-3.5 w-3.5 text-cyan-300" />
+              </button>
+            </div>
+          </div>
+        </div>
+
+        {/* Single-Module Standalone Order Cards */}
+        <div className="pt-2 space-y-4">
+          <div className="flex flex-wrap items-baseline justify-between gap-2">
+            <h3 className="text-lg font-bold text-white">Single-Module Standalone Order Cards</h3>
+            <span className="text-xs text-slate-400">
+              Order any individual module standalone and upgrade to the full suite anytime.
+            </span>
+          </div>
+
+          <div className="grid gap-6 lg:grid-cols-12">
 
           {/* 02. Custom FTTx Fiber GIS Mapping Service (5-col Card) */}
           <div className="lg:col-span-5 flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-800 bg-[#0c111e]">
@@ -993,11 +1244,52 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
               </button>
             </div>
           </div>
+
+          {/* 04. ISP Internal HR, Installation & CBAS Accounting ERP (Full-Width Horizontal Card) */}
+          <div className="lg:col-span-12 rounded-2xl border border-amber-400/35 bg-gradient-to-br from-[#0e1526] via-[#0c111e] to-[#0a0f1c] p-6 sm:p-8 grid gap-6 lg:grid-cols-12 lg:items-center">
+            <div className="lg:col-span-7 space-y-3">
+              <div className="text-xs font-medium text-amber-300">04. Internal Operations &amp; CBAS Accounting ERP</div>
+              <h3 className="text-xl font-bold text-white">ISP Internal HR, Installation &amp; CBAS Accounting ERP</h3>
+              <p className="text-sm text-slate-300 leading-relaxed">
+                Equip field engineers, system admins, accounts officers, and executive DGMs with Physical &amp; Logical Installation checklists, GPS-stamped WebAttendance, daily work logs, CBAS Bill/Conveyance/Cash Requisitions, Employee-Wise Ledgers, and a strict serial-by-serial approval engine (<span className="font-mono text-amber-200">System Admin → Accounts → DGM</span>).
+              </p>
+              <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-slate-400">
+                <span>Physical &amp; Logical Installation Sign-Off</span>
+                <span>·</span>
+                <span>GPS WebAttendance &amp; Daily Work Logs</span>
+                <span>·</span>
+                <span>Accounts Amount Audit &amp; DGM 1-Click Bulk Approve</span>
+              </div>
+            </div>
+
+            <div className="lg:col-span-5 flex flex-col sm:flex-row lg:flex-col gap-3">
+              {onOpenStaffErp && (
+                <button
+                  type="button"
+                  onClick={onOpenStaffErp}
+                  className="inline-flex items-center justify-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-xs font-bold text-slate-950 hover:bg-amber-300 transition whitespace-nowrap"
+                >
+                  <Briefcase className="h-4 w-4" />
+                  <span>Open Live /staff-erp Portal</span>
+                  <ExternalLink className="h-3.5 w-3.5" />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => openDemoModalWithService('ISP Internal HR, Installation & CBAS Accounting ERP')}
+                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-[#070b14] px-5 py-3 text-xs font-semibold text-slate-100 hover:border-amber-400/50 transition whitespace-nowrap"
+              >
+                <span>Order Standalone Staff HR &amp; CBAS ERP Module</span>
+                <ArrowRight className="h-3.5 w-3.5 text-amber-300" />
+              </button>
+            </div>
+          </div>
+          </div>
         </div>
       </section>
 
       {/* Section 4: Micro-ISP Starter Store — Buy Single Reseller Account Online */}
-      <section id="micro-isp-store" className="border-y border-slate-800/80 bg-[#080d19]">
+      <section id="micro-isp-store" className="scroll-mt-24 border-y border-slate-800/80 bg-[#080d19]">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 space-y-8">
           <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
             <div className="max-w-2xl space-y-2">
@@ -1079,43 +1371,173 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
             })}
           </div>
 
-          <div id="micro-isp-checkout" className="grid gap-6 lg:grid-cols-12">
-            <div className="lg:col-span-8 rounded-2xl border border-slate-800 bg-[#0c111e] p-6">
-              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4 mb-5">
-                <div>
-                  <h3 className="text-base font-bold text-white">
-                    Single Reseller Account Checkout ({selectedMicroCard.tier})
-                  </h3>
-                  <p className="text-xs text-slate-400">
-                    Pay via bKash / Nagad / Rocket Merchant ({supportHotline}) and enter your TrxID below.
-                  </p>
-                </div>
-                <div className="text-right font-mono tabular-nums">
-                  <div className="text-[11px] text-slate-400">Total Payable</div>
-                  <div className="text-lg font-bold text-emerald-300">
+          <div id="micro-isp-checkout">
+            <SoftGoldSplitCard
+              asideColSpan="lg:col-span-4"
+              crestIcon={<Store className="h-5 w-5" />}
+              eyebrow="Micro-ISP Sign-Up & Activation"
+              title={`Activate ${selectedMicroCard.tier}`}
+              subtitle={`Pay via bKash / Nagad / Rocket Merchant (${supportHotline}) and submit your TrxID to provision your isolated /reseller workspace.`}
+              formHeaderEyebrow="Reseller Account Registration"
+              formHeaderTitle={`Single Reseller Checkout (${selectedMicroCard.tier})`}
+              formHeaderRight={
+                <div className="neu-gold-raised-sm px-3.5 py-2 text-right font-mono tabular-nums">
+                  <div className="text-[10px] uppercase tracking-wider text-[#7a6f5d]">Total Payable</div>
+                  <div className="text-base font-bold text-[#9c6e11]">
                     {formatBdt(selectedMicroCard.monthlyBdt + Math.max(0, Number(microWalletTopUp) || 0))}
                   </div>
                 </div>
-              </div>
+              }
+              asideExtra={
+                <div className="space-y-4">
+                  {/* Live Order Summary Card */}
+                  <div className="neu-gold-raised p-4 space-y-2 text-xs">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[#665c4b]">Plan Tier</span>
+                      <span className="font-bold text-[#1a1610]">{selectedMicroCard.tier}</span>
+                    </div>
+                    <div className="flex items-center justify-between font-mono tabular-nums">
+                      <span className="text-[#665c4b]">Monthly License</span>
+                      <span className="font-semibold text-[#1a1610]">{formatBdt(selectedMicroCard.monthlyBdt)}</span>
+                    </div>
+                    <div className="flex items-center justify-between font-mono tabular-nums">
+                      <span className="text-[#665c4b]">Opening Wallet</span>
+                      <span className="font-semibold text-[#1a1610]">
+                        {formatBdt(Math.max(0, Number(microWalletTopUp) || 0))}
+                      </span>
+                    </div>
+                    <div className="neu-gold-divider my-1.5" />
+                    <div className="flex items-center justify-between font-mono tabular-nums">
+                      <span className="font-semibold text-[#5c513e]">Capacity</span>
+                      <span className="font-bold text-[#9c6e11]">
+                        {selectedMicroCard.maxSubscribers} Subs · {selectedMicroCard.maxLinemen}{' '}
+                        {selectedMicroCard.maxLinemen === 1 ? 'Lineman' : 'Linemen'}
+                      </span>
+                    </div>
+                  </div>
 
+                  {/* Embedded Carved Order Activation Tracker */}
+                  <div className="neu-gold-raised p-4 space-y-3">
+                    <div className="flex items-center gap-2">
+                      <Search className="h-4 w-4 text-[#9c6e11]" />
+                      <h3 className="text-xs font-bold uppercase tracking-wider text-[#1a1610]">
+                        Track Order Activation
+                      </h3>
+                    </div>
+                    <p className="text-[11px] leading-relaxed text-[#665c4b]">
+                      Already paid? Enter your Order Number and mobile number to check activation status.
+                    </p>
+                    <form onSubmit={handleCheckOrderStatus} className="space-y-2.5">
+                      <div>
+                        <label className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-[#5c513e]">
+                          Order Number
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={trackOrderNo}
+                          onChange={(e) => setTrackOrderNo(e.target.value)}
+                          placeholder="RES-ORD-7401"
+                          className="neu-gold-input px-3.5 py-2 font-mono text-xs uppercase"
+                        />
+                      </div>
+                      <div>
+                        <label className="mb-1 block font-mono text-[10px] font-semibold uppercase tracking-wider text-[#5c513e]">
+                          Phone Number
+                        </label>
+                        <input
+                          type="text"
+                          required
+                          value={trackPhone}
+                          onChange={(e) => setTrackPhone(e.target.value)}
+                          placeholder="01819445522"
+                          className="neu-gold-input px-3.5 py-2 font-mono text-xs tabular-nums"
+                        />
+                      </div>
+                      <button
+                        type="submit"
+                        disabled={trackBusy}
+                        className="neu-gold-btn-secondary w-full px-4 py-2.5 text-xs font-bold"
+                      >
+                        {trackBusy ? 'Checking...' : 'Check Status'}
+                      </button>
+                    </form>
+
+                    {trackError && (
+                      <div className="rounded-xl border border-[#dc2626]/30 bg-[#fef2f2] p-2.5 text-[11px] font-medium text-[#991b1b]">
+                        {trackError}
+                      </div>
+                    )}
+
+                    {trackResult && (
+                      <div className="neu-gold-inset p-3.5 space-y-1.5 text-xs">
+                        <div className="flex items-center justify-between font-mono">
+                          <span className="font-bold text-[#1a1610]">{trackResult.orderNo}</span>
+                          <span
+                            className={
+                              trackResult.status === 'Active'
+                                ? 'text-[#0f766e] font-bold'
+                                : trackResult.status === 'Pending Verification'
+                                  ? 'text-[#a16207] font-bold'
+                                  : 'text-[#b91c1c] font-bold'
+                            }
+                          >
+                            {trackResult.status}
+                          </span>
+                        </div>
+                        <div className="font-semibold text-[#1a1610]">{trackResult.ispBrandName}</div>
+                        <div className="font-mono text-[11px] text-[#665c4b]">
+                          {trackResult.plan} · Up to {trackResult.maxSubscribers} Subs
+                        </div>
+                        {trackResult.status === 'Active' && (
+                          <div className="pt-2 border-t border-[#c99b2e]/20 space-y-2">
+                            <div className="font-mono text-[11px] text-[#0f766e] font-semibold">
+                              User: @{trackResult.provisionedUsername} · Valid till {trackResult.expiresAt}
+                            </div>
+                            <button
+                              type="button"
+                              onClick={onOpenPortalLogin}
+                              className="neu-gold-btn inline-flex w-full items-center justify-center gap-1.5 px-3 py-2 text-xs font-bold"
+                            >
+                              <span>Sign In to /reseller</span>
+                              <ArrowRight className="h-3.5 w-3.5" />
+                            </button>
+                          </div>
+                        )}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              }
+              asideFooter={
+                <div className="space-y-1 text-xs">
+                  <div className="font-bold text-[#1a1610]">Direct Merchant Support</div>
+                  <div className="font-mono text-[11px] text-[#665c4b]">
+                    {supportHotline} · {supportEmail}
+                  </div>
+                </div>
+              }
+            >
               {microOrderReceipt ? (
-                <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 p-5 space-y-3">
-                  <div className="flex items-center gap-2.5">
-                    <CheckCircle2 className="h-6 w-6 text-emerald-400 shrink-0" />
+                <div className="neu-gold-raised p-6 space-y-4 border border-[#c99b2e]/35">
+                  <div className="flex items-center gap-3">
+                    <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br from-[#ebd074] to-[#c99b2e] text-[#1a1306]">
+                      <CheckCircle2 className="h-5 w-5" />
+                    </div>
                     <div>
-                      <h4 className="text-sm font-bold text-white">
+                      <h4 className="text-sm font-bold text-[#1a1610]">
                         Order {microOrderReceipt.orderNo} Received — Pending Verification
                       </h4>
-                      <div className="font-mono text-xs text-emerald-200">
+                      <div className="font-mono text-xs text-[#8c6211] font-semibold">
                         User: @{microOrderReceipt.preferredUsername} · {microOrderReceipt.plan} · Total{' '}
                         {formatBdt(microOrderReceipt.totalPayableBdt)}
                       </div>
                     </div>
                   </div>
-                  <p className="text-xs text-slate-200 leading-relaxed">
+                  <p className="text-xs text-[#5c513e] leading-relaxed">
                     Once we confirm {microOrderReceipt.paymentGateway} Trx{' '}
-                    <span className="font-mono">{microOrderReceipt.paymentTrxId}</span>, your{' '}
-                    <span className="font-mono">/reseller</span> portal activates automatically. Track live status on the right.
+                    <span className="font-mono font-bold text-[#1a1610]">{microOrderReceipt.paymentTrxId}</span>, your{' '}
+                    <span className="font-mono font-bold text-[#8c6211]">/reseller</span> portal activates automatically. Track live status on the left panel.
                   </p>
                   <button
                     type="button"
@@ -1129,71 +1551,81 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                       setMicroPassword('');
                       setMicroTrxId('');
                     }}
-                    className="rounded-lg border border-emerald-400/40 bg-[#070b14] px-3.5 py-2 text-xs font-semibold text-emerald-200 hover:bg-slate-900"
+                    className="neu-gold-btn-secondary px-4 py-2.5 text-xs font-bold"
                   >
                     Place Another Order
                   </button>
                 </div>
               ) : (
-                <form onSubmit={handleSubmitMicroOrder} className="space-y-3.5">
+                <form onSubmit={handleSubmitMicroOrder} className="space-y-4">
                   {microError && (
-                    <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3.5 py-2.5 text-xs text-rose-200">
+                    <div className="rounded-2xl border border-[#dc2626]/30 bg-[#fef2f2] px-4 py-3 text-xs font-medium text-[#991b1b]">
                       {microError}
                     </div>
                   )}
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-3.5 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-300">ISP / Shop Name</label>
+                      <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+                        ISP / Shop Name
+                      </label>
                       <input
                         type="text"
                         required
                         value={microBrandName}
                         onChange={(e) => setMicroBrandName(e.target.value)}
                         placeholder="e.g. Mirpur Express Fiber"
-                        className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                        className="neu-gold-input px-4 py-3 text-xs font-medium"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-300">Owner Full Name</label>
+                      <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+                        Owner Full Name
+                      </label>
                       <input
                         type="text"
                         required
                         value={microOwnerName}
                         onChange={(e) => setMicroOwnerName(e.target.value)}
                         placeholder="e.g. Md. Ashraful Haque"
-                        className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                        className="neu-gold-input px-4 py-3 text-xs font-medium"
                       />
                     </div>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-3.5 sm:grid-cols-2">
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-300">Mobile / WhatsApp</label>
+                      <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+                        Mobile / WhatsApp
+                      </label>
                       <input
                         type="text"
                         required
                         value={microPhone}
                         onChange={(e) => setMicroPhone(e.target.value)}
                         placeholder="017XXXXXXXX"
-                        className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-3.5 py-2.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                        className="neu-gold-input px-4 py-3 font-mono text-xs font-medium tabular-nums"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-300">Service Area / Thana</label>
+                      <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+                        Service Area / Thana
+                      </label>
                       <input
                         type="text"
                         required
                         value={microArea}
                         onChange={(e) => setMicroArea(e.target.value)}
                         placeholder="e.g. Narayanganj Chasara"
-                        className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-3.5 py-2.5 text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                        className="neu-gold-input px-4 py-3 text-xs font-medium"
                       />
                     </div>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="grid gap-3.5 sm:grid-cols-3">
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-300">Portal Username</label>
+                      <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+                        Portal Username
+                      </label>
                       <input
                         type="text"
                         required
@@ -1201,11 +1633,13 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                         value={microUsername}
                         onChange={(e) => setMicroUsername(e.target.value)}
                         placeholder="mirpur_express"
-                        className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-3.5 py-2.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                        className="neu-gold-input px-4 py-3 font-mono text-xs font-medium"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-300">Password (min 6)</label>
+                      <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+                        Password (min 6)
+                      </label>
                       <input
                         type="password"
                         required
@@ -1213,11 +1647,13 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                         value={microPassword}
                         onChange={(e) => setMicroPassword(e.target.value)}
                         placeholder="Min 6 chars"
-                        className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-3.5 py-2.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                        className="neu-gold-input px-4 py-3 font-mono text-xs font-medium"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-300">Opening Wallet (BDT)</label>
+                      <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+                        Opening Wallet (BDT)
+                      </label>
                       <input
                         type="number"
                         min={0}
@@ -1225,18 +1661,20 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                         step={500}
                         value={microWalletTopUp}
                         onChange={(e) => setMicroWalletTopUp(Number(e.target.value))}
-                        className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-3.5 py-2.5 font-mono text-xs text-white focus:border-emerald-400 focus:outline-none"
+                        className="neu-gold-input px-4 py-3 font-mono text-xs font-medium tabular-nums"
                       />
                     </div>
                   </div>
 
-                  <div className="grid gap-3 sm:grid-cols-3">
+                  <div className="grid gap-3.5 sm:grid-cols-3">
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-300">Payment Gateway</label>
+                      <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+                        Payment Gateway
+                      </label>
                       <select
                         value={microGateway}
                         onChange={(e) => setMicroGateway(e.target.value as 'bKash' | 'Nagad' | 'Rocket')}
-                        className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-3 py-2.5 text-xs text-white focus:border-emerald-400 focus:outline-none"
+                        className="neu-gold-input px-3.5 py-3 text-xs font-medium"
                       >
                         <option value="bKash">bKash Merchant</option>
                         <option value="Nagad">Nagad Merchant</option>
@@ -1244,7 +1682,9 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                       </select>
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-300">Transaction ID (TrxID)</label>
+                      <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+                        Transaction ID (TrxID)
+                      </label>
                       <input
                         type="text"
                         required
@@ -1252,162 +1692,91 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                         value={microTrxId}
                         onChange={(e) => setMicroTrxId(e.target.value)}
                         placeholder="BKH892K41P"
-                        className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-3.5 py-2.5 font-mono text-xs uppercase text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                        className="neu-gold-input px-4 py-3 font-mono text-xs font-semibold uppercase"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-xs font-medium text-slate-300">Sender Number</label>
+                      <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+                        Sender Number
+                      </label>
                       <input
                         type="text"
                         value={microSenderNo}
                         onChange={(e) => setMicroSenderNo(e.target.value)}
                         placeholder="Same as mobile"
-                        className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-3.5 py-2.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-emerald-400 focus:outline-none"
+                        className="neu-gold-input px-4 py-3 font-mono text-xs font-medium tabular-nums"
                       />
                     </div>
                   </div>
 
-                  <button
-                    type="submit"
-                    disabled={microSubmitting}
-                    className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-60 transition"
-                  >
-                    <span>
-                      {microSubmitting
-                        ? 'Submitting Order...'
-                        : `Submit Order (${formatBdt(selectedMicroCard.monthlyBdt + Math.max(0, Number(microWalletTopUp) || 0))})`}
-                    </span>
-                    <ArrowRight className="h-4 w-4" />
-                  </button>
+                  {(() => {
+                    const missingMicroFields: string[] = [];
+                    if (microBrandName.trim().length < 2) missingMicroFields.push('ISP/Shop Name');
+                    if (microOwnerName.trim().length < 2) missingMicroFields.push('Owner Name');
+                    if (microPhone.trim().length < 6) missingMicroFields.push('Mobile');
+                    if (microArea.trim().length < 2) missingMicroFields.push('Service Area');
+                    if (microUsername.trim().length < 4) missingMicroFields.push('Username (4+ chars)');
+                    if (microPassword.trim().length < 6) missingMicroFields.push('Password (6+ chars)');
+                    if (microTrxId.trim().length < 6) missingMicroFields.push('TrxID (6+ chars)');
+                    const isMicroReady = missingMicroFields.length === 0;
+                    return (
+                      <EvasiveSubmitButton
+                        isReady={isMicroReady}
+                        busy={microSubmitting}
+                        missingHint={`Fill required sign-up info first: ${missingMicroFields.slice(0, 4).join(', ')}${missingMicroFields.length > 4 ? ` +${missingMicroFields.length - 4} more` : ''}`}
+                      >
+                        <span>
+                          {microSubmitting
+                            ? 'Submitting Order...'
+                            : `Submit Reseller Order (${formatBdt(selectedMicroCard.monthlyBdt + Math.max(0, Number(microWalletTopUp) || 0))})`}
+                        </span>
+                        <ArrowRight className="h-4 w-4 shrink-0" />
+                      </EvasiveSubmitButton>
+                    );
+                  })()}
                 </form>
               )}
-            </div>
-
-            {/* Live Order Status Checker */}
-            <div className="lg:col-span-4 rounded-2xl border border-slate-800 bg-[#0c111e] p-6 flex flex-col justify-between space-y-5">
-              <div className="space-y-4">
-                <div className="flex items-center gap-2">
-                  <Search className="h-4 w-4 text-amber-300" />
-                  <h3 className="text-sm font-bold text-white">Track Order Activation</h3>
-                </div>
-                <p className="text-xs text-slate-400 leading-relaxed">
-                  Enter your Order Number and mobile number (or last 4 digits) to check activation status.
-                </p>
-                <form onSubmit={handleCheckOrderStatus} className="space-y-3">
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-300">Order Number</label>
-                    <input
-                      type="text"
-                      required
-                      value={trackOrderNo}
-                      onChange={(e) => setTrackOrderNo(e.target.value)}
-                      placeholder="RES-ORD-7401"
-                      className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-3.5 py-2.5 font-mono text-xs uppercase text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
-                    />
-                  </div>
-                  <div>
-                    <label className="mb-1 block text-xs font-medium text-slate-300">Phone Number</label>
-                    <input
-                      type="text"
-                      required
-                      value={trackPhone}
-                      onChange={(e) => setTrackPhone(e.target.value)}
-                      placeholder="01819445522"
-                      className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-3.5 py-2.5 font-mono text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
-                    />
-                  </div>
-                  <button
-                    type="submit"
-                    disabled={trackBusy}
-                    className="w-full rounded-xl border border-slate-700 bg-[#070b14] px-4 py-2.5 text-xs font-semibold text-white hover:border-amber-400/60 disabled:opacity-50 transition"
-                  >
-                    {trackBusy ? 'Checking...' : 'Check Status'}
-                  </button>
-                </form>
-
-                {trackError && (
-                  <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-3 text-xs text-rose-200">
-                    {trackError}
-                  </div>
-                )}
-
-                {trackResult && (
-                  <div className="rounded-xl border border-slate-700 bg-[#070b14] p-4 space-y-2 text-xs">
-                    <div className="flex items-center justify-between font-mono">
-                      <span className="font-bold text-white">{trackResult.orderNo}</span>
-                      <span
-                        className={
-                          trackResult.status === 'Active'
-                            ? 'text-emerald-400 font-bold'
-                            : trackResult.status === 'Pending Verification'
-                              ? 'text-amber-300 font-bold'
-                              : 'text-rose-400 font-bold'
-                        }
-                      >
-                        {trackResult.status}
-                      </span>
-                    </div>
-                    <div className="font-semibold text-slate-200">{trackResult.ispBrandName}</div>
-                    <div className="font-mono text-[11px] text-slate-400">
-                      {trackResult.plan} · Up to {trackResult.maxSubscribers} Subs
-                    </div>
-                    {trackResult.status === 'Active' && (
-                      <div className="pt-2 border-t border-slate-800 space-y-2">
-                        <div className="font-mono text-[11px] text-emerald-300">
-                          User: @{trackResult.provisionedUsername} · Valid till {trackResult.expiresAt}
-                        </div>
-                        <button
-                          type="button"
-                          onClick={onOpenPortalLogin}
-                          className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-500 px-3 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400"
-                        >
-                          <span>Sign In to /reseller</span>
-                          <ArrowRight className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-              </div>
-
-              <div className="border-t border-slate-800 pt-3 text-xs text-slate-400 space-y-1">
-                <div className="text-slate-200 font-medium">Direct Merchant Support</div>
-                <div className="font-mono">{supportHotline} · {supportEmail}</div>
-              </div>
-            </div>
+            </SoftGoldSplitCard>
           </div>
         </div>
       </section>
 
       {/* Section 5: Live Demo Sandbox & Automated Email Dispatch */}
-      <section id="demo-sandbox" className="mx-auto max-w-6xl px-4 py-16 sm:px-6">
-        <div className="rounded-2xl border border-amber-400/30 bg-[#0c111e] p-6 sm:p-10 grid gap-8 lg:grid-cols-12">
-          <div className="lg:col-span-5 space-y-4">
-            <p className="text-xs font-medium text-amber-300">Live Demo Sandbox · Instant Auto-Email</p>
-            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              Test /head &amp; /system Live Before You Deploy
-            </h2>
-            <p className="text-sm text-slate-300 leading-relaxed">
-              Submit your ISP details to receive temporary 48-hour <span className="font-mono text-amber-200">/head</span> and <span className="font-mono text-amber-200">/system</span> sandbox credentials via automated email, plus immediate 1-click sandbox launch.
-            </p>
-            <div className="space-y-2.5 pt-2 text-xs text-slate-300 border-t border-slate-800">
-              <div className="flex items-center gap-2.5">
-                <Server className="h-4 w-4 text-amber-300 shrink-0" />
-                <span>Includes live FTTx GIS Map, Multi-MikroTik Pool &amp; OLT Telemetry</span>
+      <section id="demo-sandbox" className="scroll-mt-24 mx-auto max-w-6xl px-4 py-16 sm:px-6">
+        <SoftGoldSplitCard
+          crestIcon={<ShieldCheck className="h-5 w-5" />}
+          eyebrow="Live Demo Sandbox · Auto-Email"
+          title="Test /head & /system Live Before You Deploy"
+          subtitle="Submit your ISP details to receive temporary 48-hour /head and /system sandbox credentials via automated email, plus immediate 1-click sandbox launch."
+          formHeaderEyebrow="Instant Sandbox Request"
+          formHeaderTitle="Generate 48-Hour ISP Demo Credentials"
+          highlights={[
+            {
+              icon: <Server className="h-3.5 w-3.5" />,
+              title: 'Full FTTx GIS Map & OLT Telemetry',
+              description: 'Explore live splitter GPS pins, Multi-MikroTik pooling & optical Rx dBm diagnostics.',
+            },
+            {
+              icon: <Lock className="h-3.5 w-3.5" />,
+              title: 'Isolated 48-Hour Sandbox',
+              description: 'Dedicated temporary User IDs for /head & /system with instant 1-click launch.',
+            },
+          ]}
+          asideFooter={
+            <div className="space-y-1.5 text-xs text-[#5c513e]">
+              <div className="flex items-center gap-2">
+                <Phone className="h-3.5 w-3.5 text-[#9c6e11] shrink-0" />
+                <span className="font-mono font-semibold text-[#1a1610]">{supportHotline}</span>
               </div>
-              <div className="flex items-center gap-2.5">
-                <Phone className="h-4 w-4 text-amber-300 shrink-0" />
-                <span>Enterprise Sales Desk: {supportHotline}</span>
-              </div>
-              <div className="flex items-center gap-2.5">
-                <Mail className="h-4 w-4 text-amber-300 shrink-0" />
-                <span>Official Email: {supportEmail}</span>
+              <div className="flex items-center gap-2">
+                <Mail className="h-3.5 w-3.5 text-[#9c6e11] shrink-0" />
+                <span className="font-mono text-[#5c513e]">{supportEmail}</span>
               </div>
             </div>
-          </div>
-
-          <div className="lg:col-span-7">{renderDemoFormContent(false)}</div>
-        </div>
+          }
+        >
+          {renderDemoFormContent(false)}
+        </SoftGoldSplitCard>
       </section>
 
       {/* Quiet Footer */}
@@ -1424,6 +1793,15 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
             >
               Tenant Portal Sign In (/login)
             </button>
+            {onOpenStaffErp && (
+              <button
+                type="button"
+                onClick={onOpenStaffErp}
+                className="hover:text-amber-300 transition-colors"
+              >
+                Internal Staff ERP (/staff-erp)
+              </button>
+            )}
             <button
               type="button"
               onClick={onOpenPublicStatus}
@@ -1446,29 +1824,40 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
 
       {/* Interactive "Request Demo Credentials (Auto-Email Reply)" Modal */}
       {demoModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 backdrop-blur-sm p-4">
-          <div className="w-full max-w-xl rounded-2xl border border-amber-400/35 bg-[#0c111e] p-6 space-y-5 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between gap-4 border-b border-slate-800 pb-4">
-              <div>
-                <p className="text-xs font-medium text-amber-300">Auto-Email Demo Dispatch</p>
-                <h3 className="text-lg font-bold text-white">
-                  Request /head &amp; /system Demo Credentials
-                </h3>
-                <p className="mt-0.5 text-xs text-slate-400">
-                  Temporary 48-hour login credentials will be dispatched to your email and unlocked for 1-click launch.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={() => setDemoModalOpen(false)}
-                aria-label="Close modal"
-                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            {renderDemoFormContent(true)}
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/80 backdrop-blur-md p-4">
+          <div className="w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-[28px]">
+            <SoftGoldSplitCard
+              crestIcon={<Mail className="h-5 w-5" />}
+              eyebrow="Auto-Email Demo Dispatch"
+              title="Request /head & /system Demo Credentials"
+              subtitle="Temporary 48-hour login credentials are sent directly to your official email and unlocked immediately for 1-click launch."
+              formHeaderEyebrow="Selected Package"
+              formHeaderTitle={demoService}
+              onClose={() => setDemoModalOpen(false)}
+              closeLabel="Close demo request modal"
+              highlights={[
+                {
+                  icon: <Server className="h-3.5 w-3.5" />,
+                  title: '/head & /system Credentials',
+                  description: 'Test Multi-POP OLT monitoring, MikroTik pools, and reseller billing.',
+                },
+                {
+                  icon: <ShieldCheck className="h-3.5 w-3.5" />,
+                  title: 'Zero Production Impact',
+                  description: 'Fully isolated evaluation session with dedicated demo access codes.',
+                },
+              ]}
+              asideFooter={
+                <div className="space-y-1 text-xs">
+                  <div className="font-bold text-[#1a1610]">{vendorCompany} Sales Desk</div>
+                  <div className="font-mono text-[11px] text-[#665c4b]">
+                    {supportHotline} · {supportEmail}
+                  </div>
+                </div>
+              }
+            >
+              {renderDemoFormContent(true)}
+            </SoftGoldSplitCard>
           </div>
         </div>
       )}

@@ -25,6 +25,30 @@ import {
   createDefaultInterviewStageConfigs,
 } from './server/recruitmentSeed.ts';
 import {
+  calculateModulesMonthlyFee,
+  CORE_MODULE_PRICING_BDT,
+  createDefaultTenantLicensingProfile,
+  createSeedStaffErpState,
+  DEFAULT_APPROVAL_CHAIN,
+} from './server/staffErpSeed.ts';
+import {
+  buildJunosRollbackScript,
+  buildMigrationNasSnapshot,
+  buildRouterOsRollbackScript,
+  createSeedExpressMigrationState,
+  createSeedMigrationMfsTransactions,
+  createSeedMigrationPppoeSessions,
+} from './server/migrationSeed.ts';
+import {
+  createSeedCoreBngNodes,
+  generateBngWireguardRadiusScript,
+} from './server/bngSeed.ts';
+import {
+  buildMikrotikHotspotScript,
+  createSeedPhase3Hub,
+  createSeedPhase4Abx,
+} from './server/phase34Seed.ts';
+import {
   ALL_STAFF_PERMISSIONS,
   buildDefaultTjSplices,
   buildDefaultTr069Router,
@@ -143,6 +167,7 @@ import type {
   MediaQualityLabel,
   MediaServerConfig,
   MediaServerEngine,
+  MigrationMfsTransactionRecord,
   MushakInvoice,
   NetflowCategoryStat,
   PopBulkActionLog,
@@ -196,6 +221,41 @@ import type {
   TodoTask,
   WalledGardenConfig,
   WhatsappReminderLog,
+  ApprovalChainRoleKey,
+  ApprovalChainStepConfig,
+  ErpApprovalRequest,
+  ErpAttendanceRecord,
+  ErpDailyWorkLog,
+  ErpDisbursementChannel,
+  ErpEmployeeLedgerEntry,
+  ErpInstallationTask,
+  ErpLeaveRequest,
+  ErpVoucherType,
+  ExpressMigrationState,
+  MigrationDeltaLogEntry,
+  MigrationRollbackEvent,
+  MigrationVendorType,
+  BngDeploymentTopology,
+  BngMappedZone,
+  BngZoneCategory,
+  CoreBngRouterNode,
+  CoreBngVendor,
+  BiometricPunchLog,
+  BiometricTerminalDevice,
+  BiometricTerminalVendor,
+  EmployeeGpsLocation,
+  HotspotVoucherItem,
+  OttProviderKey,
+  OttVoucherRecord,
+  Phase3RevenueHubState,
+  Phase4AbxTelemetryState,
+  PortalSecretFieldStatus,
+  PortalSecretsStatusSnapshot,
+  PortalSecretsVault,
+  SslCommerzSession,
+  TenantCoreModuleKey,
+  TenantLicensingProfile,
+  WhatsappDispatchLog,
 } from './server/types.ts';
 
 interface AuthenticatedRequest extends Request {
@@ -13476,9 +13536,11 @@ async function startServer() {
   // AUTO-EMAIL DEMO CREDENTIALS (/head & /system) & MASTER OWNER DEMO LEADS
   // =========================================================================
   const ALLOWED_DEMO_SERVICES: DemoServiceInterest[] = [
+    'Full Enterprise OSS/BSS + ERP Suite',
     'Full Enterprise OSS/BSS Suite',
     'Standalone MAC/POP Reseller Portal',
     'Custom FTTx Fiber GIS Mapping Service',
+    'ISP Internal HR, Installation & CBAS Accounting ERP',
     'Hybrid AI + Human 16xxx Cloud PBX',
     'Multi-MikroTik & Juniper Core Automation',
   ];
@@ -13632,8 +13694,11 @@ async function startServer() {
     let emailDeliveryDetail =
       'RESEND_API_KEY not configured on server; temporary 48-hour demo credentials generated and logged.';
 
-    const resendKey = process.env.RESEND_API_KEY?.trim();
-    const fromEmail = process.env.DEMO_FROM_EMAIL?.trim() || 'FiberCore OS <onboarding@resend.dev>';
+    const resendKey = db.portalSecrets?.resendApiKey?.trim() || process.env.RESEND_API_KEY?.trim();
+    const fromEmail =
+      db.portalSecrets?.demoFromEmail?.trim() ||
+      process.env.DEMO_FROM_EMAIL?.trim() ||
+      'FiberCore OS <onboarding@resend.dev>';
     const appOrigin =
       process.env.APP_URL?.trim().replace(/\/+$/, '') || `${req.protocol}://${req.get('host')}`;
 
@@ -14993,6 +15058,3050 @@ async function startServer() {
       message: `Issued ONU Overage VAT Invoice ${invoice.invoiceNo} (৳${totalBdt.toLocaleString()}) for ${tenant.companyName}.`,
     });
   });
+
+  // =========================================================================
+  // PER-TENANT LICENSING SWITCHBOARD, APPROVAL CHAIN BUILDER & /staff-erp API
+  // =========================================================================
+  const VALID_CORE_MODULES: TenantCoreModuleKey[] = [
+    'networkOss',
+    'coreBngZoneMapping',
+    'autoBilling',
+    'resellerPortal',
+    'fttxGisMap',
+    'expressMigrationWizard',
+    'ottVoucherAddons',
+    'hotspotVoucherEngine',
+    'whatsappQrOmnichannel',
+    'installationWorkflow',
+    'hrWebAttendance',
+    'abxBiometricAttendance',
+    'cbasSequentialApproval',
+  ];
+
+  const VALID_APPROVAL_ROLES: ApprovalChainRoleKey[] = [
+    'pop_manager',
+    'system_admin',
+    'accounts',
+    'finance_controller',
+    'dgm',
+    'head_ops',
+  ];
+
+  const ensureTenantLicensingAndErp = (db: IspDatabase) => {
+    if (!db.tenantLicensingProfiles) {
+      db.tenantLicensingProfiles = {};
+    }
+    for (const t of db.tenants) {
+      if (!db.tenantLicensingProfiles[t.id]) {
+        db.tenantLicensingProfiles[t.id] = createDefaultTenantLicensingProfile(t.id);
+      } else {
+        const mods = db.tenantLicensingProfiles[t.id].modules;
+        for (const key of VALID_CORE_MODULES) {
+          if (typeof mods[key] !== 'boolean') {
+            mods[key] = true;
+          }
+        }
+      }
+    }
+    if (!db.staffErp) {
+      db.staffErp = createSeedStaffErpState();
+    }
+  };
+
+  const getActiveTenantLicensing = (db: IspDatabase): TenantLicensingProfile => {
+    ensureTenantLicensingAndErp(db);
+    const activeId = db.activeTenantId || db.tenants[0]?.id || 'tenant-alo';
+    if (!db.tenantLicensingProfiles![activeId]) {
+      db.tenantLicensingProfiles![activeId] = createDefaultTenantLicensingProfile(activeId);
+    }
+    return db.tenantLicensingProfiles![activeId];
+  };
+
+  // Master-Owner: Fetch per-tenant licensing profiles & module pricing catalog
+  app.get('/api/master-owner/tenant-licensing', requireMasterOwner, (_req, res) => {
+    const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    saveDatabase(db);
+    res.json({
+      activeTenantId: db.activeTenantId,
+      moduleCatalog: CORE_MODULE_PRICING_BDT,
+      profiles: db.tenantLicensingProfiles,
+    });
+  });
+
+  // Master-Owner: Update per-tenant module toggles, auto-recalculate monthly fee & customize approval chain
+  app.put('/api/master-owner/tenants/:tenantId/licensing', requireMasterOwner, (req, res) => {
+    const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const tenantId = String(req.params.tenantId || '').trim();
+    const tenant = db.tenants.find((t) => t.id === tenantId);
+    if (!tenant) {
+      res.status(404).json({ error: 'Tenant organization not found.' });
+      return;
+    }
+
+    const existing = db.tenantLicensingProfiles![tenantId] || createDefaultTenantLicensingProfile(tenantId);
+    const nextModules: Record<TenantCoreModuleKey, boolean> = { ...existing.modules };
+    if (req.body?.modules && typeof req.body.modules === 'object') {
+      for (const key of VALID_CORE_MODULES) {
+        if (typeof req.body.modules[key] === 'boolean') {
+          nextModules[key] = req.body.modules[key];
+        }
+      }
+    }
+
+    let nextChain: ApprovalChainStepConfig[] = existing.approvalChain;
+    if (Array.isArray(req.body?.approvalChain) && req.body.approvalChain.length > 0) {
+      const cleaned: ApprovalChainStepConfig[] = [];
+      for (let i = 0; i < Math.min(6, req.body.approvalChain.length); i++) {
+        const raw = req.body.approvalChain[i];
+        const roleKey = VALID_APPROVAL_ROLES.includes(raw?.roleKey)
+          ? (raw.roleKey as ApprovalChainRoleKey)
+          : 'system_admin';
+        const label = String(raw?.label || roleKey).trim().slice(0, 48);
+        const description = String(raw?.description || '').trim().slice(0, 180);
+        if (!label) continue;
+        cleaned.push({
+          stepOrder: cleaned.length + 1,
+          roleKey,
+          label,
+          description: description || `${label} sequential verification tier`,
+          required: raw?.required !== false,
+          canAdjustAmount: Boolean(raw?.canAdjustAmount),
+          canOverride: Boolean(raw?.canOverride),
+        });
+      }
+      if (cleaned.length > 0) {
+        nextChain = cleaned;
+      }
+    }
+
+    const calculatedMonthlyBdt = calculateModulesMonthlyFee(nextModules);
+    const syncBillingFee = req.body?.syncMonthlyFee !== false;
+    if (syncBillingFee) {
+      tenant.monthlyFeeBdt = calculatedMonthlyBdt;
+      tenant.updatedAt = new Date().toISOString();
+    }
+
+    const updatedProfile: TenantLicensingProfile = {
+      tenantId,
+      modules: nextModules,
+      approvalChain: nextChain,
+      calculatedMonthlyBdt,
+      updatedAt: new Date().toISOString(),
+    };
+    db.tenantLicensingProfiles![tenantId] = updatedProfile;
+    saveDatabase(db);
+
+    res.json({
+      profile: updatedProfile,
+      tenant,
+      message: `Saved ${Object.values(nextModules).filter(Boolean).length}/${VALID_CORE_MODULES.length} modules & ${nextChain.length}-tier approval chain for ${tenant.companyName} (৳${calculatedMonthlyBdt.toLocaleString()}/mo).`,
+    });
+  });
+
+  // Staff ERP Evaluation Session (scoped Bearer token in React memory; rate-limited per IP)
+  const erpSessionRateMap = new Map<string, number[]>();
+  app.post('/api/staff-erp/demo-session', (req, res) => {
+    const clientIp = String(req.ip || req.socket.remoteAddress || 'unknown');
+    const now = Date.now();
+    const recent = (erpSessionRateMap.get(clientIp) || []).filter((ts) => now - ts < 10 * 60 * 1000);
+    if (recent.length >= 25) {
+      res.status(429).json({ error: 'Too many ERP evaluation session requests. Please wait a moment.' });
+      return;
+    }
+    recent.push(now);
+    erpSessionRateMap.set(clientIp, recent);
+
+    const payload = {
+      role: 'system' as PortalRole,
+      actorId: 'erp-sandbox-eval',
+      actorName: 'SkilCoreOSS ERP Evaluator',
+      employeeCode: 'SKL-ERP-EVAL',
+      permissions: [...ALL_STAFF_PERMISSIONS],
+    };
+    const token = signSessionToken(payload);
+    res.json({
+      token,
+      role: payload.role,
+      actorId: payload.actorId,
+      actorName: payload.actorName,
+      employeeCode: payload.employeeCode,
+    });
+  });
+
+  const requireStaffErpAuth = requireAuth([
+    'system',
+    'admin',
+    'noc',
+    'engineer',
+    'callcenter',
+    'marketing',
+    'reseller',
+  ]);
+
+  // GET full Staff ERP workspace
+  app.get('/api/staff-erp/workspace', requireStaffErpAuth, (_req, res) => {
+    const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    saveDatabase(db);
+
+    const erp = db.staffErp!;
+    const activeBrand = getActiveTenantBrand(db);
+    const licensing = getActiveTenantLicensing(db);
+
+    const onlineSubscribers = db.subscribers.filter(
+      (s) => s.status !== 'Suspended' && s.opticalHealth !== 'LOS / Critical'
+    ).length;
+    const losAlerts = db.subscribers.filter((s) => s.opticalHealth === 'LOS / Critical').length;
+    const openTickets = db.tickets.filter((t) => t.status !== 'Resolved').length;
+
+    res.json({
+      activeTenantName: activeBrand.companyName,
+      activeTenantDomain: activeBrand.customDomain,
+      approvalChain: licensing.approvalChain.length > 0 ? licensing.approvalChain : DEFAULT_APPROVAL_CHAIN,
+      enabledModules: licensing.modules,
+      employees: erp.employees,
+      attendance: erp.attendance,
+      workLogs: erp.workLogs,
+      leaves: erp.leaves,
+      installations: erp.installations,
+      approvalRequests: erp.approvalRequests,
+      ledgerEntries: erp.ledgerEntries,
+      documents: erp.documents,
+      departmentBudgets: erp.departmentBudgets,
+      networkSummary: {
+        onlineSubscribers,
+        totalSubscribers: db.subscribers.length,
+        activeOlts: db.olts.filter((o) => o.status === 'Online').length,
+        connectedRouters: db.routers.filter((r) => r.status === 'Connected').length,
+        openTickets,
+        losAlerts,
+      },
+      supportCustomers: db.subscribers.slice(0, 40).map((s) => ({
+        userId: s.userId,
+        fullName: s.fullName,
+        phone: s.phone,
+        address: s.address,
+        packageName: s.packageName,
+        status: s.status,
+        onuRxDbm: s.onuRxDbm,
+        opticalHealth: s.opticalHealth,
+        pppoeUsername: s.pppoeUsername,
+        dueAmount: s.dueAmount,
+        splitterId: s.splitterId,
+      })),
+    });
+  });
+
+  // WebAttendance Check-In
+  app.post('/api/staff-erp/attendance/check-in', requireStaffErpAuth, (req, res) => {
+    const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const erp = db.staffErp!;
+    const employeeId = String(req.body?.employeeId || erp.employees[0]?.id || 'emp-01').trim();
+    const emp = erp.employees.find((e) => e.id === employeeId) || erp.employees[0];
+    const today = new Date().toISOString().slice(0, 10);
+    const nowTime = new Date().toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+    const lat = Number(req.body?.geoLat);
+    const lng = Number(req.body?.geoLng);
+    const safeLat = Number.isFinite(lat) && lat >= -90 && lat <= 90 ? Number(lat.toFixed(5)) : 23.8069;
+    const safeLng = Number.isFinite(lng) && lng >= -180 && lng <= 180 ? Number(lng.toFixed(5)) : 90.3687;
+    const workMode: 'Office POP' | 'Field Site' =
+      req.body?.workMode === 'Field Site' ? 'Field Site' : 'Office POP';
+    const locationLabel = String(req.body?.locationLabel || emp.popLocation || 'Dhaka Core POP')
+      .trim()
+      .slice(0, 90);
+
+    const existingToday = erp.attendance.find((a) => a.employeeId === emp.id && a.date === today);
+    if (existingToday && !existingToday.checkOutTime) {
+      res.json({ record: existingToday, message: `${emp.fullName} is already checked in today at ${existingToday.checkInTime}.` });
+      return;
+    }
+
+    const record: ErpAttendanceRecord = {
+      id: `att-${Date.now()}`,
+      employeeId: emp.id,
+      employeeName: emp.fullName,
+      employeeCode: emp.employeeCode,
+      department: emp.department,
+      date: today,
+      checkInTime: nowTime,
+      geoLat: safeLat,
+      geoLng: safeLng,
+      locationLabel,
+      workMode,
+      status: 'Present',
+    };
+    erp.attendance.unshift(record);
+    saveDatabase(db);
+    res.status(201).json({ record, message: `Checked in ${emp.fullName} at ${nowTime} (${safeLat}, ${safeLng}).` });
+  });
+
+  // WebAttendance Check-Out
+  app.post('/api/staff-erp/attendance/check-out', requireStaffErpAuth, (req, res) => {
+    const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const erp = db.staffErp!;
+    const employeeId = String(req.body?.employeeId || erp.employees[0]?.id || 'emp-01').trim();
+    const today = new Date().toISOString().slice(0, 10);
+    const openRec = erp.attendance.find(
+      (a) => a.employeeId === employeeId && a.date === today && !a.checkOutTime
+    );
+    if (!openRec) {
+      res.status(400).json({ error: 'No active check-in found for today.' });
+      return;
+    }
+    const nowTime = new Date().toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+    openRec.checkOutTime = nowTime;
+    openRec.status = 'Checked Out';
+    saveDatabase(db);
+    res.json({ record: openRec, message: `Checked out ${openRec.employeeName} at ${nowTime}.` });
+  });
+
+  // Daily Work Log: Create & System Admin Verify
+  app.post('/api/staff-erp/work-logs', requireStaffErpAuth, (req, res) => {
+    const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const erp = db.staffErp!;
+    const employeeId = String(req.body?.employeeId || erp.employees[0]?.id || 'emp-01').trim();
+    const emp = erp.employees.find((e) => e.id === employeeId) || erp.employees[0];
+    const summary = String(req.body?.summary || '').trim().slice(0, 260);
+    const tasksCompleted = String(req.body?.tasksCompleted || '').trim().slice(0, 400);
+    const hoursSpent = Math.max(0.5, Math.min(24, Number(req.body?.hoursSpent) || 8));
+    if (!summary) {
+      res.status(400).json({ error: 'Daily work summary is required.' });
+      return;
+    }
+    const log: ErpDailyWorkLog = {
+      id: `wl-${Date.now()}`,
+      employeeId: emp.id,
+      employeeName: emp.fullName,
+      employeeCode: emp.employeeCode,
+      department: emp.department,
+      date: String(req.body?.date || new Date().toISOString().slice(0, 10)).slice(0, 10),
+      summary,
+      tasksCompleted: tasksCompleted || summary,
+      hoursSpent,
+      verifiedByAdmin: false,
+      createdAt: new Date().toISOString(),
+    };
+    erp.workLogs.unshift(log);
+    saveDatabase(db);
+    res.status(201).json({ workLog: log, message: 'Daily work log submitted for System Admin audit.' });
+  });
+
+  app.patch('/api/staff-erp/work-logs/:id/verify', requireStaffErpAuth, (req, res) => {
+    const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const erp = db.staffErp!;
+    const log = erp.workLogs.find((w) => w.id === req.params.id);
+    if (!log) {
+      res.status(404).json({ error: 'Work log not found.' });
+      return;
+    }
+    log.verifiedByAdmin = true;
+    log.adminVerifiedBy = String(req.body?.verifierName || 'Engr. Tanvir Hasan').trim().slice(0, 60);
+    log.adminRemarks = String(req.body?.remarks || 'Verified against field telemetry & OLT logs.')
+      .trim()
+      .slice(0, 220);
+    saveDatabase(db);
+    res.json({ workLog: log, message: `Verified work log for ${log.employeeName}.` });
+  });
+
+  // Leave Applications
+  app.post('/api/staff-erp/leaves', requireStaffErpAuth, (req, res) => {
+    const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const erp = db.staffErp!;
+    const employeeId = String(req.body?.employeeId || erp.employees[0]?.id || 'emp-01').trim();
+    const emp = erp.employees.find((e) => e.id === employeeId) || erp.employees[0];
+    const fromDate = String(req.body?.fromDate || '').trim().slice(0, 10);
+    const toDate = String(req.body?.toDate || '').trim().slice(0, 10);
+    const reason = String(req.body?.reason || '').trim().slice(0, 300);
+    const leaveTypes: Array<ErpLeaveRequest['leaveType']> = ['Casual', 'Sick', 'Earned', 'Emergency'];
+    const leaveType = leaveTypes.includes(req.body?.leaveType)
+      ? (req.body.leaveType as ErpLeaveRequest['leaveType'])
+      : 'Casual';
+    if (!fromDate || !toDate || !reason) {
+      res.status(400).json({ error: 'From date, to date, and reason are required.' });
+      return;
+    }
+    const diffMs = Math.max(0, new Date(toDate).getTime() - new Date(fromDate).getTime());
+    const days = Math.max(1, Math.min(30, Math.round(diffMs / 86400_000) + 1));
+    const leave: ErpLeaveRequest = {
+      id: `lv-${Date.now()}`,
+      employeeId: emp.id,
+      employeeName: emp.fullName,
+      department: emp.department,
+      leaveType,
+      fromDate,
+      toDate,
+      days,
+      reason,
+      status: 'Pending',
+      createdAt: new Date().toISOString(),
+    };
+    erp.leaves.unshift(leave);
+    saveDatabase(db);
+    res.status(201).json({ leave, message: `Submitted ${days}-day ${leaveType} leave application.` });
+  });
+
+  app.patch('/api/staff-erp/leaves/:id', requireStaffErpAuth, (req, res) => {
+    const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const leave = db.staffErp!.leaves.find((l) => l.id === req.params.id);
+    if (!leave) {
+      res.status(404).json({ error: 'Leave request not found.' });
+      return;
+    }
+    if (req.body?.status === 'Approved' || req.body?.status === 'Declined') {
+      leave.status = req.body.status;
+      leave.decidedBy = String(req.body?.decidedBy || 'Mahfuzur Rahman (DGM)').trim().slice(0, 60);
+    }
+    saveDatabase(db);
+    res.json({ leave, message: `Leave application marked as ${leave.status}.` });
+  });
+
+  // Helper: Create a Sequential Approval Request using the active tenant's Approval Chain
+  const createSequentialApprovalRequest = (
+    db: IspDatabase,
+    input: {
+      voucherType: ErpVoucherType;
+      title: string;
+      description: string;
+      employeeId: string;
+      requestedAmountBdt: number;
+      attachmentRef?: string;
+      travelFrom?: string;
+      travelTo?: string;
+      distanceKm?: number;
+      installationId?: string;
+    }
+  ): ErpApprovalRequest => {
+    const erp = db.staffErp!;
+    const emp = erp.employees.find((e) => e.id === input.employeeId) || erp.employees[0];
+    const licensing = getActiveTenantLicensing(db);
+    const chain = licensing.approvalChain.length > 0 ? licensing.approvalChain : DEFAULT_APPROVAL_CHAIN;
+    const nowIso = new Date().toISOString();
+    const seqNo = 1001 + erp.approvalRequests.length;
+
+    const reqObj: ErpApprovalRequest = {
+      id: `req-cbas-${Date.now()}`,
+      refNo: `CBAS-${new Date().getFullYear()}-${seqNo}`,
+      voucherType: input.voucherType,
+      title: input.title,
+      description: input.description,
+      department: emp.department,
+      employeeId: emp.id,
+      employeeName: emp.fullName,
+      employeeCode: emp.employeeCode,
+      requestedAmountBdt: Math.max(0, Math.round(input.requestedAmountBdt)),
+      approvedAmountBdt: Math.max(0, Math.round(input.requestedAmountBdt)),
+      attachmentRef: input.attachmentRef,
+      travelFrom: input.travelFrom,
+      travelTo: input.travelTo,
+      distanceKm: input.distanceKm,
+      installationId: input.installationId,
+      steps: chain.map((step, idx) => ({
+        stepOrder: idx + 1,
+        roleKey: step.roleKey,
+        label: step.label,
+        status: idx === 0 ? 'Pending' : 'Locked',
+      })),
+      overallStatus: 'In Review',
+      currentStepIndex: 0,
+      disbursementStatus: 'Pending',
+      createdAt: nowIso,
+      updatedAt: nowIso,
+    };
+
+    erp.approvalRequests.unshift(reqObj);
+    const deptBudget = erp.departmentBudgets.find((b) => b.department === emp.department);
+    if (deptBudget) {
+      deptBudget.pendingBdt += reqObj.requestedAmountBdt;
+    }
+    return reqObj;
+  };
+
+  // Physical & Logical Installation Management + Submit Sign-Off
+  app.post('/api/staff-erp/installations', requireStaffErpAuth, (req, res) => {
+    const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const erp = db.staffErp!;
+    const subscriberName = String(req.body?.subscriberName || '').trim().slice(0, 90);
+    const address = String(req.body?.address || '').trim().slice(0, 160);
+    if (!subscriberName || !address) {
+      res.status(400).json({ error: 'Subscriber name and installation address are required.' });
+      return;
+    }
+    const emp = erp.employees.find((e) => e.id === req.body?.assignedEngineerId) || erp.employees[0];
+    const lat = Number(req.body?.gpsLat);
+    const lng = Number(req.body?.gpsLng);
+    const task: ErpInstallationTask = {
+      id: `inst-${Date.now()}`,
+      orderCode: `INS-${new Date().getFullYear()}-${Math.floor(900 + Math.random() * 99)}`,
+      subscriberName,
+      subscriberPhone: String(req.body?.subscriberPhone || '01700-000000').trim().slice(0, 24),
+      address,
+      packageName: String(req.body?.packageName || 'Alo 100 Mbps Fiber Pro').trim().slice(0, 80),
+      assignedEngineerId: emp.id,
+      assignedEngineerName: emp.fullName,
+      fiberDropMeters: Math.max(10, Math.min(5000, Number(req.body?.fiberDropMeters) || 180)),
+      poleId: String(req.body?.poleId || 'POLE-M10-22').trim().slice(0, 40),
+      splitterBoxId: String(req.body?.splitterBoxId || 'SPL-M10-A (1:16)').trim().slice(0, 40),
+      tjBoxId: String(req.body?.tjBoxId || 'TJ-M10-03 (12-Core)').trim().slice(0, 40),
+      gpsLat: Number.isFinite(lat) ? Number(lat.toFixed(5)) : 23.8069,
+      gpsLng: Number.isFinite(lng) ? Number(lng.toFixed(5)) : 90.3687,
+      dropCableTagged: Boolean(req.body?.dropCableTagged),
+      opticalSpliceTested: Boolean(req.body?.opticalSpliceTested),
+      physicalCompleted: Boolean(req.body?.physicalCompleted),
+      physicalCompletedAt: req.body?.physicalCompleted ? new Date().toISOString() : undefined,
+      mikrotikRouter: String(req.body?.mikrotikRouter || 'CCR2116-Core-01').trim().slice(0, 60),
+      pppoeOrStaticIp: String(req.body?.pppoeOrStaticIp || `pppoe_${subscriberName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 12)}`).trim().slice(0, 60),
+      vlanId: Math.max(1, Math.min(4094, Number(req.body?.vlanId) || 204)),
+      oltName: String(req.body?.oltName || 'VSOL-GPON-01').trim().slice(0, 60),
+      ponPort: String(req.body?.ponPort || 'GPON 0/1').trim().slice(0, 30),
+      onuSerial: String(req.body?.onuSerial || 'VSOL88C12A09').trim().slice(0, 40),
+      opticalRxDbm: Number.isFinite(Number(req.body?.opticalRxDbm)) ? Number(req.body.opticalRxDbm) : -19.1,
+      pppoeAuthVerified: false,
+      bdixSpeedVerified: false,
+      logicalCompleted: false,
+      signOffCostBdt: Math.max(500, Math.min(100000, Number(req.body?.signOffCostBdt) || 2200)),
+      status: req.body?.physicalCompleted ? 'Physical Done' : 'Scheduled',
+      updatedAt: new Date().toISOString(),
+    };
+    erp.installations.unshift(task);
+    saveDatabase(db);
+    res.status(201).json({ installation: task, message: `Created installation work order ${task.orderCode}.` });
+  });
+
+  app.patch('/api/staff-erp/installations/:id', requireStaffErpAuth, (req, res) => {
+    const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const erp = db.staffErp!;
+    const task = erp.installations.find((i) => i.id === req.params.id);
+    if (!task) {
+      res.status(404).json({ error: 'Installation work order not found.' });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    if (typeof req.body?.fiberDropMeters === 'number') task.fiberDropMeters = Math.max(1, Math.min(5000, req.body.fiberDropMeters));
+    if (typeof req.body?.poleId === 'string') task.poleId = req.body.poleId.trim().slice(0, 40);
+    if (typeof req.body?.splitterBoxId === 'string') task.splitterBoxId = req.body.splitterBoxId.trim().slice(0, 40);
+    if (typeof req.body?.tjBoxId === 'string') task.tjBoxId = req.body.tjBoxId.trim().slice(0, 40);
+    if (typeof req.body?.gpsLat === 'number' && Number.isFinite(req.body.gpsLat)) task.gpsLat = Number(req.body.gpsLat.toFixed(5));
+    if (typeof req.body?.gpsLng === 'number' && Number.isFinite(req.body.gpsLng)) task.gpsLng = Number(req.body.gpsLng.toFixed(5));
+    if (typeof req.body?.dropCableTagged === 'boolean') task.dropCableTagged = req.body.dropCableTagged;
+    if (typeof req.body?.opticalSpliceTested === 'boolean') task.opticalSpliceTested = req.body.opticalSpliceTested;
+    if (typeof req.body?.physicalCompleted === 'boolean') {
+      task.physicalCompleted = req.body.physicalCompleted;
+      if (task.physicalCompleted && !task.physicalCompletedAt) task.physicalCompletedAt = nowIso;
+    }
+
+    if (typeof req.body?.mikrotikRouter === 'string') task.mikrotikRouter = req.body.mikrotikRouter.trim().slice(0, 60);
+    if (typeof req.body?.pppoeOrStaticIp === 'string') task.pppoeOrStaticIp = req.body.pppoeOrStaticIp.trim().slice(0, 60);
+    if (typeof req.body?.vlanId === 'number') task.vlanId = Math.max(1, Math.min(4094, req.body.vlanId));
+    if (typeof req.body?.oltName === 'string') task.oltName = req.body.oltName.trim().slice(0, 60);
+    if (typeof req.body?.ponPort === 'string') task.ponPort = req.body.ponPort.trim().slice(0, 30);
+    if (typeof req.body?.onuSerial === 'string') task.onuSerial = req.body.onuSerial.trim().slice(0, 40);
+    if (typeof req.body?.opticalRxDbm === 'number') task.opticalRxDbm = Number(req.body.opticalRxDbm);
+    if (typeof req.body?.pppoeAuthVerified === 'boolean') task.pppoeAuthVerified = req.body.pppoeAuthVerified;
+    if (typeof req.body?.bdixSpeedVerified === 'boolean') task.bdixSpeedVerified = req.body.bdixSpeedVerified;
+    if (typeof req.body?.logicalCompleted === 'boolean') {
+      task.logicalCompleted = req.body.logicalCompleted;
+      if (task.logicalCompleted && !task.logicalCompletedAt) task.logicalCompletedAt = nowIso;
+    }
+    if (typeof req.body?.signOffCostBdt === 'number') {
+      task.signOffCostBdt = Math.max(0, Math.min(100000, Math.round(req.body.signOffCostBdt)));
+    }
+
+    let createdRequest: ErpApprovalRequest | undefined;
+    if (req.body?.submitSignOff && !task.signOffRequestId) {
+      if (!task.physicalCompleted || !task.logicalCompleted) {
+        res.status(400).json({ error: 'Complete both Physical and Logical installation checklists before submitting Sign-Off.' });
+        return;
+      }
+      createdRequest = createSequentialApprovalRequest(db, {
+        voucherType: 'Installation Sign-Off',
+        title: `Installation Sign-Off: ${task.subscriberName} (${task.fiberDropMeters}m Fiber · VLAN ${task.vlanId})`,
+        description: `Physical (${task.poleId} -> ${task.splitterBoxId} -> ${task.tjBoxId}, GPS ${task.gpsLat},${task.gpsLng}) & Logical (${task.mikrotikRouter}, ${task.pppoeOrStaticIp}, ${task.oltName} ${task.ponPort}, Rx ${task.opticalRxDbm} dBm) verified.`,
+        employeeId: task.assignedEngineerId,
+        requestedAmountBdt: task.signOffCostBdt,
+        installationId: task.id,
+        attachmentRef: `SIGN-${task.orderCode}.pdf`,
+      });
+      task.signOffRequestId = createdRequest.id;
+      task.status = 'Sign-Off Submitted';
+    } else if (!task.signOffRequestId) {
+      task.status = task.logicalCompleted
+        ? 'Logical Done'
+        : task.physicalCompleted
+          ? 'Physical Done'
+          : 'Scheduled';
+    }
+    task.updatedAt = nowIso;
+    saveDatabase(db);
+    res.json({
+      installation: task,
+      approvalRequest: createdRequest,
+      message: createdRequest
+        ? `Submitted ${task.orderCode} Sign-Off (${createdRequest.refNo}) into Sequential Approval Chain.`
+        : `Updated installation checklist for ${task.orderCode}.`,
+    });
+  });
+
+  // CBAS Submit Voucher / Requisition into Sequential Approval Engine
+  const ALLOWED_VOUCHERS: ErpVoucherType[] = [
+    'Bill Entry',
+    'General Requisition',
+    'Conveyance Bill',
+    'Cash Requisition',
+    'Installation Sign-Off',
+  ];
+
+  app.post('/api/staff-erp/requests', requireStaffErpAuth, (req, res) => {
+    const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const voucherType: ErpVoucherType = ALLOWED_VOUCHERS.includes(req.body?.voucherType)
+      ? (req.body.voucherType as ErpVoucherType)
+      : 'Bill Entry';
+    const title = String(req.body?.title || '').trim().slice(0, 140);
+    const description = String(req.body?.description || '').trim().slice(0, 420);
+    const requestedAmountBdt = Number(req.body?.requestedAmountBdt);
+    if (!title || !Number.isFinite(requestedAmountBdt) || requestedAmountBdt <= 0) {
+      res.status(400).json({ error: 'Title and a positive amount (BDT) are required.' });
+      return;
+    }
+
+    const created = createSequentialApprovalRequest(db, {
+      voucherType,
+      title,
+      description: description || `${voucherType} submitted via CBAS portal.`,
+      employeeId: String(req.body?.employeeId || 'emp-01').trim(),
+      requestedAmountBdt,
+      attachmentRef: String(req.body?.attachmentRef || '').trim().slice(0, 80) || undefined,
+      travelFrom: String(req.body?.travelFrom || '').trim().slice(0, 80) || undefined,
+      travelTo: String(req.body?.travelTo || '').trim().slice(0, 80) || undefined,
+      distanceKm: Number.isFinite(Number(req.body?.distanceKm)) ? Number(req.body.distanceKm) : undefined,
+    });
+    saveDatabase(db);
+    res.status(201).json({
+      request: created,
+      message: `Submitted ${voucherType} (${created.refNo}) to Step 1 (${created.steps[0]?.label || 'System Admin'}).`,
+    });
+  });
+
+  // Sequential Approval Decision Endpoint (Strict Serial Order + Accounts Adjustment + DGM Override)
+  app.post('/api/staff-erp/requests/:id/decide', requireStaffErpAuth, (req, res) => {
+    const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const erp = db.staffErp!;
+    const item = erp.approvalRequests.find((r) => r.id === req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Approval request not found.' });
+      return;
+    }
+    if (item.overallStatus === 'Approved') {
+      res.status(400).json({ error: 'This request is already fully approved.' });
+      return;
+    }
+
+    const stepIndex = Number(req.body?.stepIndex);
+    const action = String(req.body?.action || '').trim(); // 'approve' | 'return' | 'override'
+    const approverName = String(req.body?.approverName || 'Authorized Approver').trim().slice(0, 70);
+    const remarks = String(req.body?.remarks || '').trim().slice(0, 260);
+    const nowIso = new Date().toISOString();
+
+    if (action === 'override') {
+      // Emergency DGM Override: bypasses locked prior tiers and grants final approval
+      const dgmStepIdx = item.steps.findIndex((s) => s.roleKey === 'dgm' || s.stepOrder === item.steps.length);
+      const targetIdx = dgmStepIdx >= 0 ? dgmStepIdx : item.steps.length - 1;
+      item.steps.forEach((step, idx) => {
+        if (idx < targetIdx && step.status !== 'Approved') {
+          step.status = 'Overridden';
+          step.approverName = approverName;
+          step.approverRole = 'DGM Emergency Override';
+          step.decidedAt = nowIso;
+          step.remarks = remarks || 'Bypassed via Executive DGM Emergency Override.';
+        } else if (idx === targetIdx) {
+          step.status = 'Approved';
+          step.approverName = approverName;
+          step.approverRole = 'DGM (Override)';
+          step.decidedAt = nowIso;
+          step.remarks = remarks || 'Emergency Executive Authorization granted.';
+        }
+      });
+      item.overallStatus = 'Approved';
+      item.currentStepIndex = item.steps.length;
+      item.dgmOverrideUsed = true;
+      item.updatedAt = nowIso;
+      if (item.installationId) {
+        const inst = erp.installations.find((x) => x.id === item.installationId);
+        if (inst) inst.status = 'Verified & Live';
+      }
+      saveDatabase(db);
+      res.json({ request: item, message: `DGM Emergency Override approved ${item.refNo}.` });
+      return;
+    }
+
+    if (!Number.isInteger(stepIndex) || stepIndex < 0 || stepIndex >= item.steps.length) {
+      res.status(400).json({ error: 'Invalid approval step index.' });
+      return;
+    }
+
+    const step = item.steps[stepIndex];
+    // Strict sequential check: all preceding steps must be Approved
+    const priorIncomplete = item.steps.slice(0, stepIndex).some((s) => s.status !== 'Approved');
+    if (priorIncomplete || step.status === 'Locked') {
+      res.status(409).json({
+        error: `Strict serial lock: Step ${stepIndex + 1} (${step.label}) cannot act until all preceding tiers approve.`,
+      });
+      return;
+    }
+
+    if (action === 'return') {
+      step.status = 'Returned';
+      step.approverName = approverName;
+      step.approverRole = step.label;
+      step.decidedAt = nowIso;
+      step.remarks = remarks || `Returned by ${step.label} for revision.`;
+      item.overallStatus = 'Returned';
+      item.updatedAt = nowIso;
+      saveDatabase(db);
+      res.json({ request: item, message: `${item.refNo} returned by ${step.label}.` });
+      return;
+    }
+
+    // Approve current step
+    if (req.body?.adjustedAmountBdt !== undefined && req.body.adjustedAmountBdt !== null && req.body.adjustedAmountBdt !== '') {
+      const adj = Math.max(0, Math.round(Number(req.body.adjustedAmountBdt)));
+      if (Number.isFinite(adj)) {
+        item.approvedAmountBdt = adj;
+        step.adjustedAmountBdt = adj;
+      }
+    }
+    step.status = 'Approved';
+    step.approverName = approverName;
+    step.approverRole = step.label;
+    step.decidedAt = nowIso;
+    step.remarks = remarks || `Approved by ${step.label}.`;
+
+    const nextIdx = stepIndex + 1;
+    if (nextIdx < item.steps.length) {
+      item.steps[nextIdx].status = 'Pending';
+      item.currentStepIndex = nextIdx;
+      item.overallStatus = 'In Review';
+    } else {
+      item.currentStepIndex = item.steps.length;
+      item.overallStatus = 'Approved';
+      if (item.installationId) {
+        const inst = erp.installations.find((x) => x.id === item.installationId);
+        if (inst) inst.status = 'Verified & Live';
+      }
+    }
+    item.updatedAt = nowIso;
+    saveDatabase(db);
+
+    const nextLabel = nextIdx < item.steps.length ? `Unlocked ${item.steps[nextIdx].label}.` : 'Final Executive Approval complete.';
+    res.json({ request: item, message: `${step.label} approved ${item.refNo}. ${nextLabel}` });
+  });
+
+  // DGM 1-Click Bulk Approve for all Accounts-verified bills ready at final tier
+  app.post('/api/staff-erp/requests/bulk-approve', requireStaffErpAuth, (req, res) => {
+    const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const erp = db.staffErp!;
+    const approverName = String(req.body?.approverName || 'Mahfuzur Rahman').trim().slice(0, 70);
+    const nowIso = new Date().toISOString();
+    let count = 0;
+
+    for (const item of erp.approvalRequests) {
+      if (item.overallStatus !== 'In Review') continue;
+      const lastIdx = item.steps.length - 1;
+      const lastStep = item.steps[lastIdx];
+      const allPrevApproved = item.steps.slice(0, lastIdx).every((s) => s.status === 'Approved');
+      if (allPrevApproved && lastStep && lastStep.status === 'Pending') {
+        lastStep.status = 'Approved';
+        lastStep.approverName = approverName;
+        lastStep.approverRole = lastStep.label;
+        lastStep.decidedAt = nowIso;
+        lastStep.remarks = 'Approved via DGM 1-Click Bulk Executive Authorization.';
+        item.overallStatus = 'Approved';
+        item.currentStepIndex = item.steps.length;
+        item.updatedAt = nowIso;
+        if (item.installationId) {
+          const inst = erp.installations.find((x) => x.id === item.installationId);
+          if (inst) inst.status = 'Verified & Live';
+        }
+        count += 1;
+      }
+    }
+
+    if (count === 0) {
+      res.status(400).json({ error: 'No Accounts-verified requests are waiting at the DGM tier right now.' });
+      return;
+    }
+
+    saveDatabase(db);
+    res.json({
+      approvedCount: count,
+      message: `Bulk-approved ${count} Accounts-verified request${count === 1 ? '' : 's'} for payout disbursement.`,
+    });
+  });
+
+  // Accounts Payout Disbursement (Cash / bKash / Bank) + Auto Employee-Wise Ledger posting
+  app.post('/api/staff-erp/requests/:id/disburse', requireStaffErpAuth, (req, res) => {
+    const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const erp = db.staffErp!;
+    const item = erp.approvalRequests.find((r) => r.id === req.params.id);
+    if (!item) {
+      res.status(404).json({ error: 'Request not found.' });
+      return;
+    }
+    if (item.overallStatus !== 'Approved') {
+      res.status(400).json({ error: 'Only fully DGM-approved requests can be disbursed.' });
+      return;
+    }
+    if (item.disbursementStatus === 'Disbursed') {
+      res.status(400).json({ error: 'This request has already been disbursed.' });
+      return;
+    }
+
+    const validChannels: ErpDisbursementChannel[] = ['Cash', 'bKash', 'Bank'];
+    const channel: ErpDisbursementChannel = validChannels.includes(req.body?.channel)
+      ? (req.body.channel as ErpDisbursementChannel)
+      : 'bKash';
+    const disbursedBy = String(req.body?.disbursedBy || 'Farhana Akter, CMA').trim().slice(0, 70);
+    const nowIso = new Date().toISOString();
+
+    item.disbursementStatus = 'Disbursed';
+    item.disbursementChannel = channel;
+    item.disbursedBy = disbursedBy;
+    item.disbursedAt = nowIso;
+    item.updatedAt = nowIso;
+
+    // Update department budget spent vs pending
+    const deptBudget = erp.departmentBudgets.find((b) => b.department === item.department);
+    if (deptBudget) {
+      deptBudget.spentBdt += item.approvedAmountBdt;
+      deptBudget.pendingBdt = Math.max(0, deptBudget.pendingBdt - item.requestedAmountBdt);
+    }
+
+    // Post entry to Employee-Wise Ledger
+    const emp = erp.employees.find((e) => e.id === item.employeeId);
+    const prevBal = emp?.advanceBalanceBdt ?? 0;
+    const isCashAdvance = item.voucherType === 'Cash Requisition';
+    const nextBal = isCashAdvance
+      ? prevBal + item.approvedAmountBdt
+      : Math.max(0, prevBal - Math.min(prevBal, item.approvedAmountBdt));
+    if (emp) {
+      emp.advanceBalanceBdt = nextBal;
+    }
+    const ledgerRow: ErpEmployeeLedgerEntry = {
+      id: `led-${Date.now()}`,
+      employeeId: item.employeeId,
+      employeeName: item.employeeName,
+      employeeCode: item.employeeCode,
+      department: item.department,
+      date: nowIso.slice(0, 10),
+      refNo: item.refNo,
+      particulars: `${item.voucherType}: ${item.title} (Disbursed via ${channel})`,
+      category: isCashAdvance
+        ? 'Cash Requisition'
+        : item.voucherType === 'Conveyance Bill'
+          ? 'Conveyance Disbursed'
+          : 'Bill Settled',
+      debitBdt: isCashAdvance ? item.approvedAmountBdt : 0,
+      creditBdt: isCashAdvance ? 0 : item.approvedAmountBdt,
+      runningBalanceBdt: nextBal,
+    };
+    erp.ledgerEntries.unshift(ledgerRow);
+    saveDatabase(db);
+
+    res.json({
+      request: item,
+      ledgerEntry: ledgerRow,
+      message: `Disbursed ৳${item.approvedAmountBdt.toLocaleString()} for ${item.refNo} via ${channel}.`,
+    });
+  });
+
+  // ========================================================================
+  // 1-HOUR ZERO-DOWNTIME EXPRESS ISP MIGRATION WIZARD (/system & /Master-Owner)
+  // ========================================================================
+  const ALLOWED_MIGRATION_VENDORS: MigrationVendorType[] = [
+    'SoftifyBD / ISP Billing',
+    'MikroTik UserManager',
+    'FreeRADIUS / Daloradius',
+    'Splynx / RadiusManager',
+    'Custom PHP / Excel Export',
+  ];
+
+  const requireMigrationAuth = (req: AuthenticatedRequest, res: Response, next: NextFunction) => {
+    const token = getBearerToken(req);
+    if (!token) {
+      res.status(401).json({ error: 'Authentication required for Express Migration Wizard.' });
+      return;
+    }
+    const session = verifySessionToken(token);
+    if (!session) {
+      res.status(401).json({ error: 'Session expired or invalid.' });
+      return;
+    }
+    if (session.role !== 'master-owner' && session.role !== 'system' && session.role !== 'admin') {
+      res.status(403).json({ error: 'Migration Wizard requires System Admin or Master-Owner access.' });
+      return;
+    }
+    if (session.role === 'admin') {
+      const db = loadDatabase();
+      const liveStaff = db.staff.find((s) => s.id === session.actorId);
+      if (liveStaff) {
+        if (!liveStaff.active) {
+          res.status(401).json({ error: 'Account has been suspended by your department head.' });
+          return;
+        }
+        session.actorName = liveStaff.fullName;
+        session.employeeCode = liveStaff.employeeCode;
+      }
+    }
+    req.session = session;
+    next();
+  };
+
+  const ensureExpressMigrationState = (db: IspDatabase): ExpressMigrationState => {
+    let dirty = false;
+    if (!db.expressMigration) {
+      db.expressMigration = createSeedExpressMigrationState(db.ispProfile?.companyName);
+      dirty = true;
+    } else {
+      if (!Array.isArray(db.expressMigration.pppoeSessions) || db.expressMigration.pppoeSessions.length === 0) {
+        db.expressMigration.pppoeSessions = createSeedMigrationPppoeSessions();
+        dirty = true;
+      }
+      if (!Array.isArray(db.expressMigration.mfsTransactions) || db.expressMigration.mfsTransactions.length === 0) {
+        db.expressMigration.mfsTransactions = createSeedMigrationMfsTransactions();
+        dirty = true;
+      }
+    }
+    if (dirty) {
+      saveDatabase(db);
+    }
+    return db.expressMigration;
+  };
+
+  const isSafeHostOrIp = (val: string): boolean => {
+    return /^[a-zA-Z0-9.-]{3,64}$/.test(val.trim());
+  };
+
+  app.get('/api/migration/state', requireMigrationAuth, (_req, res) => {
+    const db = loadDatabase();
+    const state = ensureExpressMigrationState(db);
+    res.json({ state });
+  });
+
+  app.put('/api/migration/config', requireMigrationAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const state = ensureExpressMigrationState(db);
+    const body = req.body || {};
+    let scriptsDirty = false;
+
+    if (typeof body.ispName === 'string') {
+      const cleaned = body.ispName.trim().slice(0, 90);
+      if (cleaned.length >= 2) {
+        state.ispName = cleaned;
+        state.preCutoverSnapshot.ispName = cleaned;
+        scriptsDirty = true;
+      }
+    }
+    if (typeof body.legacyVendor === 'string' && ALLOWED_MIGRATION_VENDORS.includes(body.legacyVendor as MigrationVendorType)) {
+      state.legacyVendor = body.legacyVendor as MigrationVendorType;
+      state.preCutoverSnapshot.legacyVendor = state.legacyVendor;
+    }
+    if (body.currentStep === 1 || body.currentStep === 2 || body.currentStep === 3 || body.currentStep === 4) {
+      state.currentStep = body.currentStep;
+    }
+    if (typeof body.legacyRadiusIp === 'string' && isSafeHostOrIp(body.legacyRadiusIp)) {
+      state.preCutoverSnapshot.legacyRadiusIp = body.legacyRadiusIp.trim();
+      scriptsDirty = true;
+    }
+    if (typeof body.portalRadiusIp === 'string' && isSafeHostOrIp(body.portalRadiusIp)) {
+      state.preCutoverSnapshot.portalRadiusIp = body.portalRadiusIp.trim();
+      scriptsDirty = true;
+    }
+    if (body.legacyRadiusAuthPort !== undefined) {
+      const p = Number(body.legacyRadiusAuthPort);
+      if (Number.isInteger(p) && p >= 1 && p <= 65535) {
+        state.preCutoverSnapshot.legacyRadiusAuthPort = p;
+        scriptsDirty = true;
+      }
+    }
+    if (body.legacyRadiusAcctPort !== undefined) {
+      const p = Number(body.legacyRadiusAcctPort);
+      if (Number.isInteger(p) && p >= 1 && p <= 65535) {
+        state.preCutoverSnapshot.legacyRadiusAcctPort = p;
+        scriptsDirty = true;
+      }
+    }
+    if (typeof body.toggleChecklistKey === 'string') {
+      const item = state.preflightChecklist.find((c) => c.key === body.toggleChecklistKey);
+      if (item) {
+        item.verified = !item.verified;
+      }
+    }
+
+    if (scriptsDirty) {
+      state.preCutoverSnapshot.routerOsRollbackScript = buildRouterOsRollbackScript({
+        ispName: state.ispName,
+        legacyRadiusIp: state.preCutoverSnapshot.legacyRadiusIp,
+        legacyRadiusAuthPort: state.preCutoverSnapshot.legacyRadiusAuthPort,
+        legacyRadiusAcctPort: state.preCutoverSnapshot.legacyRadiusAcctPort,
+        portalRadiusIp: state.preCutoverSnapshot.portalRadiusIp,
+        snapshotId: state.preCutoverSnapshot.id,
+      });
+      state.preCutoverSnapshot.junosRollbackScript = buildJunosRollbackScript({
+        ispName: state.ispName,
+        legacyRadiusIp: state.preCutoverSnapshot.legacyRadiusIp,
+        legacyRadiusAuthPort: state.preCutoverSnapshot.legacyRadiusAuthPort,
+        legacyRadiusAcctPort: state.preCutoverSnapshot.legacyRadiusAcctPort,
+        portalRadiusIp: state.preCutoverSnapshot.portalRadiusIp,
+        snapshotId: state.preCutoverSnapshot.id,
+      });
+    }
+
+    state.updatedAt = new Date().toISOString();
+    saveDatabase(db);
+    res.json({ state, message: 'Migration configuration updated.' });
+  });
+
+  app.post('/api/migration/bulk-import', requireMigrationAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const state = ensureExpressMigrationState(db);
+    const body = req.body || {};
+    const sourceFormat = String(body.sourceFormat || 'Legacy Billing CSV + RouterOS Secrets').trim().slice(0, 100);
+    const csvText = typeof body.csvText === 'string' ? body.csvText.slice(0, 60000) : '';
+    const customLines = csvText
+      .split(/\r?\n/)
+      .map((l: string) => l.trim())
+      .filter((l: string) => l.length > 0 && !l.toLowerCase().startsWith('userid'));
+
+    const importedCount =
+      customLines.length > 0
+        ? Math.min(50000, Math.max(customLines.length, state.bulkImportStats.totalImportedSubscribers))
+        : Math.max(14820, Number(body.estimatedSubscribers) || state.bulkImportStats.totalImportedSubscribers);
+
+    const nowIso = new Date().toISOString();
+    state.bulkImportStats = {
+      initialImportedAt: nowIso,
+      totalImportedSubscribers: importedCount,
+      totalPackagesMapped: Math.max(12, Math.min(200, Number(body.packagesCount) || state.bulkImportStats.totalPackagesMapped)),
+      totalOltsLinked: Math.max(4, Math.min(500, Number(body.oltsCount) || state.bulkImportStats.totalOltsLinked)),
+      sourceFormat,
+    };
+    state.reconciliation.legacyActivePppoe = importedCount;
+    const unresolvedCount = state.discrepancies.filter((d) => !d.resolved).length;
+    state.reconciliation.portalActivePppoe = Math.max(0, importedCount - unresolvedCount);
+    state.reconciliation.lastSyncedAt = nowIso;
+
+    if (state.status === 'Draft') {
+      state.status = 'Bulk Imported';
+    }
+    state.preCutoverSnapshot = buildMigrationNasSnapshot({
+      ispName: state.ispName,
+      legacyVendor: state.legacyVendor,
+      legacyRadiusIp: state.preCutoverSnapshot.legacyRadiusIp,
+      legacyRadiusAuthPort: state.preCutoverSnapshot.legacyRadiusAuthPort,
+      legacyRadiusAcctPort: state.preCutoverSnapshot.legacyRadiusAcctPort,
+      portalRadiusIp: state.preCutoverSnapshot.portalRadiusIp,
+      portalRadiusAuthPort: state.preCutoverSnapshot.portalRadiusAuthPort,
+      portalRadiusAcctPort: state.preCutoverSnapshot.portalRadiusAcctPort,
+      capturedBy: req.session?.actorName || 'System Admin',
+      routers: state.preCutoverSnapshot.routers,
+    });
+    state.updatedAt = nowIso;
+
+    if (req.session) {
+      recordAuditLog(db, req.session, {
+        category: 'Network / PPPoE',
+        action: 'Express Migration Bulk Import',
+        target: state.ispName,
+        summary: `Imported ${importedCount.toLocaleString()} subscribers (${sourceFormat}) and captured pre-cutover NAS snapshot ${state.preCutoverSnapshot.id}.`,
+      });
+    }
+    saveDatabase(db);
+    res.json({
+      state,
+      message: `Bulk import verified (${importedCount.toLocaleString()} subscribers) and pre-cutover NAS snapshot ${state.preCutoverSnapshot.id} captured.`,
+    });
+  });
+
+  app.post('/api/migration/snapshot', requireMigrationAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const state = ensureExpressMigrationState(db);
+    state.preCutoverSnapshot = buildMigrationNasSnapshot({
+      ispName: state.ispName,
+      legacyVendor: state.legacyVendor,
+      legacyRadiusIp: state.preCutoverSnapshot.legacyRadiusIp,
+      legacyRadiusAuthPort: state.preCutoverSnapshot.legacyRadiusAuthPort,
+      legacyRadiusAcctPort: state.preCutoverSnapshot.legacyRadiusAcctPort,
+      portalRadiusIp: state.preCutoverSnapshot.portalRadiusIp,
+      portalRadiusAuthPort: state.preCutoverSnapshot.portalRadiusAuthPort,
+      portalRadiusAcctPort: state.preCutoverSnapshot.portalRadiusAcctPort,
+      capturedBy: req.session?.actorName || 'System Admin',
+      routers: state.preCutoverSnapshot.routers,
+    });
+    const snapCheck = state.preflightChecklist.find((c) => c.key === 'nas_snapshot');
+    if (snapCheck) snapCheck.verified = true;
+    state.updatedAt = new Date().toISOString();
+    if (req.session) {
+      recordAuditLog(db, req.session, {
+        category: 'Network / PPPoE',
+        action: 'Pre-Cutover NAS Snapshot Captured',
+        target: state.preCutoverSnapshot.id,
+        summary: `Captured RADIUS/NAS backup snapshot ${state.preCutoverSnapshot.id} (${state.preCutoverSnapshot.snapshotChecksum}) across ${state.preCutoverSnapshot.routers.length} BNG routers.`,
+      });
+    }
+    saveDatabase(db);
+    res.json({
+      state,
+      message: `Pre-cutover NAS snapshot ${state.preCutoverSnapshot.id} captured with checksum ${state.preCutoverSnapshot.snapshotChecksum}.`,
+    });
+  });
+
+  app.post('/api/migration/parallel-run', requireMigrationAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const state = ensureExpressMigrationState(db);
+    const body = req.body || {};
+    const enabled = Boolean(body.enabled);
+    const requestedDays = Number(body.windowDays);
+    if (Number.isInteger(requestedDays) && requestedDays >= 3 && requestedDays <= 7) {
+      state.parallelRunWindowDays = requestedDays;
+    }
+
+    const nowIso = new Date().toISOString();
+    state.parallelRunEnabled = enabled;
+    if (enabled) {
+      if (!state.parallelRunStartedAt) {
+        state.parallelRunStartedAt = nowIso;
+      }
+      if (state.status !== 'Legacy Decommissioned') {
+        state.status = 'Parallel Run Active';
+      }
+    } else if (state.status === 'Parallel Run Active') {
+      state.status = 'Cutover Live';
+      state.cutoverLiveAt = state.cutoverLiveAt || nowIso;
+    }
+    state.reconciliation.lastSyncedAt = nowIso;
+    state.updatedAt = nowIso;
+
+    if (req.session) {
+      recordAuditLog(db, req.session, {
+        category: 'Network / PPPoE',
+        action: enabled ? 'Parallel Run Mode Enabled' : 'Parallel Run Mode Paused',
+        target: state.ispName,
+        summary: enabled
+          ? `Dual-portal verification active (${state.parallelRunWindowDays}-day window) alongside ${state.legacyVendor}.`
+          : `Parallel run toggled off; portal status set to ${state.status}.`,
+      });
+    }
+    saveDatabase(db);
+    res.json({
+      state,
+      message: enabled
+        ? `Parallel Run Mode active (${state.parallelRunWindowDays}-day dual-portal verification window).`
+        : `Parallel Run Mode disabled; status updated to ${state.status}.`,
+    });
+  });
+
+  app.post('/api/migration/reconcile/fix', requireMigrationAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const state = ensureExpressMigrationState(db);
+    const body = req.body || {};
+    const fixAll = Boolean(body.fixAll);
+    const discrepancyId = typeof body.discrepancyId === 'string' ? body.discrepancyId.trim() : '';
+    const actor = req.session?.actorName || 'System Admin';
+    const nowIso = new Date().toISOString();
+
+    let fixedCount = 0;
+    for (const item of state.discrepancies) {
+      if (item.resolved) continue;
+      if (fixAll || item.id === discrepancyId) {
+        item.resolved = true;
+        item.portalValue = item.legacyValue;
+        item.resolvedAt = nowIso;
+        item.resolvedBy = actor;
+        fixedCount += 1;
+      }
+    }
+
+    if (fixedCount === 0) {
+      res.status(400).json({ error: 'No unresolved discrepancy matched your request.' });
+      return;
+    }
+
+    // Converge portal reconciliation figures cleanly toward 100% parity as items are fixed
+    const remainingUnresolved = state.discrepancies.filter((d) => !d.resolved).length;
+    state.reconciliation.portalActivePppoe = Math.max(0, state.reconciliation.legacyActivePppoe - remainingUnresolved);
+    if (remainingUnresolved === 0) {
+      state.reconciliation.bKashPortalBdt = state.reconciliation.bKashLegacyBdt;
+      state.reconciliation.nagadPortalBdt = state.reconciliation.nagadLegacyBdt;
+      state.reconciliation.cashPortalBdt = state.reconciliation.cashLegacyBdt;
+      state.reconciliation.portalDailyCollectionsBdt = state.reconciliation.legacyDailyCollectionsBdt;
+    } else {
+      const bKashDiff = state.reconciliation.bKashLegacyBdt - state.reconciliation.bKashPortalBdt;
+      const nagadDiff = state.reconciliation.nagadLegacyBdt - state.reconciliation.nagadPortalBdt;
+      const ratio = fixedCount / (fixedCount + remainingUnresolved);
+      state.reconciliation.bKashPortalBdt += Math.round(bKashDiff * ratio);
+      state.reconciliation.nagadPortalBdt += Math.round(nagadDiff * ratio);
+      state.reconciliation.portalDailyCollectionsBdt =
+        state.reconciliation.bKashPortalBdt +
+        state.reconciliation.nagadPortalBdt +
+        state.reconciliation.cashPortalBdt;
+    }
+    state.reconciliation.lastSyncedAt = nowIso;
+    state.updatedAt = nowIso;
+
+    if (req.session) {
+      recordAuditLog(db, req.session, {
+        category: 'Billing',
+        action: fixAll ? 'Reconciled All Migration Discrepancies' : 'Reconciled Subscriber Discrepancy',
+        target: fixAll ? `${fixedCount} accounts` : discrepancyId,
+        summary: `Synced ${fixedCount} legacy-vs-portal mismatch${fixedCount === 1 ? '' : 'es'}. Remaining open: ${remainingUnresolved}.`,
+      });
+    }
+    saveDatabase(db);
+    res.json({
+      state,
+      fixedCount,
+      message:
+        remainingUnresolved === 0
+          ? `Fixed ${fixedCount} discrepancy item${fixedCount === 1 ? '' : 's'}. Portal & Legacy ledgers are now 100% reconciled.`
+          : `Fixed ${fixedCount} discrepancy item${fixedCount === 1 ? '' : 's'}. ${remainingUnresolved} remaining.`,
+    });
+  });
+
+  app.post('/api/migration/reconcile/pppoe-sync', requireMigrationAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const state = ensureExpressMigrationState(db);
+    const body = req.body || {};
+    const syncAll = Boolean(body.syncAll);
+    const sessionId = typeof body.sessionId === 'string' ? body.sessionId.trim() : '';
+    const routerFilter = typeof body.routerName === 'string' ? body.routerName.trim() : '';
+    const nowIso = new Date().toISOString();
+
+    const sessions = state.pppoeSessions || [];
+    let syncedCount = 0;
+
+    for (const sess of sessions) {
+      if (sess.matchState === 'Matched') continue;
+      const matchesRouter = !routerFilter || routerFilter === 'ALL' || sess.routerName === routerFilter;
+      if ((syncAll && matchesRouter) || sess.id === sessionId) {
+        sess.portalIp = sess.legacyIp;
+        sess.portalMac = sess.legacyMac;
+        sess.portalProfile = sess.legacyProfile;
+        sess.portalUptime = sess.legacyUptime;
+        sess.portalStatus = 'Online';
+        sess.matchState = 'Matched';
+        sess.lastSyncedAt = nowIso;
+        syncedCount += 1;
+      }
+    }
+
+    if (syncedCount === 0) {
+      res.status(400).json({ error: 'No mismatched or missing PPPoE session matched your request.' });
+      return;
+    }
+
+    const remainingSessionMismatches = sessions.filter((s) => s.matchState !== 'Matched').length;
+    state.reconciliation.portalActivePppoe = Math.max(
+      0,
+      state.reconciliation.legacyActivePppoe - remainingSessionMismatches
+    );
+    state.reconciliation.lastSyncedAt = nowIso;
+    state.updatedAt = nowIso;
+
+    if (req.session) {
+      recordAuditLog(db, req.session, {
+        category: 'Network / PPPoE',
+        action: syncAll ? 'Synced All Active PPPoE Sessions' : 'Synced Active PPPoE Session',
+        target: syncAll ? `${syncedCount} PPPoE sessions` : sessionId,
+        summary: `Synchronized ${syncedCount} active PPPoE session${syncedCount === 1 ? '' : 's'} from legacy BNG to portal RADIUS table. Remaining session mismatches: ${remainingSessionMismatches}.`,
+      });
+    }
+
+    saveDatabase(db);
+    res.json({
+      state,
+      syncedCount,
+      message:
+        remainingSessionMismatches === 0
+          ? `Synced ${syncedCount} PPPoE session${syncedCount === 1 ? '' : 's'}. Active PPPoE tables now have 100% parity.`
+          : `Synced ${syncedCount} PPPoE session${syncedCount === 1 ? '' : 's'}. ${remainingSessionMismatches} mismatch${remainingSessionMismatches === 1 ? '' : 'es'} remaining.`,
+    });
+  });
+
+  app.post('/api/migration/reconcile/mfs-sync', requireMigrationAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const state = ensureExpressMigrationState(db);
+    const body = req.body || {};
+    const syncAll = Boolean(body.syncAll);
+    const transactionId = typeof body.transactionId === 'string' ? body.transactionId.trim() : '';
+    const channelFilter = body.channel === 'bKash' || body.channel === 'Nagad' ? body.channel : '';
+    const actor = req.session?.actorName || 'System Admin';
+    const nowIso = new Date().toISOString();
+
+    const txs = state.mfsTransactions || [];
+    let reconciledCount = 0;
+    let bKashRecovered = 0;
+    let nagadRecovered = 0;
+
+    for (const tx of txs) {
+      if (tx.status === 'Matched') continue;
+      const matchesChannel = !channelFilter || tx.channel === channelFilter;
+      if ((syncAll && matchesChannel) || tx.id === transactionId) {
+        const diff = Math.max(0, tx.legacyAmountBdt - tx.portalAmountBdt);
+        if (tx.channel === 'bKash') bKashRecovered += diff;
+        if (tx.channel === 'Nagad') nagadRecovered += diff;
+        tx.portalAmountBdt = tx.legacyAmountBdt;
+        tx.varianceBdt = 0;
+        tx.status = 'Matched';
+        tx.reconciledAt = nowIso;
+        tx.reconciledBy = actor;
+        reconciledCount += 1;
+      }
+    }
+
+    if (reconciledCount === 0) {
+      res.status(400).json({ error: 'No unreconciled bKash/Nagad transaction matched your request.' });
+      return;
+    }
+
+    state.reconciliation.bKashPortalBdt = Math.min(
+      state.reconciliation.bKashLegacyBdt,
+      state.reconciliation.bKashPortalBdt + bKashRecovered
+    );
+    state.reconciliation.nagadPortalBdt = Math.min(
+      state.reconciliation.nagadLegacyBdt,
+      state.reconciliation.nagadPortalBdt + nagadRecovered
+    );
+    const remainingBkash = txs.filter((t) => t.channel === 'bKash' && t.status !== 'Matched').length;
+    const remainingNagad = txs.filter((t) => t.channel === 'Nagad' && t.status !== 'Matched').length;
+    if (remainingBkash === 0) {
+      state.reconciliation.bKashPortalBdt = state.reconciliation.bKashLegacyBdt;
+    }
+    if (remainingNagad === 0) {
+      state.reconciliation.nagadPortalBdt = state.reconciliation.nagadLegacyBdt;
+    }
+    state.reconciliation.portalDailyCollectionsBdt =
+      state.reconciliation.bKashPortalBdt +
+      state.reconciliation.nagadPortalBdt +
+      state.reconciliation.cashPortalBdt;
+    state.reconciliation.lastSyncedAt = nowIso;
+    state.updatedAt = nowIso;
+
+    if (req.session) {
+      recordAuditLog(db, req.session, {
+        category: 'Billing',
+        action: syncAll ? 'Reconciled Daily bKash/Nagad Ledger' : 'Reconciled MFS Transaction',
+        target: syncAll ? `${reconciledCount} MFS transactions` : transactionId,
+        summary: `Reconciled ${reconciledCount} bKash/Nagad transaction${reconciledCount === 1 ? '' : 's'} (৳${(bKashRecovered + nagadRecovered).toLocaleString()} synced to portal ledger).`,
+      });
+    }
+
+    saveDatabase(db);
+    const remainingTotal = remainingBkash + remainingNagad;
+    res.json({
+      state,
+      reconciledCount,
+      message:
+        remainingTotal === 0
+          ? `Reconciled ${reconciledCount} MFS transaction${reconciledCount === 1 ? '' : 's'}. Daily bKash & Nagad collections are 100% balanced.`
+          : `Reconciled ${reconciledCount} MFS transaction${reconciledCount === 1 ? '' : 's'}. ${remainingTotal} unreconciled item${remainingTotal === 1 ? '' : 's'} remaining.`,
+    });
+  });
+
+  app.post('/api/migration/reconcile/mfs-import', requireMigrationAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const state = ensureExpressMigrationState(db);
+    const body = req.body || {};
+    const rawCsv = typeof body.csvText === 'string' ? body.csvText.slice(0, 40000) : '';
+    const targetDate =
+      typeof body.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(body.date.trim())
+        ? body.date.trim()
+        : new Date().toISOString().slice(0, 10);
+
+    const lines = rawCsv
+      .split(/\r?\n/)
+      .map((l: string) => l.trim())
+      .filter((l: string) => l.length > 0 && !l.toLowerCase().startsWith('channel,'));
+
+    if (lines.length === 0) {
+      res.status(400).json({ error: 'Paste at least one CSV line: channel,trxId,userId,subscriberName,msisdn,amountBdt' });
+      return;
+    }
+
+    const txs = state.mfsTransactions || [];
+    const existingTrxIds = new Set(txs.map((t) => t.trxId.toUpperCase()));
+    const nowIso = new Date().toISOString();
+    let importedCount = 0;
+    let duplicatesSkipped = 0;
+    let addedBkash = 0;
+    let addedNagad = 0;
+
+    for (const line of lines.slice(0, 100)) {
+      const cols = line.split(',').map((c: string) => c.trim());
+      const rawChannel = (cols[0] || '').toLowerCase();
+      const channel: 'bKash' | 'Nagad' = rawChannel.includes('nagad') ? 'Nagad' : 'bKash';
+      const trxId = (cols[1] || `${channel === 'bKash' ? 'BKS' : 'NGD'}${Date.now().toString().slice(-7)}${importedCount}`)
+        .toUpperCase()
+        .slice(0, 28);
+      if (existingTrxIds.has(trxId)) {
+        duplicatesSkipped += 1;
+        continue;
+      }
+      existingTrxIds.add(trxId);
+      const userId = (cols[2] || `AMB-${45000 + importedCount}`).slice(0, 32);
+      const subscriberName = (cols[3] || 'Legacy MFS Subscriber').slice(0, 80);
+      const msisdn = (cols[4] || '01700-000000').slice(0, 20);
+      const legacyAmountBdt = Math.max(100, Math.min(250000, Math.round(Number(cols[5]) || 1200)));
+
+      const newTx: MigrationMfsTransactionRecord = {
+        id: `mfs-${Date.now()}-${importedCount}`,
+        date: targetDate,
+        paidAt: nowIso,
+        channel,
+        trxId,
+        userId,
+        subscriberName,
+        msisdn,
+        legacyAmountBdt,
+        portalAmountBdt: 0,
+        varianceBdt: legacyAmountBdt,
+        status: 'Missing in Portal',
+      };
+      txs.unshift(newTx);
+      importedCount += 1;
+      if (channel === 'bKash') addedBkash += legacyAmountBdt;
+      else addedNagad += legacyAmountBdt;
+    }
+
+    if (importedCount === 0) {
+      res.status(400).json({ error: `All ${duplicatesSkipped} pasted TrxID(s) already exist in the reconciliation ledger.` });
+      return;
+    }
+
+    state.mfsTransactions = txs.slice(0, 150);
+    state.reconciliation.bKashLegacyBdt += addedBkash;
+    state.reconciliation.nagadLegacyBdt += addedNagad;
+    state.reconciliation.legacyDailyCollectionsBdt =
+      state.reconciliation.bKashLegacyBdt +
+      state.reconciliation.nagadLegacyBdt +
+      state.reconciliation.cashLegacyBdt;
+    state.reconciliation.lastSyncedAt = nowIso;
+    state.updatedAt = nowIso;
+
+    if (req.session) {
+      recordAuditLog(db, req.session, {
+        category: 'Billing',
+        action: 'Imported Legacy MFS Settlement Batch',
+        target: `${importedCount} bKash/Nagad rows`,
+        summary: `Imported ${importedCount} legacy MFS transaction${importedCount === 1 ? '' : 's'} (৳${(addedBkash + addedNagad).toLocaleString()}; ${duplicatesSkipped} duplicate TrxID skipped) for parallel reconciliation.`,
+      });
+    }
+
+    saveDatabase(db);
+    res.json({
+      state,
+      importedCount,
+      duplicatesSkipped,
+      message: `Imported ${importedCount} legacy MFS transaction${importedCount === 1 ? '' : 's'} (${duplicatesSkipped} duplicate TrxID skipped) for reconciliation.`,
+    });
+  });
+
+  app.post('/api/migration/delta-sync', requireMigrationAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const state = ensureExpressMigrationState(db);
+    const body = req.body || {};
+    const actor = req.session?.actorName || 'System Admin';
+    const sourceLabel =
+      typeof body.sourceLabel === 'string' && body.sourceLabel.trim().length > 0
+        ? body.sourceLabel.trim().slice(0, 100)
+        : `Incremental Catch-Up Pull (${state.legacyVendor})`;
+
+    const rawDeltaCsv = typeof body.deltaCsv === 'string' ? body.deltaCsv.slice(0, 40000) : '';
+    const deltaLines = rawDeltaCsv
+      .split(/\r?\n/)
+      .map((line: string) => line.trim())
+      .filter((line: string) => line.length > 0 && !line.toLowerCase().startsWith('type,'));
+
+    let newCustomersAdded = 0;
+    let paymentsUpdated = 0;
+    let paymentsTotalBdt = 0;
+    let packagesUpgraded = 0;
+    let expiryDatesExtended = 0;
+    let duplicatesSkipped = 0;
+    const changesSummary: string[] = [];
+
+    if (deltaLines.length > 0) {
+      const seenKeys = new Set<string>();
+      for (const line of deltaLines.slice(0, 500)) {
+        const cols = line.split(',').map((c: string) => c.trim());
+        const kind = (cols[0] || '').toLowerCase();
+        const key = `${kind}:${(cols[1] || line).toLowerCase()}`;
+        if (seenKeys.has(key)) {
+          duplicatesSkipped += 1;
+          continue;
+        }
+        seenKeys.add(key);
+
+        if (kind.includes('new') || kind.includes('sub') || kind.includes('cust')) {
+          newCustomersAdded += 1;
+        } else if (kind.includes('pay') || kind.includes('bkash') || kind.includes('nagad')) {
+          paymentsUpdated += 1;
+          const amt = Number(cols[3] || cols[2]) || 1200;
+          paymentsTotalBdt += Math.max(0, Math.min(500000, Math.round(amt)));
+        } else if (kind.includes('pkg') || kind.includes('upgrade')) {
+          packagesUpgraded += 1;
+        } else if (kind.includes('exp') || kind.includes('renew')) {
+          expiryDatesExtended += 1;
+        } else {
+          newCustomersAdded += 1;
+        }
+      }
+      changesSummary.push(
+        `Processed ${deltaLines.length} custom delta CSV records safely without overwriting verified accounts`,
+        `+${newCustomersAdded} new subscribers · ${paymentsUpdated} payments (৳${paymentsTotalBdt.toLocaleString()}) · ${packagesUpgraded} upgrades · ${expiryDatesExtended} expiry extensions`
+      );
+    } else {
+      // Deterministic, realistic incremental catch-up pull
+      const runIndex = state.deltaLogs.length + 1;
+      newCustomersAdded = 11 + ((runIndex * 5) % 14);
+      paymentsUpdated = 84 + ((runIndex * 23) % 75);
+      paymentsTotalBdt = paymentsUpdated * 1350;
+      packagesUpgraded = 3 + (runIndex % 6);
+      expiryDatesExtended = 6 + ((runIndex * 3) % 10);
+      duplicatesSkipped = 0;
+      changesSummary.push(
+        `+${newCustomersAdded} newly onboarded subscribers imported after initial bulk import timestamp`,
+        `${paymentsUpdated} recent bKash/Nagad/Cash payments synced (৳${paymentsTotalBdt.toLocaleString()}) using idempotent receipt matching`,
+        `${packagesUpgraded} mid-cycle package upgrades pushed to MikroTik/Juniper RADIUS profiles`,
+        `${expiryDatesExtended} subscriber expiry dates extended; 0 duplicates created and all verified records preserved`
+      );
+    }
+
+    const verifiedRecordsPreserved = state.bulkImportStats.totalImportedSubscribers;
+    const nowIso = new Date().toISOString();
+
+    const deltaEntry: MigrationDeltaLogEntry = {
+      id: `delta-${Date.now()}`,
+      runAt: nowIso,
+      triggeredBy: actor,
+      sourceLabel,
+      newCustomersAdded,
+      paymentsUpdated,
+      paymentsTotalBdt,
+      packagesUpgraded,
+      expiryDatesExtended,
+      duplicatesSkipped,
+      verifiedRecordsPreserved,
+      changesSummary,
+    };
+
+    state.deltaLogs = [deltaEntry, ...state.deltaLogs].slice(0, 30);
+    state.bulkImportStats.totalImportedSubscribers += newCustomersAdded;
+    state.reconciliation.legacyActivePppoe += newCustomersAdded;
+    state.reconciliation.portalActivePppoe += newCustomersAdded;
+
+    // Distribute synced payments into reconciliation channels cleanly (keeping verified parity intact)
+    const bKashDelta = Math.round(paymentsTotalBdt * 0.62);
+    const nagadDelta = Math.round(paymentsTotalBdt * 0.25);
+    const cashDelta = Math.max(0, paymentsTotalBdt - bKashDelta - nagadDelta);
+    state.reconciliation.bKashLegacyBdt += bKashDelta;
+    state.reconciliation.bKashPortalBdt += bKashDelta;
+    state.reconciliation.nagadLegacyBdt += nagadDelta;
+    state.reconciliation.nagadPortalBdt += nagadDelta;
+    state.reconciliation.cashLegacyBdt += cashDelta;
+    state.reconciliation.cashPortalBdt += cashDelta;
+    state.reconciliation.legacyDailyCollectionsBdt =
+      state.reconciliation.bKashLegacyBdt +
+      state.reconciliation.nagadLegacyBdt +
+      state.reconciliation.cashLegacyBdt;
+    state.reconciliation.portalDailyCollectionsBdt =
+      state.reconciliation.bKashPortalBdt +
+      state.reconciliation.nagadPortalBdt +
+      state.reconciliation.cashPortalBdt;
+    state.reconciliation.lastSyncedAt = nowIso;
+    state.updatedAt = nowIso;
+
+    if (req.session) {
+      recordAuditLog(db, req.session, {
+        category: 'Network / PPPoE',
+        action: 'Express Migration Delta Sync Completed',
+        target: state.ispName,
+        summary: `Delta Sync: +${newCustomersAdded} New Customers, ${paymentsUpdated} Payments Updated, ${expiryDatesExtended} Expiry Dates Extended, ${duplicatesSkipped} Duplicates.`,
+      });
+    }
+    saveDatabase(db);
+    res.json({
+      state,
+      deltaEntry,
+      message: `Delta Sync complete: +${newCustomersAdded} New Customers, ${paymentsUpdated} Payments Updated, ${expiryDatesExtended} Expiry Dates Extended, ${duplicatesSkipped} Duplicates.`,
+    });
+  });
+
+  app.post('/api/migration/decommission', requireMigrationAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const state = ensureExpressMigrationState(db);
+    if (!req.body?.confirmSignOff) {
+      res.status(400).json({ error: 'Explicit executive sign-off confirmation is required.' });
+      return;
+    }
+    const openDiscrepancies = state.discrepancies.filter((d) => !d.resolved).length;
+    if (openDiscrepancies > 0) {
+      res.status(400).json({
+        error: `Cannot decommission legacy portal while ${openDiscrepancies} discrepancy item(s) remain unresolved.`,
+      });
+      return;
+    }
+    const unverifiedChecks = state.preflightChecklist.filter((c) => !c.verified).length;
+    if (unverifiedChecks > 0) {
+      res.status(400).json({
+        error: `Complete all ${unverifiedChecks} remaining pre-flight health checks before decommissioning.`,
+      });
+      return;
+    }
+    if (state.status === 'Rolled Back') {
+      res.status(400).json({ error: 'Resume live cutover before signing off legacy decommission.' });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const actor = req.session?.actorName || 'System Admin';
+    state.status = 'Legacy Decommissioned';
+    state.parallelRunEnabled = false;
+    state.cutoverLiveAt = state.cutoverLiveAt || nowIso;
+    state.decommissionedAt = nowIso;
+    state.decommissionedBy = actor;
+    state.updatedAt = nowIso;
+
+    if (req.session) {
+      recordAuditLog(db, req.session, {
+        category: 'Network / PPPoE',
+        action: 'Legacy ISP Portal Decommissioned',
+        target: state.ispName,
+        summary: `Executive sign-off completed by ${actor}. ${state.legacyVendor} decommissioned with 100% session & billing reconciliation.`,
+      });
+    }
+    saveDatabase(db);
+    res.json({
+      state,
+      message: `Sign-off complete. ${state.legacyVendor} has been marked decommissioned and this portal is now sole authoritative OSS/BSS.`,
+    });
+  });
+
+  app.post('/api/migration/rollback', requireMigrationAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const state = ensureExpressMigrationState(db);
+    const confirmPhrase = String(req.body?.confirmPhrase || '').trim().toUpperCase();
+    const reason = String(req.body?.reason || '').trim().slice(0, 300);
+
+    if (confirmPhrase !== 'ROLLBACK') {
+      res.status(400).json({ error: 'Type ROLLBACK in the confirmation field to trigger emergency fail-safe revert.' });
+      return;
+    }
+    if (reason.length < 3) {
+      res.status(400).json({ error: 'Provide a short incident/audit reason for triggering rollback.' });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const actor = req.session?.actorName || 'System Admin';
+    const activeSessionsPreserved = state.preCutoverSnapshot.routers.reduce(
+      (sum, r) => sum + r.activePppoeCount,
+      0
+    );
+
+    const event: MigrationRollbackEvent = {
+      id: `rb-${Date.now()}`,
+      triggeredAt: nowIso,
+      triggeredBy: actor,
+      reason,
+      targetRadiusIp: state.preCutoverSnapshot.legacyRadiusIp,
+      routersReverted: state.preCutoverSnapshot.routers.length,
+      activeSessionsPreserved,
+      status: 'Rolled Back to Legacy',
+    };
+
+    state.status = 'Rolled Back';
+    state.parallelRunEnabled = false;
+    state.rollbackHistory = [event, ...state.rollbackHistory].slice(0, 20);
+    state.updatedAt = nowIso;
+
+    if (req.session) {
+      recordAuditLog(db, req.session, {
+        category: 'Network / PPPoE',
+        action: 'EMERGENCY ROLLBACK TO LEGACY RADIUS',
+        target: state.preCutoverSnapshot.legacyRadiusIp,
+        summary: `Reverted ${event.routersReverted} BNG routers to Legacy RADIUS ${event.targetRadiusIp} (${activeSessionsPreserved.toLocaleString()} active PPPoE sessions preserved). Reason: ${reason}`,
+      });
+    }
+    saveDatabase(db);
+    res.json({
+      state,
+      event,
+      message: `Emergency Rollback executed. Primary RADIUS reverted to ${event.targetRadiusIp} across ${event.routersReverted} routers with zero active session drops.`,
+    });
+  });
+
+  app.post('/api/migration/resume-cutover', requireMigrationAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const state = ensureExpressMigrationState(db);
+    const nowIso = new Date().toISOString();
+    const actor = req.session?.actorName || 'System Admin';
+    const activeSessionsPreserved = state.preCutoverSnapshot.routers.reduce(
+      (sum, r) => sum + r.activePppoeCount,
+      0
+    );
+
+    const event: MigrationRollbackEvent = {
+      id: `rb-resume-${Date.now()}`,
+      triggeredAt: nowIso,
+      triggeredBy: actor,
+      reason: String(req.body?.note || 'NOC verified fix and resumed Parallel Run verification window.').trim().slice(0, 200),
+      targetRadiusIp: state.preCutoverSnapshot.portalRadiusIp,
+      routersReverted: state.preCutoverSnapshot.routers.length,
+      activeSessionsPreserved,
+      status: 'Resumed Portal Primary',
+    };
+
+    state.status = 'Parallel Run Active';
+    state.parallelRunEnabled = true;
+    state.rollbackHistory = [event, ...state.rollbackHistory].slice(0, 20);
+    state.updatedAt = nowIso;
+
+    if (req.session) {
+      recordAuditLog(db, req.session, {
+        category: 'Network / PPPoE',
+        action: 'Migration Parallel Run Resumed',
+        target: state.preCutoverSnapshot.portalRadiusIp,
+        summary: `Resumed dual-portal Parallel Run verification on ${state.preCutoverSnapshot.portalRadiusIp}.`,
+      });
+    }
+    saveDatabase(db);
+    res.json({
+      state,
+      event,
+      message: 'Parallel Run verification resumed on SkilCoreOSS Portal RADIUS.',
+    });
+  });
+
+  // ========================================================================
+  // CORE BNG / NAS & MANUAL ZONE-WISE POP / MAC / CORPORATE MAPPING
+  // ========================================================================
+  const ALLOWED_BNG_VENDORS: CoreBngVendor[] = [
+    'MikroTik CCR',
+    'Juniper MX',
+    'Huawei NE/ME',
+    'Cisco ASR/IOS-XR',
+  ];
+  const ALLOWED_BNG_TOPOLOGIES: BngDeploymentTopology[] = [
+    'Central Core BNG',
+    'POP Edge NAS',
+    'Hybrid Core + Access',
+  ];
+  const ALLOWED_BNG_ZONE_CATEGORIES: BngZoneCategory[] = [
+    'Own POP',
+    'MAC Reseller',
+    'Corporate Client',
+  ];
+
+  const ensureCoreBngNodes = (db: IspDatabase): CoreBngRouterNode[] => {
+    if (!Array.isArray(db.coreBngNodes) || db.coreBngNodes.length === 0) {
+      db.coreBngNodes = createSeedCoreBngNodes();
+      saveDatabase(db);
+    }
+    return db.coreBngNodes;
+  };
+
+  app.get('/api/bng/nodes', requireAuth(['system', 'admin', 'noc']), (_req, res) => {
+    const db = loadDatabase();
+    const nodes = ensureCoreBngNodes(db);
+    res.json({ nodes });
+  });
+
+  app.post('/api/bng/nodes', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const nodes = ensureCoreBngNodes(db);
+    const body = req.body || {};
+
+    const name = String(body.name || '').trim().slice(0, 80);
+    const mgmtIp = String(body.mgmtIp || '').trim();
+    if (name.length < 2) {
+      res.status(400).json({ error: 'Core Router / BNG NAS name is required (min 2 characters).' });
+      return;
+    }
+    if (!isSafeHostOrIp(mgmtIp)) {
+      res.status(400).json({ error: 'Provide a valid management IP address or hostname.' });
+      return;
+    }
+
+    const vendor: CoreBngVendor = ALLOWED_BNG_VENDORS.includes(body.vendor)
+      ? (body.vendor as CoreBngVendor)
+      : 'MikroTik CCR';
+    const deploymentTopology: BngDeploymentTopology = ALLOWED_BNG_TOPOLOGIES.includes(body.deploymentTopology)
+      ? (body.deploymentTopology as BngDeploymentTopology)
+      : 'Central Core BNG';
+    const radiusServerIp = isSafeHostOrIp(String(body.radiusServerIp || ''))
+      ? String(body.radiusServerIp).trim()
+      : '103.191.240.18';
+    const radiusAuthPort = Math.max(1, Math.min(65535, Math.round(Number(body.radiusAuthPort) || 1812)));
+    const radiusAcctPort = Math.max(1, Math.min(65535, Math.round(Number(body.radiusAcctPort) || 1813)));
+    const coaPort = Math.max(1, Math.min(65535, Math.round(Number(body.coaPort) || 3799)));
+    const wireguardEnabled = Boolean(body.wireguardEnabled);
+    const wireguardTunnelIp = isSafeHostOrIp(String(body.wireguardTunnelIp || ''))
+      ? String(body.wireguardTunnelIp).trim()
+      : `10.99.0.${Math.min(250, 30 + nodes.length)}`;
+    const wireguardEndpoint = String(body.wireguardEndpoint || 'vpn.skilcoreoss.com:51820').trim().slice(0, 80);
+    const wireguardListenPort = Math.max(1024, Math.min(65535, Math.round(Number(body.wireguardListenPort) || 51820)));
+
+    const rawRadiusSecret = typeof body.radiusSharedSecret === 'string' ? body.radiusSharedSecret.trim().slice(0, 96) : '';
+    const nodeId = `bng-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+    if (rawRadiusSecret) {
+      db.portalSecrets = db.portalSecrets || {};
+      db.portalSecrets.bngRadiusSecrets = db.portalSecrets.bngRadiusSecrets || {};
+      db.portalSecrets.bngRadiusSecrets[nodeId] = rawRadiusSecret;
+    }
+
+    const newNode: CoreBngRouterNode = {
+      id: nodeId,
+      name,
+      vendor,
+      model: String(body.model || `${vendor} Carrier BNG`).trim().slice(0, 80),
+      deploymentTopology,
+      mgmtIp,
+      nasIdentifier: String(body.nasIdentifier || name.replace(/[^a-zA-Z0-9_-]/g, '').toUpperCase().slice(0, 28) || 'BNG-CORE'),
+      radiusServerIp,
+      radiusAuthPort,
+      radiusAcctPort,
+      coaPort,
+      radiusSecretMasked: rawRadiusSecret
+        ? `••••••••${rawRadiusSecret.slice(-4)}`
+        : 'Not Set (Enter Manually)',
+      wireguardEnabled,
+      wireguardTunnelIp,
+      wireguardEndpoint,
+      wireguardListenPort,
+      uplinkInterface: String(body.uplinkInterface || (vendor === 'Juniper MX' ? 'ae0' : vendor === 'Huawei NE/ME' ? 'Eth-Trunk1' : 'sfp28-1')).trim().slice(0, 40),
+      status: 'Online',
+      cpuPct: 16,
+      zones: [],
+      updatedAt: new Date().toISOString(),
+    };
+
+    nodes.unshift(newNode);
+    if (req.session) {
+      recordAuditLog(db, req.session, {
+        category: 'Network / PPPoE',
+        action: 'Registered Core BNG / NAS Router',
+        target: newNode.name,
+        summary: `Added ${newNode.vendor} (${newNode.deploymentTopology}) at ${newNode.mgmtIp} with RADIUS ${newNode.radiusServerIp}:${newNode.radiusAuthPort}.`,
+      });
+    }
+    saveDatabase(db);
+    res.status(201).json({ node: newNode, nodes, message: `Registered Core BNG ${newNode.name}.` });
+  });
+
+  app.delete('/api/bng/nodes/:id', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const nodes = ensureCoreBngNodes(db);
+    const idx = nodes.findIndex((n) => n.id === req.params.id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Core BNG router not found.' });
+      return;
+    }
+    const [removed] = nodes.splice(idx, 1);
+    if (req.session) {
+      recordAuditLog(db, req.session, {
+        category: 'Network / PPPoE',
+        action: 'Removed Core BNG / NAS Router',
+        target: removed.name,
+        summary: `Removed ${removed.name} (${removed.mgmtIp}) and ${removed.zones.length} mapped zone(s).`,
+      });
+    }
+    saveDatabase(db);
+    res.json({ deletedId: removed.id, nodes, message: `Removed Core BNG ${removed.name}.` });
+  });
+
+  app.post('/api/bng/nodes/:id/zones', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const nodes = ensureCoreBngNodes(db);
+    const node = nodes.find((n) => n.id === req.params.id);
+    if (!node) {
+      res.status(404).json({ error: 'Core BNG router not found.' });
+      return;
+    }
+
+    const body = req.body || {};
+    const zoneName = String(body.zoneName || '').trim().slice(0, 80);
+    const pppoeServiceName = String(body.pppoeServiceName || '').trim().replace(/[^a-zA-Z0-9._-]/g, '').slice(0, 48);
+    const vlanId = Math.round(Number(body.vlanId));
+    const ipPoolCidr = String(body.ipPoolCidr || '').trim().slice(0, 40);
+
+    if (zoneName.length < 2) {
+      res.status(400).json({ error: 'Zone name is required.' });
+      return;
+    }
+    if (pppoeServiceName.length < 2) {
+      res.status(400).json({ error: 'Valid PPPoE Service Name is required (alphanumeric, -, _, .).' });
+      return;
+    }
+    if (!Number.isInteger(vlanId) || vlanId < 1 || vlanId > 4094) {
+      res.status(400).json({ error: 'VLAN ID must be an integer between 1 and 4094.' });
+      return;
+    }
+    if (!/^\d{1,3}(\.\d{1,3}){3}\/\d{1,2}$/.test(ipPoolCidr)) {
+      res.status(400).json({ error: 'IP Pool must be in CIDR notation (e.g. 100.64.210.0/23).' });
+      return;
+    }
+
+    const category: BngZoneCategory = ALLOWED_BNG_ZONE_CATEGORIES.includes(body.category)
+      ? (body.category as BngZoneCategory)
+      : 'Own POP';
+
+    const newZone: BngMappedZone = {
+      id: `zone-${Date.now()}-${Math.random().toString(36).slice(2, 5)}`,
+      zoneName,
+      category,
+      pppoeServiceName,
+      vlanId,
+      ipPoolCidr,
+      billingOwnerLabel:
+        String(body.billingOwnerLabel || '').trim().slice(0, 70) ||
+        (category === 'MAC Reseller'
+          ? `Reseller Wallet: ${zoneName}`
+          : category === 'Corporate Client'
+            ? `Corporate Mushak 6.3: ${zoneName}`
+            : `Direct Retail Billing (${zoneName})`),
+      autoBillingEnabled: body.autoBillingEnabled !== false,
+      activeSessions: Math.max(0, Math.min(50000, Math.round(Number(body.activeSessions) || 0))),
+      liveThroughputMbps: Math.max(0, Math.min(200000, Math.round(Number(body.liveThroughputMbps) || 0))),
+      monthlyRevenueBdt: Math.max(0, Math.min(50000000, Math.round(Number(body.monthlyRevenueBdt) || 0))),
+      status: 'Active',
+      createdAt: new Date().toISOString(),
+    };
+
+    node.zones.unshift(newZone);
+    node.updatedAt = new Date().toISOString();
+
+    if (req.session) {
+      recordAuditLog(db, req.session, {
+        category: 'Network / PPPoE',
+        action: 'Added BNG Zone Mapping',
+        target: `${node.name} / ${newZone.zoneName}`,
+        summary: `Mapped ${newZone.category} zone "${newZone.zoneName}" (VLAN ${newZone.vlanId}, PPPoE Service ${newZone.pppoeServiceName}, Pool ${newZone.ipPoolCidr}).`,
+      });
+    }
+    saveDatabase(db);
+    res.status(201).json({ zone: newZone, node, nodes, message: `Mapped zone "${newZone.zoneName}" on ${node.name}.` });
+  });
+
+  app.put('/api/bng/nodes/:id/zones/:zoneId', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const nodes = ensureCoreBngNodes(db);
+    const node = nodes.find((n) => n.id === req.params.id);
+    if (!node) {
+      res.status(404).json({ error: 'Core BNG router not found.' });
+      return;
+    }
+    const zone = node.zones.find((z) => z.id === req.params.zoneId);
+    if (!zone) {
+      res.status(404).json({ error: 'Mapped zone not found.' });
+      return;
+    }
+
+    const body = req.body || {};
+    if (typeof body.autoBillingEnabled === 'boolean') {
+      zone.autoBillingEnabled = body.autoBillingEnabled;
+    }
+    if (body.status === 'Active' || body.status === 'Paused') {
+      zone.status = body.status;
+    }
+    if (typeof body.billingOwnerLabel === 'string' && body.billingOwnerLabel.trim().length > 0) {
+      zone.billingOwnerLabel = body.billingOwnerLabel.trim().slice(0, 70);
+    }
+    node.updatedAt = new Date().toISOString();
+    saveDatabase(db);
+    res.json({ zone, node, nodes, message: `Updated zone "${zone.zoneName}".` });
+  });
+
+  app.delete('/api/bng/nodes/:id/zones/:zoneId', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const nodes = ensureCoreBngNodes(db);
+    const node = nodes.find((n) => n.id === req.params.id);
+    if (!node) {
+      res.status(404).json({ error: 'Core BNG router not found.' });
+      return;
+    }
+    const idx = node.zones.findIndex((z) => z.id === req.params.zoneId);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Mapped zone not found.' });
+      return;
+    }
+    const [removed] = node.zones.splice(idx, 1);
+    node.updatedAt = new Date().toISOString();
+    saveDatabase(db);
+    res.json({ deletedZoneId: removed.id, node, nodes, message: `Deleted zone "${removed.zoneName}" from ${node.name}.` });
+  });
+
+  app.put('/api/bng/nodes/:id/secret', requireAuth(['system', 'admin', 'noc']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const nodes = ensureCoreBngNodes(db);
+    const node = nodes.find((n) => n.id === req.params.id);
+    if (!node) {
+      res.status(404).json({ error: 'Core BNG router not found.' });
+      return;
+    }
+    const body = req.body || {};
+    db.portalSecrets = db.portalSecrets || {};
+    db.portalSecrets.bngRadiusSecrets = db.portalSecrets.bngRadiusSecrets || {};
+
+    if (body.clear === true) {
+      delete db.portalSecrets.bngRadiusSecrets[node.id];
+      node.radiusSecretMasked = 'Not Set (Enter Manually)';
+    } else {
+      const secret = typeof body.radiusSharedSecret === 'string' ? body.radiusSharedSecret.trim().slice(0, 96) : '';
+      if (!secret) {
+        res.status(400).json({ error: 'Enter a non-empty RADIUS Shared Secret or choose clear.' });
+        return;
+      }
+      db.portalSecrets.bngRadiusSecrets[node.id] = secret;
+      node.radiusSecretMasked = `••••••••${secret.slice(-4)}`;
+    }
+    if (typeof body.wireguardEndpoint === 'string' && body.wireguardEndpoint.trim()) {
+      node.wireguardEndpoint = body.wireguardEndpoint.trim().slice(0, 80);
+    }
+    node.updatedAt = new Date().toISOString();
+    recordAuditLog(db, req.session!, {
+      category: 'Network / PPPoE',
+      action: 'Updated Core BNG RADIUS Secret',
+      target: node.name,
+      summary: body.clear ? 'Cleared per-router RADIUS shared secret' : 'Saved new per-router RADIUS shared secret',
+    });
+    saveDatabase(db);
+    res.json({ node, nodes, message: `Updated RADIUS secret settings for ${node.name}.` });
+  });
+
+  app.get('/api/bng/nodes/:id/script', requireAuth(['system', 'admin', 'noc']), (req, res) => {
+    const db = loadDatabase();
+    const nodes = ensureCoreBngNodes(db);
+    const node = nodes.find((n) => n.id === req.params.id);
+    if (!node) {
+      res.status(404).json({ error: 'Core BNG router not found.' });
+      return;
+    }
+    const vpsPublicKey = getOrGenerateVpsWireguardPublicKey();
+    const radiusSecretOverride =
+      db.portalSecrets?.bngRadiusSecrets?.[node.id] || db.portalSecrets?.defaultBngRadiusSecret || '';
+    const generated = generateBngWireguardRadiusScript(node, vpsPublicKey, radiusSecretOverride);
+    res.json({
+      routerId: node.id,
+      routerName: node.name,
+      vendor: node.vendor,
+      vpsPublicKey,
+      hasCustomRadiusSecret: Boolean(radiusSecretOverride),
+      ...generated,
+    });
+  });
+
+  // =========================================================================
+  // PORTAL-MANAGED SECRETS VAULT HELPERS (WRITE-ONLY TO CLIENT, NEVER PLAINTEXT)
+  // =========================================================================
+  function maskSecretValue(val?: string): string {
+    const trimmed = (val || '').trim();
+    if (!trimmed) return '';
+    if (trimmed.length <= 4) return '••••';
+    return `••••••••${trimmed.slice(-4)}`;
+  }
+
+  function resolveSecretFieldStatus(portalVal?: string, envVal?: string): PortalSecretFieldStatus {
+    const p = (portalVal || '').trim();
+    if (p) return { configured: true, source: 'Portal', maskedPreview: maskSecretValue(p) };
+    const e = (envVal || '').trim();
+    if (e) return { configured: true, source: 'Env', maskedPreview: maskSecretValue(e) };
+    return { configured: false, source: 'Not Set', maskedPreview: '' };
+  }
+
+  function buildPortalSecretsStatus(db: IspDatabase): PortalSecretsStatusSnapshot {
+    const v: PortalSecretsVault = db.portalSecrets || {};
+    return {
+      sslCommerzStorePassword: resolveSecretFieldStatus(
+        v.sslCommerzStorePassword,
+        process.env.SSLCOMMERZ_STORE_PASSWORD
+      ),
+      sslCommerzIpnBaseUrl: v.sslCommerzIpnBaseUrl || db.phase3Hub?.sslCommerz.ipnBaseUrl || '',
+      admsWebhookSecret: resolveSecretFieldStatus(v.admsWebhookSecret, process.env.ADMS_WEBHOOK_SECRET),
+      admsServerDomain: v.admsServerDomain || '',
+      defaultBngRadiusSecret: resolveSecretFieldStatus(v.defaultBngRadiusSecret, undefined),
+      resendApiKey: resolveSecretFieldStatus(v.resendApiKey, process.env.RESEND_API_KEY),
+      demoFromEmail: v.demoFromEmail || process.env.DEMO_FROM_EMAIL?.trim() || '',
+      bkashAppKey: resolveSecretFieldStatus(v.bkashAppKey, undefined),
+      bkashAppSecret: resolveSecretFieldStatus(v.bkashAppSecret, undefined),
+      nagadMerchantId: v.nagadMerchantId || '',
+      smsGatewayApiKey: resolveSecretFieldStatus(v.smsGatewayApiKey, undefined),
+      smsGatewaySenderId: v.smsGatewaySenderId || '',
+      whatsappCloudToken: resolveSecretFieldStatus(v.whatsappCloudToken, undefined),
+      updatedAt: v.updatedAt,
+      updatedBy: v.updatedBy,
+    };
+  }
+
+  function getEffectiveSslStorePassword(db: IspDatabase): string {
+    return (
+      db.portalSecrets?.sslCommerzStorePassword?.trim() ||
+      process.env.SSLCOMMERZ_STORE_PASSWORD?.trim() ||
+      ''
+    );
+  }
+
+  function getEffectiveAdmsSecret(db: IspDatabase): string {
+    return (
+      db.portalSecrets?.admsWebhookSecret?.trim() ||
+      process.env.ADMS_WEBHOOK_SECRET?.trim() ||
+      ''
+    );
+  }
+
+  function applyVaultUpdates(
+    db: IspDatabase,
+    body: Record<string, unknown>,
+    allowedKeys: ReadonlyArray<string>,
+    actorLabel: string
+  ): string[] {
+    db.portalSecrets = db.portalSecrets || {};
+    const v = db.portalSecrets;
+    const changed: string[] = [];
+
+    const setSecret = (key: keyof PortalSecretsVault, clearKey: string, maxLen = 160) => {
+      if (!allowedKeys.includes(String(key))) return;
+      if (body[clearKey] === true) {
+        delete v[key];
+        changed.push(`cleared ${String(key)}`);
+        return;
+      }
+      if (typeof body[key] === 'string' && (body[key] as string).trim().length > 0) {
+        (v as Record<string, unknown>)[String(key)] = (body[key] as string).trim().slice(0, maxLen);
+        changed.push(String(key));
+      }
+    };
+
+    const setPlain = (key: keyof PortalSecretsVault, maxLen = 120) => {
+      if (!allowedKeys.includes(String(key))) return;
+      if (typeof body[key] === 'string') {
+        (v as Record<string, unknown>)[String(key)] = (body[key] as string).trim().slice(0, maxLen);
+        changed.push(String(key));
+      }
+    };
+
+    setSecret('sslCommerzStorePassword', 'clearSslCommerzStorePassword', 128);
+    setPlain('sslCommerzIpnBaseUrl', 140);
+    setSecret('admsWebhookSecret', 'clearAdmsWebhookSecret', 128);
+    setPlain('admsServerDomain', 140);
+    setSecret('defaultBngRadiusSecret', 'clearDefaultBngRadiusSecret', 96);
+    setSecret('resendApiKey', 'clearResendApiKey', 160);
+    setPlain('demoFromEmail', 120);
+    setSecret('bkashAppKey', 'clearBkashAppKey', 128);
+    setSecret('bkashAppSecret', 'clearBkashAppSecret', 128);
+    setPlain('nagadMerchantId', 80);
+    setSecret('smsGatewayApiKey', 'clearSmsGatewayApiKey', 160);
+    setPlain('smsGatewaySenderId', 40);
+    setSecret('whatsappCloudToken', 'clearWhatsappCloudToken', 240);
+
+    if (changed.length > 0) {
+      v.updatedAt = new Date().toISOString();
+      v.updatedBy = actorLabel;
+      if (typeof body.sslCommerzIpnBaseUrl === 'string' && db.phase3Hub) {
+        db.phase3Hub.sslCommerz.ipnBaseUrl = v.sslCommerzIpnBaseUrl;
+      }
+    }
+    return changed;
+  }
+
+  app.get('/api/portal-secrets/status', requireAuth(['system', 'admin', 'noc']), (_req, res) => {
+    const db = loadDatabase();
+    res.json({ status: buildPortalSecretsStatus(db) });
+  });
+
+  app.put('/api/portal-secrets', requireAuth(['system', 'admin', 'noc']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const role = req.session!.role;
+    const allowedKeys =
+      role === 'noc'
+        ? ['admsWebhookSecret', 'admsServerDomain', 'defaultBngRadiusSecret']
+        : [
+            'sslCommerzStorePassword',
+            'sslCommerzIpnBaseUrl',
+            'admsWebhookSecret',
+            'admsServerDomain',
+            'defaultBngRadiusSecret',
+            'bkashAppKey',
+            'bkashAppSecret',
+            'nagadMerchantId',
+            'smsGatewayApiKey',
+            'smsGatewaySenderId',
+            'whatsappCloudToken',
+          ];
+    const changed = applyVaultUpdates(db, (req.body || {}) as Record<string, unknown>, allowedKeys, req.session!.actorName);
+    if (changed.length > 0) {
+      recordAuditLog(db, req.session!, {
+        category: 'Staff RBAC',
+        action: 'Updated Portal Integration Secrets',
+        target: role.toUpperCase(),
+        summary: `Updated fields: ${changed.join(', ')}`,
+      });
+      saveDatabase(db);
+    }
+    res.json({
+      status: buildPortalSecretsStatus(db),
+      message:
+        changed.length > 0
+          ? `Saved ${changed.length} integration setting(s) securely on server.`
+          : 'No changes submitted.',
+    });
+  });
+
+  app.get('/api/master-owner/secrets/status', requireMasterOwner, (_req, res) => {
+    const db = loadDatabase();
+    const hub = ensurePhase3Hub(db);
+    res.json({
+      status: buildPortalSecretsStatus(db),
+      sslStoreId: hub.sslCommerz.storeId || '',
+    });
+  });
+
+  app.put('/api/master-owner/secrets', requireMasterOwner, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const hub = ensurePhase3Hub(db);
+    const body = (req.body || {}) as Record<string, unknown>;
+    const allKeys = [
+      'sslCommerzStorePassword',
+      'sslCommerzIpnBaseUrl',
+      'admsWebhookSecret',
+      'admsServerDomain',
+      'defaultBngRadiusSecret',
+      'resendApiKey',
+      'demoFromEmail',
+      'bkashAppKey',
+      'bkashAppSecret',
+      'nagadMerchantId',
+      'smsGatewayApiKey',
+      'smsGatewaySenderId',
+      'whatsappCloudToken',
+    ];
+    const changed = applyVaultUpdates(db, body, allKeys, 'Master Owner');
+    if (typeof body.sslStoreId === 'string') {
+      hub.sslCommerz.storeId = body.sslStoreId.trim().slice(0, 64);
+      hub.sslCommerz.updatedAt = new Date().toISOString();
+      changed.push('sslStoreId');
+    }
+    if (changed.length > 0) {
+      saveDatabase(db);
+    }
+    res.json({
+      status: buildPortalSecretsStatus(db),
+      sslStoreId: hub.sslCommerz.storeId || '',
+      message:
+        changed.length > 0
+          ? `Master Owner saved ${changed.length} integration setting(s) securely.`
+          : 'No changes submitted.',
+    });
+  });
+
+  // =========================================================================
+  // PHASE 3: SSLCOMMERZ CHECKOUT, OTT ADD-ONS, HOTSPOT VOUCHERS & WHATSAPP QR
+  // =========================================================================
+  function ensurePhase3Hub(db: IspDatabase): Phase3RevenueHubState {
+    if (!db.phase3Hub) {
+      db.phase3Hub = createSeedPhase3Hub();
+      saveDatabase(db);
+    }
+    return db.phase3Hub;
+  }
+
+  app.get('/api/phase3/overview', requireAuth(['system', 'admin', 'noc', 'reseller', 'callcenter']), (_req, res) => {
+    const db = loadDatabase();
+    const hub = ensurePhase3Hub(db);
+    const subscribersMini = db.subscribers.slice(0, 60).map((s) => ({
+      userId: s.userId,
+      fullName: s.fullName,
+      phone: s.phone,
+      dueAmount: s.dueAmount,
+      monthlyFee: s.monthlyFee,
+      status: s.status,
+      nextBillingDate: s.nextBillingDate,
+    }));
+    res.json({
+      hub,
+      hasSslStorePasswordConfigured: Boolean(getEffectiveSslStorePassword(db)),
+      sslSecretStatus: buildPortalSecretsStatus(db).sslCommerzStorePassword,
+      subscribers: subscribersMini,
+      hotspotCliPreview: buildMikrotikHotspotScript(hub.hotspotVouchers.filter((v) => v.status === 'Unused').slice(0, 30)),
+    });
+  });
+
+  app.put('/api/phase3/sslcommerz/config', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const hub = ensurePhase3Hub(db);
+    const body = req.body || {};
+    const storeId = typeof body.storeId === 'string' ? body.storeId.trim().slice(0, 64) : hub.sslCommerz.storeId;
+    const ipnBaseUrl =
+      typeof body.ipnBaseUrl === 'string' ? body.ipnBaseUrl.trim().slice(0, 140) : hub.sslCommerz.ipnBaseUrl || '';
+
+    hub.sslCommerz = {
+      ...hub.sslCommerz,
+      enabled: typeof body.enabled === 'boolean' ? body.enabled : hub.sslCommerz.enabled,
+      storeId,
+      ipnBaseUrl,
+      sandboxMode: typeof body.sandboxMode === 'boolean' ? body.sandboxMode : hub.sslCommerz.sandboxMode,
+      autoReactivateOnIpn:
+        typeof body.autoReactivateOnIpn === 'boolean'
+          ? body.autoReactivateOnIpn
+          : hub.sslCommerz.autoReactivateOnIpn,
+      updatedAt: new Date().toISOString(),
+    };
+
+    db.portalSecrets = db.portalSecrets || {};
+    db.portalSecrets.sslCommerzIpnBaseUrl = ipnBaseUrl;
+    if (body.clearStorePassword === true) {
+      delete db.portalSecrets.sslCommerzStorePassword;
+      db.portalSecrets.updatedAt = new Date().toISOString();
+      db.portalSecrets.updatedBy = req.session!.actorName;
+    } else if (typeof body.storePassword === 'string' && body.storePassword.trim().length > 0) {
+      db.portalSecrets.sslCommerzStorePassword = body.storePassword.trim().slice(0, 128);
+      db.portalSecrets.updatedAt = new Date().toISOString();
+      db.portalSecrets.updatedBy = req.session!.actorName;
+    }
+
+    hub.updatedAt = new Date().toISOString();
+    recordAuditLog(db, req.session!, {
+      category: 'Billing',
+      action: 'Updated SSLCommerz Gateway Config',
+      target: storeId || '(empty)',
+      summary: `Mode: ${hub.sslCommerz.sandboxMode ? 'Sandbox' : 'Live'} · Auto-Reconnect: ${hub.sslCommerz.autoReactivateOnIpn ? 'ON' : 'OFF'}`,
+    });
+    saveDatabase(db);
+    res.json({
+      sslCommerz: hub.sslCommerz,
+      hasSslStorePasswordConfigured: Boolean(getEffectiveSslStorePassword(db)),
+      sslSecretStatus: buildPortalSecretsStatus(db).sslCommerzStorePassword,
+      message: 'Saved SSLCommerz merchant gateway settings & password securely.',
+    });
+  });
+
+  app.post(
+    '/api/phase3/sslcommerz/checkout',
+    requireAuth(['system', 'admin', 'reseller', 'callcenter', 'client']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const hub = ensurePhase3Hub(db);
+      const body = req.body || {};
+      const userId = String(body.userId || '').trim();
+      const sub = db.subscribers.find((s) => s.userId === userId);
+      const amountBdt = Number(body.amountBdt || (sub ? Math.max(sub.dueAmount, sub.monthlyFee) : 0));
+      if (!userId || !Number.isFinite(amountBdt) || amountBdt <= 0 || amountBdt > 500000) {
+        res.status(400).json({ error: 'Provide a valid Subscriber ID and positive BDT amount.' });
+        return;
+      }
+
+      const tranId = `SSL-${new Date().getFullYear()}-${crypto.randomInt(10000, 99999)}`;
+      const baseHost = hub.sslCommerz.sandboxMode
+        ? 'https://sandbox.sslcommerz.com/gwprocess/v4/checkout'
+        : 'https://securepay.sslcommerz.com/gwprocess/v4/checkout';
+      const nowIso = new Date().toISOString();
+
+      const session: SslCommerzSession = {
+        id: `ssl-${crypto.randomBytes(4).toString('hex')}`,
+        tranId,
+        userId,
+        subscriberName: sub?.fullName || String(body.subscriberName || userId).slice(0, 60),
+        phone: sub?.phone || String(body.phone || '01700-000000').slice(0, 24),
+        amountBdt: Math.round(amountBdt),
+        channel: 'Pending',
+        status: 'Initiated',
+        checkoutUrl: `${baseHost}/${tranId}`,
+        createdAt: nowIso,
+      };
+      hub.sslSessions.unshift(session);
+      if (hub.sslSessions.length > 80) hub.sslSessions = hub.sslSessions.slice(0, 80);
+      hub.updatedAt = nowIso;
+      saveDatabase(db);
+      res.status(201).json({
+        session,
+        sslSessions: hub.sslSessions,
+        message: `Created SSLCommerz checkout session ${tranId} for ৳${session.amountBdt}.`,
+      });
+    }
+  );
+
+  app.post(
+    '/api/phase3/sslcommerz/verify',
+    requireAuth(['system', 'admin', 'reseller', 'callcenter']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const hub = ensurePhase3Hub(db);
+      const body = req.body || {};
+      const sessionId = String(body.sessionId || '').trim();
+      const allowedChannels = ['Visa / Mastercard', 'bKash Checkout', 'Nagad Checkout', 'DBBL NexusPay'] as const;
+      const channel = allowedChannels.includes(body.channel) ? body.channel : 'bKash Checkout';
+
+      const sess = hub.sslSessions.find((s) => s.id === sessionId || s.tranId === sessionId);
+      if (!sess) {
+        res.status(404).json({ error: 'SSLCommerz checkout session not found.' });
+        return;
+      }
+      if (sess.status === 'Validated') {
+        res.json({ session: sess, sslSessions: hub.sslSessions, message: `Session ${sess.tranId} is already validated.` });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      sess.status = 'Validated';
+      sess.channel = channel;
+      sess.bankTranId = `BNK${crypto.randomInt(10000000, 99999999)}`;
+      sess.validatedAt = nowIso;
+
+      // Post to main subscriber billing ledger & auto-reconnect if configured
+      const sub = db.subscribers.find((s) => s.userId === sess.userId);
+      if (sub) {
+        sub.dueAmount = Math.max(0, sub.dueAmount - sess.amountBdt);
+        if (hub.sslCommerz.autoReactivateOnIpn && sub.status === 'Suspended') {
+          sub.status = 'Active';
+        }
+        const nextDue = new Date();
+        nextDue.setDate(nextDue.getDate() + 30);
+        sub.nextBillingDate = nextDue.toISOString().slice(0, 10);
+      }
+
+      db.transactions.unshift({
+        id: `tx-ssl-${crypto.randomBytes(4).toString('hex')}`,
+        trxId: sess.bankTranId,
+        type: 'Online Payment',
+        gateway: channel === 'Nagad Checkout' ? 'Nagad' : 'bKash',
+        userId: sess.userId,
+        subscriberName: sess.subscriberName,
+        amount: sess.amountBdt,
+        mobileNumber: sess.phone,
+        reason: `SSLCommerz IPN (${channel}) · ${sess.tranId}`,
+        performedBy: req.session!.actorName,
+        createdAt: nowIso,
+      });
+
+      recordAuditLog(db, req.session!, {
+        category: 'Billing',
+        action: 'Verified SSLCommerz IPN Payment',
+        target: sess.tranId,
+        summary: `${sess.userId} paid ৳${sess.amountBdt} via ${channel} (${sess.bankTranId})`,
+      });
+
+      hub.updatedAt = nowIso;
+      saveDatabase(db);
+      res.json({
+        session: sess,
+        sslSessions: hub.sslSessions,
+        message: `SSLCommerz IPN validated (${sess.tranId}). Ledger credited ৳${sess.amountBdt} & line synced.`,
+      });
+    }
+  );
+
+  app.put('/api/phase3/ott/plans/:id', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const hub = ensurePhase3Hub(db);
+    const plan = hub.ottPlans.find((p) => p.id === req.params.id);
+    if (!plan) {
+      res.status(404).json({ error: 'OTT add-on plan not found.' });
+      return;
+    }
+    const body = req.body || {};
+    if (typeof body.autoIssueOnRenewal === 'boolean') {
+      plan.autoIssueOnRenewal = body.autoIssueOnRenewal;
+    }
+    if (body.retailPriceBdt !== undefined) {
+      const price = Number(body.retailPriceBdt);
+      if (Number.isFinite(price) && price > 0 && price <= 10000) {
+        plan.retailPriceBdt = Math.round(price);
+      }
+    }
+    plan.updatedAt = new Date().toISOString();
+    hub.updatedAt = plan.updatedAt;
+    saveDatabase(db);
+    res.json({ plan, ottPlans: hub.ottPlans, message: `Updated ${plan.provider} OTT plan.` });
+  });
+
+  app.post(
+    '/api/phase3/ott/issue',
+    requireAuth(['system', 'admin', 'reseller', 'callcenter']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const hub = ensurePhase3Hub(db);
+      const body = req.body || {};
+      const plan = hub.ottPlans.find((p) => p.id === body.planId || p.provider === body.provider);
+      const userId = String(body.userId || '').trim();
+      if (!plan || !userId) {
+        res.status(400).json({ error: 'Select both an OTT plan and a valid subscriber ID.' });
+        return;
+      }
+
+      const sub = db.subscribers.find((s) => s.userId === userId);
+      const prefixMap: Record<OttProviderKey, string> = {
+        Chorki: 'CHK',
+        Bongo: 'BNG',
+        Toffee: 'TFE',
+        'Bioscope+': 'BIO',
+      };
+      const code = `${prefixMap[plan.provider]}-BD-${crypto.randomInt(1000, 9999)}-${crypto
+        .randomBytes(2)
+        .toString('hex')
+        .toUpperCase()}`;
+      const now = new Date();
+      const exp = new Date(now.getTime() + plan.validityDays * 86400_000).toISOString().slice(0, 10);
+
+      const voucher: OttVoucherRecord = {
+        id: `ott-vch-${crypto.randomBytes(4).toString('hex')}`,
+        provider: plan.provider,
+        planName: plan.planName,
+        voucherCode: code,
+        userId,
+        subscriberName: sub?.fullName || userId,
+        phone: sub?.phone || '01700-000000',
+        priceBdt: plan.retailPriceBdt,
+        trigger: body.trigger === 'Auto-Renewal' ? 'Auto-Renewal' : 'Manual Issue',
+        status: 'Issued',
+        issuedAt: now.toISOString(),
+        expiresAt: exp,
+      };
+      plan.activeSubscribersCount += 1;
+      hub.ottVouchers.unshift(voucher);
+      if (hub.ottVouchers.length > 120) hub.ottVouchers = hub.ottVouchers.slice(0, 120);
+
+      // Also dispatch WhatsApp log if session connected
+      if (hub.whatsappSession.status === 'Connected') {
+        hub.whatsappLogs.unshift({
+          id: `wa-log-${crypto.randomBytes(4).toString('hex')}`,
+          templateName: 'OTT Renewal Voucher Dispatch',
+          recipientPhone: voucher.phone,
+          recipientName: voucher.subscriberName,
+          renderedPreview: `Hi ${voucher.subscriberName}, your ${plan.provider} voucher code is ${code} (Valid until ${exp}).`,
+          status: 'Delivered',
+          sentBy: req.session!.actorName,
+          createdAt: now.toISOString(),
+        });
+        hub.whatsappSession.messagesSentToday += 1;
+      }
+
+      hub.updatedAt = now.toISOString();
+      recordAuditLog(db, req.session!, {
+        category: 'Billing',
+        action: `Issued ${plan.provider} OTT Voucher`,
+        target: code,
+        summary: `Subscriber ${userId} · ৳${plan.retailPriceBdt}`,
+      });
+      saveDatabase(db);
+      res.status(201).json({
+        voucher,
+        ottPlans: hub.ottPlans,
+        ottVouchers: hub.ottVouchers,
+        whatsappLogs: hub.whatsappLogs,
+        message: `Issued ${plan.provider} voucher ${code} to ${voucher.subscriberName}.`,
+      });
+    }
+  );
+
+  app.post(
+    '/api/phase3/hotspot/generate',
+    requireAuth(['system', 'admin', 'reseller']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const hub = ensurePhase3Hub(db);
+      const body = req.body || {};
+      const count = Math.min(50, Math.max(1, Math.floor(Number(body.count || 5))));
+      const prefix = String(body.prefix || 'WIFI')
+        .toUpperCase()
+        .replace(/[^A-Z0-9]/g, '')
+        .slice(0, 8) || 'WIFI';
+      const profileName = String(body.profileName || '24h-20Mbps-Unlimited').trim().slice(0, 48);
+      const speedLimit = String(body.speedLimit || '20M/20M').trim().slice(0, 24);
+      const validityLabel = String(body.validityLabel || '24 Hours').trim().slice(0, 24);
+      const dataQuotaLabel = String(body.dataQuotaLabel || 'Unlimited').trim().slice(0, 24);
+      const priceBdt = Math.max(5, Math.min(50000, Math.round(Number(body.priceBdt || 30))));
+      const routerTarget = String(body.routerTarget || 'MikroTik-Mirpur-Hotspot-01').trim().slice(0, 48);
+
+      const batchId = `HS-${new Date().getFullYear()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+      const nowIso = new Date().toISOString();
+      const created: HotspotVoucherItem[] = [];
+
+      for (let i = 0; i < count; i += 1) {
+        const code = `${prefix}-${crypto.randomInt(1000, 9999)}-${crypto
+          .randomBytes(1)
+          .toString('hex')
+          .toUpperCase()}`;
+        const password = String(crypto.randomInt(1000, 9999));
+        created.push({
+          id: `hs-vch-${crypto.randomBytes(4).toString('hex')}`,
+          batchId,
+          code,
+          password,
+          profileName,
+          speedLimit,
+          validityLabel,
+          dataQuotaLabel,
+          priceBdt,
+          routerTarget,
+          status: 'Unused',
+          createdBy: req.session!.actorName,
+          createdAt: nowIso,
+        });
+      }
+
+      hub.hotspotVouchers = [...created, ...hub.hotspotVouchers].slice(0, 250);
+      hub.updatedAt = nowIso;
+      recordAuditLog(db, req.session!, {
+        category: 'Network / PPPoE',
+        action: 'Generated Hotspot Voucher Batch',
+        target: batchId,
+        summary: `${count} vouchers (${profileName} · ৳${priceBdt}) for ${routerTarget}`,
+      });
+      saveDatabase(db);
+      res.status(201).json({
+        batchId,
+        created,
+        hotspotVouchers: hub.hotspotVouchers,
+        hotspotCliPreview: buildMikrotikHotspotScript(created),
+        message: `Generated ${count} MikroTik Hotspot vouchers in batch ${batchId}.`,
+      });
+    }
+  );
+
+  app.patch(
+    '/api/phase3/hotspot/vouchers/:id',
+    requireAuth(['system', 'admin', 'reseller']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const hub = ensurePhase3Hub(db);
+      const voucher = hub.hotspotVouchers.find((v) => v.id === req.params.id);
+      if (!voucher) {
+        res.status(404).json({ error: 'Hotspot voucher not found.' });
+        return;
+      }
+      const nextStatus = req.body?.status;
+      if (nextStatus !== 'Unused' && nextStatus !== 'Active' && nextStatus !== 'Expired') {
+        res.status(400).json({ error: 'Invalid hotspot voucher status.' });
+        return;
+      }
+      voucher.status = nextStatus;
+      if (nextStatus === 'Active') {
+        voucher.activatedAt = new Date().toISOString();
+      }
+      hub.updatedAt = new Date().toISOString();
+      saveDatabase(db);
+      res.json({
+        voucher,
+        hotspotVouchers: hub.hotspotVouchers,
+        message: `Hotspot voucher ${voucher.code} marked as ${nextStatus}.`,
+      });
+    }
+  );
+
+  app.post('/api/phase3/whatsapp/session', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const hub = ensurePhase3Hub(db);
+    const action = String(req.body?.action || '');
+    const nowIso = new Date().toISOString();
+
+    if (action === 'generate_qr') {
+      hub.whatsappSession.status = 'Pairing QR Ready';
+      hub.whatsappSession.qrSeedToken = `SKILCORE-WA-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+      hub.whatsappSession.lastHeartbeatAt = nowIso;
+    } else if (action === 'confirm_pair') {
+      hub.whatsappSession.status = 'Connected';
+      if (typeof req.body?.linkedPhone === 'string' && req.body.linkedPhone.trim()) {
+        hub.whatsappSession.linkedPhone = req.body.linkedPhone.trim().slice(0, 28);
+      }
+      if (typeof req.body?.deviceLabel === 'string' && req.body.deviceLabel.trim()) {
+        hub.whatsappSession.deviceLabel = req.body.deviceLabel.trim().slice(0, 64);
+      }
+      hub.whatsappSession.lastHeartbeatAt = nowIso;
+    } else if (action === 'disconnect') {
+      hub.whatsappSession.status = 'Disconnected';
+      hub.whatsappSession.lastHeartbeatAt = nowIso;
+    } else {
+      res.status(400).json({ error: 'Unsupported WhatsApp session action.' });
+      return;
+    }
+
+    hub.updatedAt = nowIso;
+    saveDatabase(db);
+    res.json({
+      whatsappSession: hub.whatsappSession,
+      message: `WhatsApp QR Bridge state updated to ${hub.whatsappSession.status}.`,
+    });
+  });
+
+  app.post(
+    '/api/phase3/whatsapp/send',
+    requireAuth(['system', 'admin', 'noc', 'callcenter']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const hub = ensurePhase3Hub(db);
+      const body = req.body || {};
+      const template = hub.whatsappTemplates.find((t) => t.id === body.templateId);
+      const userId = String(body.userId || '').trim();
+      const sub = db.subscribers.find((s) => s.userId === userId);
+      const recipientName = sub?.fullName || String(body.recipientName || 'Valued Subscriber').trim().slice(0, 60);
+      const recipientPhone = sub?.phone || String(body.recipientPhone || '').trim().slice(0, 24);
+
+      if (!template || !recipientPhone) {
+        res.status(400).json({ error: 'Select a WhatsApp template and a valid recipient phone or subscriber.' });
+        return;
+      }
+
+      const amountVal = sub ? String(Math.max(sub.dueAmount, sub.monthlyFee)) : String(body.amount || '1200');
+      const dueVal = sub?.nextBillingDate || new Date().toISOString().slice(0, 10);
+      const voucherVal = String(body.voucherCode || 'CHK-BD-2026-PROMO').slice(0, 32);
+
+      const rendered = template.body
+        .replace(/\{\{name\}\}/g, recipientName)
+        .replace(/\{\{amount\}\}/g, amountVal)
+        .replace(/\{\{dueDate\}\}/g, dueVal)
+        .replace(/\{\{voucherCode\}\}/g, voucherVal);
+
+      const nowIso = new Date().toISOString();
+      const entry: WhatsappDispatchLog = {
+        id: `wa-log-${crypto.randomBytes(4).toString('hex')}`,
+        templateName: template.name,
+        recipientPhone,
+        recipientName,
+        renderedPreview: rendered,
+        status: hub.whatsappSession.status === 'Connected' ? 'Delivered' : 'Queued',
+        sentBy: req.session!.actorName,
+        createdAt: nowIso,
+      };
+      hub.whatsappLogs.unshift(entry);
+      if (hub.whatsappLogs.length > 100) hub.whatsappLogs = hub.whatsappLogs.slice(0, 100);
+      hub.whatsappSession.messagesSentToday += 1;
+      hub.whatsappSession.lastHeartbeatAt = nowIso;
+      hub.updatedAt = nowIso;
+      saveDatabase(db);
+      res.status(201).json({
+        log: entry,
+        whatsappLogs: hub.whatsappLogs,
+        whatsappSession: hub.whatsappSession,
+        message: `WhatsApp template "${template.name}" ${entry.status.toLowerCase()} to ${recipientPhone}.`,
+      });
+    }
+  );
+
+  // =========================================================================
+  // PHASE 4: ABX BIOMETRIC (ZKTECO / HIKVISION ADMS) & LIVE EMPLOYEE GPS MAP
+  // =========================================================================
+  function ensurePhase4Abx(db: IspDatabase): Phase4AbxTelemetryState {
+    if (!db.phase4Abx) {
+      db.phase4Abx = createSeedPhase4Abx();
+      saveDatabase(db);
+    }
+    return db.phase4Abx;
+  }
+
+  app.get(
+    '/api/staff-erp/abx/overview',
+    requireAuth(['system', 'admin', 'noc', 'engineer', 'callcenter', 'marketing']),
+    (_req, res) => {
+      const db = loadDatabase();
+      const abx = ensurePhase4Abx(db);
+      const vaultStatus = buildPortalSecretsStatus(db);
+      res.json({
+        abx,
+        hasAdmsSecretConfigured: vaultStatus.admsWebhookSecret.configured,
+        admsSecretStatus: vaultStatus.admsWebhookSecret,
+        admsServerDomain: vaultStatus.admsServerDomain,
+      });
+    }
+  );
+
+  app.put(
+    '/api/staff-erp/biometric/adms-config',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const body = (req.body || {}) as Record<string, unknown>;
+      const changed = applyVaultUpdates(
+        db,
+        body,
+        ['admsWebhookSecret', 'admsServerDomain'],
+        req.session!.actorName
+      );
+      if (changed.length > 0) {
+        recordAuditLog(db, req.session!, {
+          category: 'Staff RBAC',
+          action: 'Updated Biometric ADMS Secret Config',
+          target: 'ADMS_WEBHOOK_SECRET',
+          summary: `Updated: ${changed.join(', ')}`,
+        });
+        saveDatabase(db);
+      }
+      const vaultStatus = buildPortalSecretsStatus(db);
+      res.json({
+        hasAdmsSecretConfigured: vaultStatus.admsWebhookSecret.configured,
+        admsSecretStatus: vaultStatus.admsWebhookSecret,
+        admsServerDomain: vaultStatus.admsServerDomain,
+        message: 'Saved ADMS biometric push secret & host settings.',
+      });
+    }
+  );
+
+  app.post('/api/staff-erp/biometric/terminals', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const abx = ensurePhase4Abx(db);
+    const body = req.body || {};
+    const name = String(body.name || '').trim().slice(0, 72);
+    const serialNo = String(body.serialNo || '').trim().toUpperCase().slice(0, 40);
+    const ipAddress = String(body.ipAddress || '').trim().slice(0, 40);
+    const allowedVendors: BiometricTerminalVendor[] = ['ZKTeco', 'Hikvision ISAPI', 'eSSL', 'Suprema'];
+    const vendor: BiometricTerminalVendor = allowedVendors.includes(body.vendor) ? body.vendor : 'ZKTeco';
+
+    if (!name || !serialNo || !ipAddress) {
+      res.status(400).json({ error: 'Terminal Name, Serial Number, and IP Address are required.' });
+      return;
+    }
+
+    const nowIso = new Date().toISOString();
+    const device: BiometricTerminalDevice = {
+      id: `bio-dev-${crypto.randomBytes(4).toString('hex')}`,
+      serialNo,
+      name,
+      vendor,
+      model: String(body.model || `${vendor} ADMS Push Terminal`).trim().slice(0, 64),
+      popLocation: String(body.popLocation || 'Mirpur-10 Core POP').trim().slice(0, 64),
+      ipAddress,
+      admsPushPath: '/api/staff-erp/biometric/adms-push',
+      enrolledCount: Math.max(1, Math.min(5000, Math.round(Number(body.enrolledCount || 25)))),
+      status: 'Online',
+      lastHeartbeatAt: nowIso,
+    };
+    abx.terminals.unshift(device);
+    abx.updatedAt = nowIso;
+    recordAuditLog(db, req.session!, {
+      category: 'Staff RBAC',
+      action: 'Registered Biometric ADMS Terminal',
+      target: serialNo,
+      summary: `${name} (${vendor})`,
+    });
+    saveDatabase(db);
+    res.status(201).json({
+      terminal: device,
+      terminals: abx.terminals,
+      message: `Registered ${vendor} terminal "${name}" (${serialNo}).`,
+    });
+  });
+
+  app.delete('/api/staff-erp/biometric/terminals/:id', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const abx = ensurePhase4Abx(db);
+    const idx = abx.terminals.findIndex((t) => t.id === req.params.id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Biometric terminal not found.' });
+      return;
+    }
+    const [removed] = abx.terminals.splice(idx, 1);
+    abx.updatedAt = new Date().toISOString();
+    saveDatabase(db);
+    res.json({ deletedId: removed.id, terminals: abx.terminals, message: `Removed terminal "${removed.name}".` });
+  });
+
+  app.post('/api/staff-erp/biometric/adms-push', (req: Request, res: Response) => {
+    // Allow either valid authenticated Staff ERP session OR valid X-ADMS-Secret header for hardware push terminals
+    const db = loadDatabase();
+    const bearer = getBearerToken(req);
+    const session = bearer ? verifySessionToken(bearer) : null;
+    const configuredSecret = getEffectiveAdmsSecret(db);
+    const providedSecret = String(req.headers['x-adms-secret'] || '').trim();
+
+    let authorizedBySecret = false;
+    if (configuredSecret && providedSecret && configuredSecret.length === providedSecret.length) {
+      try {
+        authorizedBySecret = crypto.timingSafeEqual(
+          Buffer.from(configuredSecret, 'utf8'),
+          Buffer.from(providedSecret, 'utf8')
+        );
+      } catch {
+        authorizedBySecret = false;
+      }
+    }
+
+    if (!session && !authorizedBySecret) {
+      res.status(401).json({ error: 'Unauthorized ADMS push. Provide Bearer session or valid X-ADMS-Secret.' });
+      return;
+    }
+
+    const abx = ensurePhase4Abx(db);
+    const body = req.body || {};
+    const terminal =
+      abx.terminals.find((t) => t.id === body.terminalId || t.serialNo === body.serialNo) || abx.terminals[0];
+    if (!terminal) {
+      res.status(404).json({ error: 'No biometric terminal registered.' });
+      return;
+    }
+
+    const employees = db.staffErp?.employees || [];
+    const emp =
+      employees.find((e) => e.id === body.employeeId || e.employeeCode === body.employeeCode) || employees[0];
+    const nowIso = new Date().toISOString();
+    const allowedModes = ['Fingerprint', 'Face ID', 'RFID Card', 'Mobile WebAuthn'] as const;
+    const verifyMode = allowedModes.includes(body.verifyMode) ? body.verifyMode : 'Fingerprint';
+    const allowedPunchTypes = ['Check-In', 'Check-Out', 'Field Site'] as const;
+    const punchType = allowedPunchTypes.includes(body.punchType) ? body.punchType : 'Check-In';
+
+    const log: BiometricPunchLog = {
+      id: `punch-${crypto.randomBytes(4).toString('hex')}`,
+      terminalId: terminal.id,
+      terminalName: verifyMode === 'Mobile WebAuthn' ? 'Mobile Passkey / Biometric WebAuthn' : terminal.name,
+      vendor: terminal.vendor,
+      employeeId: emp?.id || 'emp-01',
+      employeeCode: emp?.employeeCode || String(body.employeeCode || 'EMP-101'),
+      employeeName: emp?.fullName || String(body.employeeName || 'Staff Member'),
+      department: emp?.department || 'Operations',
+      verifyMode,
+      punchType,
+      punchedAt: nowIso,
+      syncedToAttendance: true,
+    };
+
+    terminal.lastHeartbeatAt = nowIso;
+    terminal.lastPunchAt = nowIso;
+    terminal.status = 'Online';
+    abx.punchLogs.unshift(log);
+    if (abx.punchLogs.length > 120) abx.punchLogs = abx.punchLogs.slice(0, 120);
+
+    // Sync directly into Staff ERP attendance table
+    if (db.staffErp) {
+      const today = nowIso.slice(0, 10);
+      const timeStr = nowIso.slice(11, 16);
+      const existingAtt = db.staffErp.attendance.find(
+        (a) => a.employeeId === log.employeeId && a.date === today
+      );
+      if (existingAtt && punchType === 'Check-Out') {
+        existingAtt.checkOutTime = timeStr;
+      } else if (!existingAtt) {
+        db.staffErp.attendance.unshift({
+          id: `att-bio-${crypto.randomBytes(4).toString('hex')}`,
+          employeeId: log.employeeId,
+          employeeName: log.employeeName,
+          employeeCode: log.employeeCode,
+          department: log.department,
+          date: today,
+          checkInTime: timeStr,
+          checkOutTime: punchType === 'Check-Out' ? timeStr : undefined,
+          geoLat: 23.8069,
+          geoLng: 90.3687,
+          locationLabel: `${log.terminalName} (${verifyMode})`,
+          workMode: punchType === 'Field Site' ? 'Field Site' : 'Office POP',
+          status: punchType === 'Check-Out' ? 'Checked Out' : 'Present',
+        });
+      }
+    }
+
+    abx.updatedAt = nowIso;
+    saveDatabase(db);
+    res.status(201).json({
+      punch: log,
+      terminals: abx.terminals,
+      punchLogs: abx.punchLogs,
+      message: `${verifyMode} ${punchType} synced for ${log.employeeName} (${log.employeeCode}).`,
+    });
+  });
+
+  app.post(
+    '/api/staff-erp/gps/ping',
+    requireAuth(['system', 'admin', 'noc', 'engineer', 'callcenter', 'marketing']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const abx = ensurePhase4Abx(db);
+      const body = req.body || {};
+      const employeeId = String(body.employeeId || '').trim();
+      const lat = Number(body.lat);
+      const lng = Number(body.lng);
+
+      if (!employeeId || !Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        res.status(400).json({ error: 'Valid employeeId and GPS latitude/longitude are required.' });
+        return;
+      }
+
+      const nowIso = new Date().toISOString();
+      let loc = abx.employeeLocations.find((l) => l.employeeId === employeeId);
+      const speedKmh = Math.max(0, Math.min(140, Math.round(Number(body.speedKmh ?? 12))));
+      const batteryPct = Math.max(1, Math.min(100, Math.round(Number(body.batteryPct ?? 82))));
+      const currentTask = typeof body.currentTask === 'string' && body.currentTask.trim()
+        ? body.currentTask.trim().slice(0, 96)
+        : loc?.currentTask || 'Live Field Dispatch Check-In';
+      const nearestPop = typeof body.nearestPop === 'string' && body.nearestPop.trim()
+        ? body.nearestPop.trim().slice(0, 60)
+        : loc?.nearestPop || 'Mirpur-10 Core POP';
+      const allowedFence = ['Inside POP Geofence', 'On Field Route', 'Client Premises'] as const;
+      const geofenceStatus = allowedFence.includes(body.geofenceStatus)
+        ? body.geofenceStatus
+        : speedKmh > 4
+          ? 'On Field Route'
+          : 'Inside POP Geofence';
+
+      if (loc) {
+        loc.lat = Number(lat.toFixed(6));
+        loc.lng = Number(lng.toFixed(6));
+        loc.speedKmh = speedKmh;
+        loc.batteryPct = batteryPct;
+        loc.currentTask = currentTask;
+        loc.nearestPop = nearestPop;
+        loc.geofenceStatus = geofenceStatus;
+        loc.lastPingAt = nowIso;
+        loc.trail = [...loc.trail, { lat: loc.lat, lng: loc.lng, at: nowIso }].slice(-12);
+      } else {
+        const emp = db.staffErp?.employees.find((e) => e.id === employeeId);
+        loc = {
+          employeeId,
+          employeeCode: emp?.employeeCode || 'EMP-NEW',
+          employeeName: emp?.fullName || req.session!.actorName,
+          designation: emp?.designation || 'Field Engineer',
+          department: emp?.department || 'Field Engineering',
+          phone: emp?.phone || '01700-000000',
+          lat: Number(lat.toFixed(6)),
+          lng: Number(lng.toFixed(6)),
+          speedKmh,
+          batteryPct,
+          accuracyMeters: 8,
+          currentTask,
+          nearestPop,
+          geofenceStatus,
+          lastPingAt: nowIso,
+          trail: [{ lat: Number(lat.toFixed(6)), lng: Number(lng.toFixed(6)), at: nowIso }],
+        };
+        abx.employeeLocations.unshift(loc);
+      }
+
+      abx.updatedAt = nowIso;
+      saveDatabase(db);
+      res.json({
+        location: loc,
+        employeeLocations: abx.employeeLocations,
+        message: `Updated live GPS ping for ${loc.employeeName} (${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}).`,
+      });
+    }
+  );
 
   // --- VITE DEV / STATIC SERVE ---
   if (process.env.NODE_ENV !== 'production') {

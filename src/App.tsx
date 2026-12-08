@@ -25,10 +25,12 @@ import { BillAdjustModal } from './components/BillAdjustModal';
 import { BillingWebhookCenter } from './components/BillingWebhookCenter';
 import { BtrcComplianceModule } from './components/BtrcComplianceModule';
 import { CandidateInterviewPortal } from './components/CandidateInterviewPortal';
+import { CoreBngZoneManager } from './components/CoreBngZoneManager';
 import { CorporateSlaCertificateModal } from './components/CorporateSlaCertificateModal';
 import { CorporateTunnelsPanel } from './components/CorporateTunnelsPanel';
 import { EnterpriseModules } from './components/EnterpriseModules';
 import { ENTERPRISE_NAV_GROUPS, EnterpriseNavKey, EnterpriseSidebar } from './components/EnterpriseSidebar';
+import { ExpressMigrationWizard } from './components/ExpressMigrationWizard';
 import { GisFiberMap } from './components/GisFiberMap';
 import { GlobalQuickSearchDrawer } from './components/GlobalQuickSearchDrawer';
 import { HierarchicalRbacManager } from './components/HierarchicalRbacManager';
@@ -42,10 +44,12 @@ import { FreeAdvancedSuiteHub } from './components/FreeAdvancedSuiteHub';
 import { NationalBackboneConsole } from './components/NationalBackboneConsole';
 import { NationalMultiPopHub } from './components/NationalMultiPopHub';
 import { NetflowTrafficPanel } from './components/NetflowTrafficPanel';
+import { RevenueOmnichannelHub } from './components/RevenueOmnichannelHub';
 import { OltOnuMonitor } from './components/OltOnuMonitor';
 import { PaymentModal } from './components/PaymentModal';
 import { PopPowerPredictiveModule } from './components/PopPowerPredictiveModule';
 import { PortalLoginGate } from './components/PortalLoginGate';
+import { PortalSecretsVaultPanel } from './components/PortalSecretsVaultPanel';
 import { PowerOperationsSuite } from './components/PowerOperationsSuite';
 import { PppoeManager } from './components/PppoeManager';
 import { PublicNetworkStatusPage } from './components/PublicNetworkStatusPage';
@@ -57,6 +61,7 @@ import { AdvancedCarrierSuite } from './components/AdvancedCarrierSuite';
 import { TelcoAdvancedOpsSuite } from './components/TelcoAdvancedOpsSuite';
 import { RecruitmentAdminDashboard } from './components/RecruitmentAdminDashboard';
 import { ResellerStaffPortal } from './components/ResellerStaffPortal';
+import { StaffErpPortal } from './components/StaffErpPortal';
 import { MikrotikRouterPoolManager } from './components/MikrotikRouterPoolManager';
 import { MultiRouterHealthGrid } from './components/MultiRouterHealthGrid';
 import { SubscriberModal } from './components/SubscriberModal';
@@ -99,6 +104,7 @@ import {
   isPublicShowcasePath,
   isPublicStatusPath,
   isSecretSettingsPath,
+  isStaffErpPath,
   parsePortalFromPath,
   parseUserIdFromSearch,
   PORTAL_META,
@@ -156,6 +162,9 @@ export default function App() {
   );
   const [isInterviewRoute, setIsInterviewRoute] = useState<boolean>(() =>
     isInterviewPath(initialPathname)
+  );
+  const [isStaffErpRoute, setIsStaffErpRoute] = useState<boolean>(() =>
+    isStaffErpPath(initialPathname)
   );
   const initialHasDemoParam =
     typeof window !== 'undefined' && Boolean(new URLSearchParams(window.location.search).get('demo'));
@@ -356,6 +365,7 @@ export default function App() {
         setIsMasterOwnerRoute(true);
         setIsPublicStatusRoute(false);
         setIsInterviewRoute(false);
+        setIsStaffErpRoute(false);
         setIsPublicShowcaseRoute(false);
         return;
       }
@@ -364,6 +374,7 @@ export default function App() {
       if (isPublicStatusPath(pathname)) {
         setIsPublicStatusRoute(true);
         setIsInterviewRoute(false);
+        setIsStaffErpRoute(false);
         setIsPublicShowcaseRoute(false);
         return;
       }
@@ -371,10 +382,18 @@ export default function App() {
 
       if (isInterviewPath(pathname)) {
         setIsInterviewRoute(true);
+        setIsStaffErpRoute(false);
         setIsPublicShowcaseRoute(false);
         return;
       }
       setIsInterviewRoute(false);
+
+      if (isStaffErpPath(pathname)) {
+        setIsStaffErpRoute(true);
+        setIsPublicShowcaseRoute(false);
+        return;
+      }
+      setIsStaffErpRoute(false);
 
       const hasDemoParam = Boolean(new URLSearchParams(window.location.search).get('demo'));
       if (!hasDemoParam && isPublicShowcasePath(pathname) && (!session || pathname === '/showcase' || pathname === '/pricing')) {
@@ -1541,6 +1560,82 @@ export default function App() {
       );
     }
 
+    if (activeNav === 'staff-erp') {
+      return (
+        <StaffErpPortal
+          token={authToken || null}
+          embedded={true}
+          onOpenMasterOwner={() => {
+            pushCustomPath('/master-owner');
+            setIsMasterOwnerRoute(true);
+          }}
+          onNotify={showNotice}
+        />
+      );
+    }
+
+    if (activeNav === 'express-migration' && authToken) {
+      return (
+        <ExpressMigrationWizard
+          token={authToken}
+          portalContext="system"
+          onNotify={showNotice}
+        />
+      );
+    }
+
+    if (activeNav === 'core-bng-zones') {
+      if (!authToken) {
+        return (
+          <div className="rounded-xl border border-slate-800 bg-[#0b1220] p-6 text-sm text-slate-300">
+            Sign in as Head of Operations, System Engineer, or NOC Operator to access Core BNG & Zone Mapping.
+          </div>
+        );
+      }
+      return (
+        <CoreBngZoneManager
+          token={authToken}
+          role={activeRole}
+          onNotify={showNotice}
+        />
+      );
+    }
+
+    if (activeNav === 'revenue-omnichannel') {
+      if (!authToken) {
+        return (
+          <div className="rounded-xl border border-slate-800 bg-[#0b1220] p-6 text-sm text-slate-300">
+            Sign in to access SSLCommerz Checkout, OTT Vouchers, Hotspot Engine & WhatsApp QR Bridge.
+          </div>
+        );
+      }
+      return (
+        <RevenueOmnichannelHub
+          token={authToken}
+          role={activeRole}
+          onNotify={showNotice}
+        />
+      );
+    }
+
+    if (activeNav === 'portal-secrets') {
+      if (!authToken) {
+        return (
+          <div className="rounded-xl border border-slate-800 bg-[#0b1220] p-6 text-sm text-slate-300">
+            Sign in as Head of Operations, System Engineer, or NOC Operator to manage role-scoped Portal Secrets &amp; Gateway Keys.
+          </div>
+        );
+      }
+      return (
+        <PortalSecretsVaultPanel
+          token={authToken}
+          mode="portal"
+          role={activeRole}
+          onNotify={showNotice}
+        />
+      );
+    }
+
     if (activeNav === 'finance-erp') {
       return (
         <IspFinanceErpModule
@@ -2627,6 +2722,11 @@ export default function App() {
           setIsPublicShowcaseRoute(false);
           setIsMasterOwnerRoute(true);
         }}
+        onOpenStaffErp={() => {
+          pushCustomPath('/staff-erp');
+          setIsPublicShowcaseRoute(false);
+          setIsStaffErpRoute(true);
+        }}
         onLaunchDemoSession={(demoSession) => {
           setSession(demoSession);
           if (demoSession.role === 'system' || demoSession.role === 'admin') {
@@ -2641,6 +2741,31 @@ export default function App() {
           );
           void loadWorkspace(demoSession);
         }}
+      />
+    );
+  }
+
+  // Standalone ISP Internal Operations, HR, WebAttendance & CBAS Sequential Approval ERP at /staff-erp
+  if (isStaffErpRoute) {
+    return (
+      <StaffErpPortal
+        token={authToken || null}
+        embedded={false}
+        onBackHome={() => {
+          pushCustomPath('/');
+          setIsStaffErpRoute(false);
+          setIsPublicShowcaseRoute(true);
+        }}
+        onOpenPortalLogin={() => {
+          pushCustomPath('/login');
+          setIsStaffErpRoute(false);
+        }}
+        onOpenMasterOwner={() => {
+          pushCustomPath('/master-owner');
+          setIsStaffErpRoute(false);
+          setIsMasterOwnerRoute(true);
+        }}
+        onNotify={showNotice}
       />
     );
   }

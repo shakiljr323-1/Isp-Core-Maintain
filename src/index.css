@@ -12,6 +12,10 @@
   font-family: var(--font-sans);
 }
 
+.noc-osm-dark-tiles {
+  filter: invert(100%) hue-rotate(180deg) brightness(92%) contrast(90%) saturate(85%);
+}
+
 .leaflet-control-zoom a {
   background-color: #0d1526 !important;
   color: #cbd5e1 !important;
@@ -91,6 +95,192 @@
 }
 ::-webkit-scrollbar-thumb:hover {
   background: #334155;
+}
+
+/* ============================================================================
+   White & Gold Tactile 3D Soft UI / Neumorphism Form System
+   ============================================================================ */
+.neu-gold-shell {
+  color-scheme: light;
+  background: linear-gradient(145deg, #ffffff 0%, #fcfbf7 100%);
+  border-radius: 28px;
+  border: 1px solid rgba(201, 155, 46, 0.42);
+  color: #1c1914;
+  box-shadow:
+    0 28px 70px -22px rgba(2, 6, 23, 0.78),
+    0 0 0 1px rgba(255, 255, 255, 0.85) inset,
+    inset 2px 2px 6px rgba(255, 255, 255, 1),
+    inset -2px -2px 6px rgba(201, 175, 118, 0.22);
+}
+
+.neu-gold-aside {
+  background: linear-gradient(155deg, #ffffff 0%, #fdfbf3 58%, #f6eed8 100%);
+  position: relative;
+}
+
+.neu-gold-raised {
+  background: #ffffff;
+  border-radius: 20px;
+  border: 1px solid rgba(201, 155, 46, 0.2);
+  box-shadow:
+    8px 8px 18px #e4dfd2,
+    -8px -8px 18px #ffffff;
+}
+
+.neu-gold-raised-sm {
+  background: #ffffff;
+  border-radius: 16px;
+  border: 1px solid rgba(201, 155, 46, 0.18);
+  box-shadow:
+    5px 5px 11px #e5dfd2,
+    -5px -5px 11px #ffffff;
+  transition: transform 160ms ease, box-shadow 160ms ease, border-color 160ms ease;
+}
+
+.neu-gold-raised-sm:hover {
+  border-color: rgba(201, 155, 46, 0.45);
+  box-shadow:
+    6px 6px 14px #ddd6c6,
+    -6px -6px 14px #ffffff;
+}
+
+.neu-gold-inset {
+  background: #f8f6f0;
+  border-radius: 18px;
+  border: 1px solid rgba(201, 155, 46, 0.18);
+  box-shadow:
+    inset 5px 5px 10px #dfd9ca,
+    inset -5px -5px 10px #ffffff;
+}
+
+.neu-gold-input {
+  width: 100%;
+  background: #f9f7f2;
+  color: #1c1914;
+  border-radius: 16px;
+  border: 1px solid rgba(201, 155, 46, 0.22);
+  box-shadow:
+    inset 4px 4px 9px #e0dacc,
+    inset -4px -4px 9px #ffffff;
+  transition: box-shadow 160ms ease, border-color 160ms ease, background-color 160ms ease;
+}
+
+.neu-gold-input::placeholder {
+  color: #8c826f;
+}
+
+.neu-gold-input:focus {
+  outline: none;
+  background: #ffffff;
+  border-color: #b9871c;
+  box-shadow:
+    inset 3px 3px 7px #ded7c7,
+    inset -3px -3px 7px #ffffff,
+    0 0 0 3px rgba(201, 155, 46, 0.22);
+}
+
+.neu-gold-input:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.neu-gold-otp {
+  background: #f0ece2;
+  color: #1c1914;
+  border-radius: 16px;
+  border: 1px solid rgba(201, 155, 46, 0.26);
+  box-shadow:
+    inset 4px 4px 9px #d5cdbc,
+    inset -4px -4px 9px #ffffff;
+  transition: box-shadow 150ms ease, border-color 150ms ease, transform 150ms ease;
+}
+
+.neu-gold-otp:focus {
+  outline: none;
+  background: #fffdf8;
+  border-color: #b9871c;
+  transform: translateY(-1px);
+  box-shadow:
+    inset 2px 2px 6px #d6cdba,
+    inset -2px -2px 6px #ffffff,
+    0 0 0 3px rgba(201, 155, 46, 0.26);
+}
+
+.neu-gold-btn {
+  background: linear-gradient(135deg, #ebd074 0%, #d1a133 52%, #b07f19 100%);
+  color: #1a1306;
+  border-radius: 18px;
+  border: 1px solid rgba(168, 118, 16, 0.45);
+  box-shadow:
+    6px 6px 15px rgba(176, 134, 42, 0.34),
+    -5px -5px 12px #ffffff,
+    inset 0 1px 1px rgba(255, 251, 235, 0.78);
+  transition: transform 150ms ease, filter 150ms ease, box-shadow 150ms ease;
+}
+
+.neu-gold-btn:hover:not(:disabled) {
+  filter: brightness(1.04);
+  transform: translateY(-1px);
+  box-shadow:
+    8px 8px 18px rgba(176, 134, 42, 0.4),
+    -5px -5px 14px #ffffff,
+    inset 0 1px 1px rgba(255, 251, 235, 0.88);
+}
+
+.neu-gold-btn:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow:
+    inset 4px 4px 10px rgba(130, 92, 14, 0.42),
+    inset -3px -3px 8px rgba(255, 238, 180, 0.45);
+}
+
+.neu-gold-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.neu-gold-btn-secondary {
+  background: #f7f4ec;
+  color: #2c261c;
+  border-radius: 16px;
+  border: 1px solid rgba(201, 155, 46, 0.34);
+  box-shadow:
+    5px 5px 12px #d8d0c0,
+    -5px -5px 12px #ffffff;
+  transition: transform 150ms ease, box-shadow 150ms ease, border-color 150ms ease, color 150ms ease;
+}
+
+.neu-gold-btn-secondary:hover:not(:disabled) {
+  border-color: #b9871c;
+  color: #7c560d;
+  transform: translateY(-1px);
+}
+
+.neu-gold-btn-secondary:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow:
+    inset 3px 3px 7px #d5cdbc,
+    inset -3px -3px 7px #ffffff;
+}
+
+.neu-gold-crest {
+  background: linear-gradient(145deg, #fffdf8 0%, #efe6d1 100%);
+  border: 1px solid rgba(201, 155, 46, 0.38);
+  box-shadow:
+    7px 7px 16px #d5ccb9,
+    -7px -7px 16px #ffffff,
+    inset 1px 1px 2px rgba(255, 255, 255, 0.9);
+}
+
+.neu-gold-divider {
+  height: 1px;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(201, 155, 46, 0.35) 22%,
+    rgba(201, 155, 46, 0.35) 78%,
+    transparent 100%
+  );
 }
 
 @media print {

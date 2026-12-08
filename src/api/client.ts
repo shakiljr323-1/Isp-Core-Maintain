@@ -133,6 +133,42 @@ import {
   WhatsappReminderLog,
   WholesalePartnerLink,
   WorkspaceData,
+  ApprovalChainStepConfig,
+  ErpApprovalRequest,
+  ErpAttendanceRecord,
+  ErpDailyWorkLog,
+  ErpDisbursementChannel,
+  ErpEmployeeLedgerEntry,
+  ErpInstallationTask,
+  ErpLeaveRequest,
+  ErpVoucherType,
+  ExpressMigrationState,
+  MigrationDeltaLogEntry,
+  MigrationRollbackEvent,
+  MigrationVendorType,
+  BngDeploymentTopology,
+  BngMappedZone,
+  BngZoneCategory,
+  CoreBngRouterNode,
+  CoreBngVendor,
+  BiometricPunchLog,
+  BiometricTerminalDevice,
+  BiometricTerminalVendor,
+  EmployeeGpsLocation,
+  HotspotVoucherItem,
+  OttAddonPlan,
+  OttVoucherRecord,
+  Phase3RevenueHubState,
+  Phase4AbxTelemetryState,
+  PortalSecretFieldStatus,
+  PortalSecretsStatusSnapshot,
+  SslCommerzConfig,
+  SslCommerzSession,
+  StaffErpWorkspacePayload,
+  TenantCoreModuleKey,
+  TenantLicensingProfile,
+  WhatsappDispatchLog,
+  WhatsappQrSession,
 } from '../types';
 
 export interface AuthSession {
@@ -3056,7 +3092,631 @@ export const masterOwnerApi = {
       { method: 'PATCH', body: JSON.stringify(payload) },
       token
     ),
+
+  // --- PER-TENANT LICENSING SWITCHBOARD & CUSTOMIZABLE APPROVAL CHAIN BUILDER ---
+  getTenantLicensing: (token: string) =>
+    apiFetch<{
+      activeTenantId: string;
+      moduleCatalog: Record<TenantCoreModuleKey, { label: string; monthlyBdt: number; desc: string }>;
+      profiles: Record<string, TenantLicensingProfile>;
+    }>('/api/master-owner/tenant-licensing', {}, token),
+
+  updateTenantLicensing: (
+    token: string,
+    tenantId: string,
+    payload: {
+      modules?: Record<TenantCoreModuleKey, boolean>;
+      approvalChain?: ApprovalChainStepConfig[];
+      syncMonthlyFee?: boolean;
+    }
+  ) =>
+    apiFetch<{ profile: TenantLicensingProfile; tenant: TenantOrganization; message: string }>(
+      `/api/master-owner/tenants/${encodeURIComponent(tenantId)}/licensing`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
 };
+
+export const staffErpApi = {
+  createDemoSession: () =>
+    apiFetch<{ token: string; role: PortalRole; actorId: string; actorName: string; employeeCode: string }>(
+      '/api/staff-erp/demo-session',
+      { method: 'POST' }
+    ),
+
+  getWorkspace: (token: string) =>
+    apiFetch<StaffErpWorkspacePayload>('/api/staff-erp/workspace', {}, token),
+
+  checkIn: (
+    token: string,
+    payload: { employeeId: string; geoLat: number; geoLng: number; locationLabel: string; workMode: 'Office POP' | 'Field Site' }
+  ) =>
+    apiFetch<{ record: ErpAttendanceRecord; message: string }>(
+      '/api/staff-erp/attendance/check-in',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  checkOut: (token: string, employeeId: string) =>
+    apiFetch<{ record: ErpAttendanceRecord; message: string }>(
+      '/api/staff-erp/attendance/check-out',
+      { method: 'POST', body: JSON.stringify({ employeeId }) },
+      token
+    ),
+
+  createWorkLog: (
+    token: string,
+    payload: { employeeId: string; date: string; summary: string; tasksCompleted: string; hoursSpent: number }
+  ) =>
+    apiFetch<{ workLog: ErpDailyWorkLog; message: string }>(
+      '/api/staff-erp/work-logs',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  verifyWorkLog: (token: string, id: string, payload: { verifierName: string; remarks: string }) =>
+    apiFetch<{ workLog: ErpDailyWorkLog; message: string }>(
+      `/api/staff-erp/work-logs/${encodeURIComponent(id)}/verify`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+
+  createLeave: (
+    token: string,
+    payload: {
+      employeeId: string;
+      leaveType: ErpLeaveRequest['leaveType'];
+      fromDate: string;
+      toDate: string;
+      reason: string;
+    }
+  ) =>
+    apiFetch<{ leave: ErpLeaveRequest; message: string }>(
+      '/api/staff-erp/leaves',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  decideLeave: (token: string, id: string, status: 'Approved' | 'Declined', decidedBy: string) =>
+    apiFetch<{ leave: ErpLeaveRequest; message: string }>(
+      `/api/staff-erp/leaves/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify({ status, decidedBy }) },
+      token
+    ),
+
+  createInstallation: (
+    token: string,
+    payload: Partial<ErpInstallationTask> & { subscriberName: string; address: string }
+  ) =>
+    apiFetch<{ installation: ErpInstallationTask; message: string }>(
+      '/api/staff-erp/installations',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateInstallation: (
+    token: string,
+    id: string,
+    payload: Partial<ErpInstallationTask> & { submitSignOff?: boolean }
+  ) =>
+    apiFetch<{ installation: ErpInstallationTask; approvalRequest?: ErpApprovalRequest; message: string }>(
+      `/api/staff-erp/installations/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+
+  createApprovalRequest: (
+    token: string,
+    payload: {
+      voucherType: ErpVoucherType;
+      title: string;
+      description: string;
+      employeeId: string;
+      requestedAmountBdt: number;
+      attachmentRef?: string;
+      travelFrom?: string;
+      travelTo?: string;
+      distanceKm?: number;
+    }
+  ) =>
+    apiFetch<{ request: ErpApprovalRequest; message: string }>(
+      '/api/staff-erp/requests',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  decideApprovalRequest: (
+    token: string,
+    id: string,
+    payload: {
+      stepIndex?: number;
+      action: 'approve' | 'return' | 'override';
+      approverName: string;
+      remarks?: string;
+      adjustedAmountBdt?: number;
+    }
+  ) =>
+    apiFetch<{ request: ErpApprovalRequest; message: string }>(
+      `/api/staff-erp/requests/${encodeURIComponent(id)}/decide`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  bulkApproveDgm: (token: string, approverName: string) =>
+    apiFetch<{ approvedCount: number; message: string }>(
+      '/api/staff-erp/requests/bulk-approve',
+      { method: 'POST', body: JSON.stringify({ approverName }) },
+      token
+    ),
+
+  disburseRequest: (token: string, id: string, channel: ErpDisbursementChannel, disbursedBy: string) =>
+    apiFetch<{ request: ErpApprovalRequest; ledgerEntry: ErpEmployeeLedgerEntry; message: string }>(
+      `/api/staff-erp/requests/${encodeURIComponent(id)}/disburse`,
+      { method: 'POST', body: JSON.stringify({ channel, disbursedBy }) },
+      token
+    ),
+};
+
+export const migrationApi = {
+  getState: (token: string) =>
+    apiFetch<{ state: ExpressMigrationState }>('/api/migration/state', {}, token),
+
+  updateConfig: (
+    token: string,
+    payload: {
+      ispName?: string;
+      legacyVendor?: MigrationVendorType;
+      currentStep?: 1 | 2 | 3 | 4;
+      legacyRadiusIp?: string;
+      portalRadiusIp?: string;
+      legacyRadiusAuthPort?: number;
+      legacyRadiusAcctPort?: number;
+      toggleChecklistKey?: string;
+    }
+  ) =>
+    apiFetch<{ state: ExpressMigrationState; message: string }>(
+      '/api/migration/config',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  runBulkImport: (
+    token: string,
+    payload: {
+      sourceFormat?: string;
+      csvText?: string;
+      estimatedSubscribers?: number;
+      packagesCount?: number;
+      oltsCount?: number;
+    }
+  ) =>
+    apiFetch<{ state: ExpressMigrationState; message: string }>(
+      '/api/migration/bulk-import',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  captureSnapshot: (token: string) =>
+    apiFetch<{ state: ExpressMigrationState; message: string }>(
+      '/api/migration/snapshot',
+      { method: 'POST', body: JSON.stringify({}) },
+      token
+    ),
+
+  setParallelRun: (token: string, payload: { enabled: boolean; windowDays?: number }) =>
+    apiFetch<{ state: ExpressMigrationState; message: string }>(
+      '/api/migration/parallel-run',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  fixDiscrepancy: (token: string, payload: { discrepancyId?: string; fixAll?: boolean }) =>
+    apiFetch<{ state: ExpressMigrationState; fixedCount: number; message: string }>(
+      '/api/migration/reconcile/fix',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  syncPppoeSessions: (
+    token: string,
+    payload: { sessionId?: string; syncAll?: boolean; routerName?: string }
+  ) =>
+    apiFetch<{ state: ExpressMigrationState; syncedCount: number; message: string }>(
+      '/api/migration/reconcile/pppoe-sync',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  reconcileMfsTransactions: (
+    token: string,
+    payload: { transactionId?: string; syncAll?: boolean; channel?: 'bKash' | 'Nagad' }
+  ) =>
+    apiFetch<{ state: ExpressMigrationState; reconciledCount: number; message: string }>(
+      '/api/migration/reconcile/mfs-sync',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  importLegacyMfsCsv: (token: string, payload: { csvText: string; date?: string }) =>
+    apiFetch<{
+      state: ExpressMigrationState;
+      importedCount: number;
+      duplicatesSkipped: number;
+      message: string;
+    }>(
+      '/api/migration/reconcile/mfs-import',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  runDeltaSync: (token: string, payload?: { sourceLabel?: string; deltaCsv?: string }) =>
+    apiFetch<{ state: ExpressMigrationState; deltaEntry: MigrationDeltaLogEntry; message: string }>(
+      '/api/migration/delta-sync',
+      { method: 'POST', body: JSON.stringify(payload || {}) },
+      token
+    ),
+
+  decommissionLegacy: (token: string) =>
+    apiFetch<{ state: ExpressMigrationState; message: string }>(
+      '/api/migration/decommission',
+      { method: 'POST', body: JSON.stringify({ confirmSignOff: true }) },
+      token
+    ),
+
+  triggerRollback: (token: string, payload: { confirmPhrase: string; reason: string }) =>
+    apiFetch<{ state: ExpressMigrationState; event: MigrationRollbackEvent; message: string }>(
+      '/api/migration/rollback',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  resumeCutover: (token: string, note?: string) =>
+    apiFetch<{ state: ExpressMigrationState; event: MigrationRollbackEvent; message: string }>(
+      '/api/migration/resume-cutover',
+      { method: 'POST', body: JSON.stringify({ note }) },
+      token
+    ),
+};
+
+export const bngApi = {
+  listNodes: (token: string) =>
+    apiFetch<{ nodes: CoreBngRouterNode[] }>('/api/bng/nodes', {}, token),
+
+  createNode: (
+    token: string,
+    payload: {
+      name: string;
+      vendor: CoreBngVendor;
+      model?: string;
+      deploymentTopology: BngDeploymentTopology;
+      mgmtIp: string;
+      nasIdentifier?: string;
+      radiusServerIp?: string;
+      radiusAuthPort?: number;
+      radiusAcctPort?: number;
+      coaPort?: number;
+      wireguardEnabled?: boolean;
+      wireguardTunnelIp?: string;
+      wireguardEndpoint?: string;
+      wireguardListenPort?: number;
+      uplinkInterface?: string;
+      radiusSharedSecret?: string;
+    }
+  ) =>
+    apiFetch<{ node: CoreBngRouterNode; nodes: CoreBngRouterNode[]; message: string }>(
+      '/api/bng/nodes',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateNodeSecret: (
+    token: string,
+    nodeId: string,
+    payload: { radiusSharedSecret?: string; clear?: boolean; wireguardEndpoint?: string }
+  ) =>
+    apiFetch<{ node: CoreBngRouterNode; nodes: CoreBngRouterNode[]; message: string }>(
+      `/api/bng/nodes/${encodeURIComponent(nodeId)}/secret`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteNode: (token: string, id: string) =>
+    apiFetch<{ deletedId: string; nodes: CoreBngRouterNode[]; message: string }>(
+      `/api/bng/nodes/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  addZone: (
+    token: string,
+    nodeId: string,
+    payload: {
+      zoneName: string;
+      category: BngZoneCategory;
+      pppoeServiceName: string;
+      vlanId: number;
+      ipPoolCidr: string;
+      billingOwnerLabel?: string;
+      autoBillingEnabled?: boolean;
+      activeSessions?: number;
+      liveThroughputMbps?: number;
+      monthlyRevenueBdt?: number;
+    }
+  ) =>
+    apiFetch<{ zone: BngMappedZone; node: CoreBngRouterNode; nodes: CoreBngRouterNode[]; message: string }>(
+      `/api/bng/nodes/${encodeURIComponent(nodeId)}/zones`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateZone: (
+    token: string,
+    nodeId: string,
+    zoneId: string,
+    payload: { autoBillingEnabled?: boolean; status?: 'Active' | 'Paused'; billingOwnerLabel?: string }
+  ) =>
+    apiFetch<{ zone: BngMappedZone; node: CoreBngRouterNode; nodes: CoreBngRouterNode[]; message: string }>(
+      `/api/bng/nodes/${encodeURIComponent(nodeId)}/zones/${encodeURIComponent(zoneId)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteZone: (token: string, nodeId: string, zoneId: string) =>
+    apiFetch<{ deletedZoneId: string; node: CoreBngRouterNode; nodes: CoreBngRouterNode[]; message: string }>(
+      `/api/bng/nodes/${encodeURIComponent(nodeId)}/zones/${encodeURIComponent(zoneId)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  getScript: (token: string, nodeId: string) =>
+    apiFetch<{
+      routerId: string;
+      routerName: string;
+      vendor: CoreBngVendor;
+      vpsPublicKey: string;
+      filename: string;
+      language: string;
+      script: string;
+    }>(`/api/bng/nodes/${encodeURIComponent(nodeId)}/script`, {}, token),
+};
+
+export const phase3Api = {
+  getOverview: (token: string) =>
+    apiFetch<{
+      hub: Phase3RevenueHubState;
+      hasSslStorePasswordConfigured: boolean;
+      sslSecretStatus?: PortalSecretFieldStatus;
+      subscribers: Array<{
+        userId: string;
+        fullName: string;
+        phone: string;
+        dueAmount: number;
+        monthlyFee: number;
+        status: string;
+        nextBillingDate: string;
+      }>;
+      hotspotCliPreview: string;
+    }>('/api/phase3/overview', {}, token),
+
+  updateSslConfig: (
+    token: string,
+    payload: Partial<Pick<SslCommerzConfig, 'enabled' | 'storeId' | 'ipnBaseUrl' | 'sandboxMode' | 'autoReactivateOnIpn'>> & {
+      storePassword?: string;
+      clearStorePassword?: boolean;
+    }
+  ) =>
+    apiFetch<{
+      sslCommerz: SslCommerzConfig;
+      hasSslStorePasswordConfigured: boolean;
+      sslSecretStatus?: PortalSecretFieldStatus;
+      message: string;
+    }>('/api/phase3/sslcommerz/config', { method: 'PUT', body: JSON.stringify(payload) }, token),
+
+  createSslCheckout: (
+    token: string,
+    payload: { userId: string; amountBdt?: number; subscriberName?: string; phone?: string }
+  ) =>
+    apiFetch<{
+      session: SslCommerzSession;
+      sslSessions: SslCommerzSession[];
+      message: string;
+    }>('/api/phase3/sslcommerz/checkout', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  verifySslIpn: (
+    token: string,
+    payload: {
+      sessionId: string;
+      channel: 'Visa / Mastercard' | 'bKash Checkout' | 'Nagad Checkout' | 'DBBL NexusPay';
+    }
+  ) =>
+    apiFetch<{
+      session: SslCommerzSession;
+      sslSessions: SslCommerzSession[];
+      message: string;
+    }>('/api/phase3/sslcommerz/verify', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  updateOttPlan: (
+    token: string,
+    planId: string,
+    payload: { autoIssueOnRenewal?: boolean; retailPriceBdt?: number }
+  ) =>
+    apiFetch<{ plan: OttAddonPlan; ottPlans: OttAddonPlan[]; message: string }>(
+      `/api/phase3/ott/plans/${encodeURIComponent(planId)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  issueOttVoucher: (
+    token: string,
+    payload: { planId: string; userId: string; trigger?: 'Auto-Renewal' | 'Manual Issue' }
+  ) =>
+    apiFetch<{
+      voucher: OttVoucherRecord;
+      ottPlans: OttAddonPlan[];
+      ottVouchers: OttVoucherRecord[];
+      whatsappLogs: WhatsappDispatchLog[];
+      message: string;
+    }>('/api/phase3/ott/issue', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  generateHotspotBatch: (
+    token: string,
+    payload: {
+      count: number;
+      prefix: string;
+      profileName: string;
+      speedLimit: string;
+      validityLabel: string;
+      dataQuotaLabel: string;
+      priceBdt: number;
+      routerTarget: string;
+    }
+  ) =>
+    apiFetch<{
+      batchId: string;
+      created: HotspotVoucherItem[];
+      hotspotVouchers: HotspotVoucherItem[];
+      hotspotCliPreview: string;
+      message: string;
+    }>('/api/phase3/hotspot/generate', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  updateHotspotVoucherStatus: (token: string, id: string, status: 'Unused' | 'Active' | 'Expired') =>
+    apiFetch<{
+      voucher: HotspotVoucherItem;
+      hotspotVouchers: HotspotVoucherItem[];
+      message: string;
+    }>(`/api/phase3/hotspot/vouchers/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify({ status }) }, token),
+
+  updateWhatsappSession: (
+    token: string,
+    payload: { action: 'generate_qr' | 'confirm_pair' | 'disconnect'; linkedPhone?: string; deviceLabel?: string }
+  ) =>
+    apiFetch<{ whatsappSession: WhatsappQrSession; message: string }>(
+      '/api/phase3/whatsapp/session',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  sendWhatsappTemplate: (
+    token: string,
+    payload: { templateId: string; userId?: string; recipientName?: string; recipientPhone?: string; voucherCode?: string }
+  ) =>
+    apiFetch<{
+      log: WhatsappDispatchLog;
+      whatsappLogs: WhatsappDispatchLog[];
+      whatsappSession: WhatsappQrSession;
+      message: string;
+    }>('/api/phase3/whatsapp/send', { method: 'POST', body: JSON.stringify(payload) }, token),
+};
+
+export const phase4AbxApi = {
+  getOverview: (token: string) =>
+    apiFetch<{
+      abx: Phase4AbxTelemetryState;
+      hasAdmsSecretConfigured: boolean;
+      admsSecretStatus?: PortalSecretFieldStatus;
+      admsServerDomain?: string;
+    }>('/api/staff-erp/abx/overview', {}, token),
+
+  updateAdmsConfig: (
+    token: string,
+    payload: { admsWebhookSecret?: string; clearAdmsWebhookSecret?: boolean; admsServerDomain?: string }
+  ) =>
+    apiFetch<{
+      hasAdmsSecretConfigured: boolean;
+      admsSecretStatus: PortalSecretFieldStatus;
+      admsServerDomain: string;
+      message: string;
+    }>('/api/staff-erp/biometric/adms-config', { method: 'PUT', body: JSON.stringify(payload) }, token),
+
+  registerTerminal: (
+    token: string,
+    payload: {
+      name: string;
+      serialNo: string;
+      vendor: BiometricTerminalVendor;
+      model?: string;
+      popLocation?: string;
+      ipAddress: string;
+      enrolledCount?: number;
+    }
+  ) =>
+    apiFetch<{ terminal: BiometricTerminalDevice; terminals: BiometricTerminalDevice[]; message: string }>(
+      '/api/staff-erp/biometric/terminals',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteTerminal: (token: string, id: string) =>
+    apiFetch<{ deletedId: string; terminals: BiometricTerminalDevice[]; message: string }>(
+      `/api/staff-erp/biometric/terminals/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  pushBiometricPunch: (
+    token: string,
+    payload: {
+      terminalId?: string;
+      employeeId?: string;
+      verifyMode: 'Fingerprint' | 'Face ID' | 'RFID Card' | 'Mobile WebAuthn';
+      punchType: 'Check-In' | 'Check-Out' | 'Field Site';
+    }
+  ) =>
+    apiFetch<{
+      punch: BiometricPunchLog;
+      terminals: BiometricTerminalDevice[];
+      punchLogs: BiometricPunchLog[];
+      message: string;
+    }>('/api/staff-erp/biometric/adms-push', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  pingEmployeeGps: (
+    token: string,
+    payload: {
+      employeeId: string;
+      lat: number;
+      lng: number;
+      speedKmh?: number;
+      batteryPct?: number;
+      currentTask?: string;
+      nearestPop?: string;
+      geofenceStatus?: 'Inside POP Geofence' | 'On Field Route' | 'Client Premises';
+    }
+  ) =>
+    apiFetch<{
+      location: EmployeeGpsLocation;
+      employeeLocations: EmployeeGpsLocation[];
+      message: string;
+    }>('/api/staff-erp/gps/ping', { method: 'POST', body: JSON.stringify(payload) }, token),
+};
+
+export const portalSecretsApi = {
+  getPortalStatus: (token: string) =>
+    apiFetch<{ status: PortalSecretsStatusSnapshot }>('/api/portal-secrets/status', {}, token),
+
+  updatePortalSecrets: (token: string, payload: Record<string, unknown>) =>
+    apiFetch<{ status: PortalSecretsStatusSnapshot; message: string }>(
+      '/api/portal-secrets',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  getMasterOwnerStatus: (masterToken: string) =>
+    apiFetch<{ status: PortalSecretsStatusSnapshot; sslStoreId: string }>(
+      '/api/master-owner/secrets/status',
+      {},
+      masterToken
+    ),
+
+  updateMasterOwnerSecrets: (masterToken: string, payload: Record<string, unknown>) =>
+    apiFetch<{ status: PortalSecretsStatusSnapshot; sslStoreId: string; message: string }>(
+      '/api/master-owner/secrets',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      masterToken
+    ),
+};
+
+
+
 
 
 

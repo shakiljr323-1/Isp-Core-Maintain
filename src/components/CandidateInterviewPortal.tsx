@@ -17,6 +17,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { ispApi } from '../api/client';
+import { SoftGoldSplitCard } from './SoftGoldSplitCard';
 import {
   CandidateInterviewQuestion,
   InterviewAttempt,
@@ -622,73 +623,107 @@ export const CandidateInterviewPortal: React.FC<CandidateInterviewPortalProps> =
           </button>
         </div>
 
-        <div className="grid gap-6 lg:grid-cols-12">
-          {/* Left: Candidate Details & Access Code Form */}
-          <form
-            onSubmit={(e) => void handleStartAssessment(e)}
-            className="rounded-2xl border border-cyan-500/25 bg-[#0b1220] p-6 space-y-4 lg:col-span-6"
-          >
-            <h2 className="text-base font-bold text-white">Candidate Check-In</h2>
+        <SoftGoldSplitCard
+          crestIcon={<ShieldCheck className="h-5 w-5" />}
+          eyebrow="Sequential Assessment Blueprint"
+          title={`${ROLE_CARDS.find((c) => c.role === targetRole)?.title || 'Technical'} Roadmap`}
+          subtitle="Review your proctored stage sequence and anti-cheat rules before checking in with your single-use HR access code."
+          formHeaderEyebrow="Proctored Candidate Registration"
+          formHeaderTitle="Candidate Check-In"
+          asideExtra={
+            <div className="space-y-3">
+              <div className="space-y-2.5">
+                {previewStagesForSelectedRole.map((st) => (
+                  <div key={st.stageNumber} className="neu-gold-raised-sm p-3.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-[#1a1610]">
+                        Stage {st.stageNumber}: {st.title}
+                      </span>
+                      <span className="font-mono text-[10px] font-semibold text-[#9c6e11] tabular-nums">
+                        {st.durationMinutes} min · Pass {st.passingPct}%
+                      </span>
+                    </div>
+                    <p className="mt-1 text-[11px] text-[#665c4b]">{st.subtitle}</p>
+                  </div>
+                ))}
+              </div>
 
-            <div>
-              <label className="mb-1.5 block font-mono text-[11px] uppercase text-slate-400">
-                Full Name
-              </label>
-              <div className="relative">
-                <UserCheck className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-cyan-400" />
-                <input
-                  type="text"
-                  required
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  placeholder="Enter your full name"
-                  className="w-full rounded-xl border border-slate-700 bg-[#060c18] py-2.5 pl-10 pr-3 text-xs text-white focus:border-cyan-400 focus:outline-none"
-                />
+              <div className="neu-gold-inset p-4 space-y-2 text-xs">
+                <div className="flex items-center gap-2 font-bold text-[#8c6211]">
+                  <ShieldAlert className="h-4 w-4" />
+                  <span>Proctoring &amp; Anti-Cheat Guidelines</span>
+                </div>
+                <ul className="list-disc space-y-1 pl-4 text-[11px] text-[#5c513e]">
+                  <li>Each stage runs on a strict live countdown timer and auto-submits on expiry.</li>
+                  <li>Switching browser tabs triggers an anti-cheat warning logged to your HR scorecard.</li>
+                  <li>All grading executes on the server; CLI tasks are reviewed by Senior System Engineers.</li>
+                </ul>
+              </div>
+            </div>
+          }
+        >
+          <form onSubmit={(e) => void handleStartAssessment(e)} className="space-y-4">
+            <div className="grid gap-3.5 sm:grid-cols-2">
+              <div>
+                <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+                  Full Name
+                </label>
+                <div className="relative">
+                  <UserCheck className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9c6e11]" />
+                  <input
+                    type="text"
+                    required
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Enter your full name"
+                    className="neu-gold-input py-3 pl-10 pr-3.5 text-xs font-medium"
+                  />
+                </div>
+              </div>
+
+              <div>
+                <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+                  Phone Number
+                </label>
+                <div className="relative">
+                  <Phone className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9c6e11]" />
+                  <input
+                    type="tel"
+                    required
+                    value={phone}
+                    onChange={(e) => setPhone(e.target.value)}
+                    placeholder="017XX-XXXXXX"
+                    className="neu-gold-input py-3 pl-10 pr-3.5 font-mono text-xs font-medium tabular-nums"
+                  />
+                </div>
               </div>
             </div>
 
             <div>
-              <label className="mb-1.5 block font-mono text-[11px] uppercase text-slate-400">
-                Phone Number
-              </label>
-              <div className="relative">
-                <Phone className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-cyan-400" />
-                <input
-                  type="tel"
-                  required
-                  value={phone}
-                  onChange={(e) => setPhone(e.target.value)}
-                  placeholder="017XX-XXXXXX"
-                  className="w-full rounded-xl border border-slate-700 bg-[#060c18] py-2.5 pl-10 pr-3 font-mono text-xs text-white focus:border-cyan-400 focus:outline-none"
-                />
-              </div>
-            </div>
-
-            <div>
-              <label className="mb-1.5 block font-mono text-[11px] uppercase text-slate-400">
+              <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
                 One-Time Interview Access Code
               </label>
               <div className="relative">
-                <KeyRound className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-emerald-400" />
+                <KeyRound className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-[#9c6e11]" />
                 <input
                   type="text"
                   required
                   value={accessCode}
                   onChange={(e) => setAccessCode(e.target.value.toUpperCase())}
                   placeholder="e.g. INT-SYS-2026, INT-NOC-2026, INT-SUP-2026"
-                  className="w-full rounded-xl border border-slate-700 bg-[#060c18] py-2.5 pl-10 pr-3 font-mono text-xs uppercase tracking-wider text-emerald-200 focus:border-cyan-400 focus:outline-none"
+                  className="neu-gold-input py-3 pl-10 pr-3.5 font-mono text-xs font-bold uppercase tracking-wider"
                 />
               </div>
-              <p className="mt-1 text-[11px] text-slate-500">
+              <p className="mt-1 text-[11px] text-[#6d6250]">
                 Issued by Head of Operations or System Engineer. Single-use only.
               </p>
             </div>
 
             <div>
-              <label className="mb-1.5 block font-mono text-[11px] uppercase text-slate-400">
+              <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
                 Select Target Position
               </label>
-              <div className="space-y-2">
+              <div className="space-y-2.5">
                 {ROLE_CARDS.map((card) => {
                   const Icon = card.icon;
                   const active = targetRole === card.role;
@@ -697,19 +732,29 @@ export const CandidateInterviewPortal: React.FC<CandidateInterviewPortalProps> =
                       key={card.role}
                       type="button"
                       onClick={() => setTargetRole(card.role)}
-                      className={`flex w-full items-start gap-3 rounded-xl border p-3 text-left transition ${
+                      className={`flex w-full items-start gap-3 rounded-2xl p-3.5 text-left transition ${
                         active
-                          ? 'border-cyan-400 bg-cyan-500/15 text-white'
-                          : 'border-slate-800 bg-[#060c18] text-slate-300 hover:border-slate-700'
+                          ? 'neu-gold-inset border border-[#c99b2e]/65 text-[#1a1610]'
+                          : 'neu-gold-raised-sm text-[#4e4537]'
                       }`}
                     >
-                      <Icon className={`mt-0.5 h-4 w-4 shrink-0 ${active ? 'text-cyan-300' : 'text-slate-500'}`} />
+                      <div
+                        className={`mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-xl ${
+                          active
+                            ? 'bg-gradient-to-br from-[#ebd074] to-[#c99b2e] text-[#1a1306]'
+                            : 'bg-[#ede6d6] text-[#8c6211]'
+                        }`}
+                      >
+                        <Icon className="h-3.5 w-3.5" />
+                      </div>
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold">{card.title}</span>
-                          <span className="font-mono text-[10px] text-cyan-300">{card.stagesCount}</span>
+                          <span className="text-xs font-bold text-[#1a1610]">{card.title}</span>
+                          <span className="font-mono text-[10px] font-semibold text-[#9c6e11]">
+                            {card.stagesCount}
+                          </span>
                         </div>
-                        <div className="mt-0.5 text-[11px] text-slate-400">{card.tagline}</div>
+                        <div className="mt-0.5 text-[11px] text-[#665c4b]">{card.tagline}</div>
                       </div>
                     </button>
                   );
@@ -718,8 +763,8 @@ export const CandidateInterviewPortal: React.FC<CandidateInterviewPortalProps> =
             </div>
 
             {startError && (
-              <div className="flex items-start gap-2 rounded-xl border border-rose-500/40 bg-rose-950/60 p-3 text-xs text-rose-200">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" />
+              <div className="flex items-start gap-2 rounded-2xl border border-[#dc2626]/30 bg-[#fef2f2] p-3 text-xs font-medium text-[#991b1b]">
+                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-[#dc2626]" />
                 <span>{startError}</span>
               </div>
             )}
@@ -727,55 +772,13 @@ export const CandidateInterviewPortal: React.FC<CandidateInterviewPortalProps> =
             <button
               type="submit"
               disabled={starting}
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-gradient-to-r from-cyan-400 to-emerald-400 py-3 text-sm font-bold text-slate-950 hover:brightness-110 disabled:opacity-60"
+              className="neu-gold-btn flex w-full items-center justify-center gap-2 py-3.5 text-sm font-bold"
             >
               <ShieldCheck className="h-4 w-4" />
               <span>{starting ? 'Validating Code & Loading Stage 1...' : 'Begin Proctored Assessment'}</span>
             </button>
           </form>
-
-          {/* Right: Stage Blueprint & Proctoring Rules */}
-          <div className="space-y-4 lg:col-span-6">
-            <div className="rounded-2xl border border-slate-800 bg-[#0b1220] p-6">
-              <div className="font-mono text-[11px] uppercase tracking-wider text-cyan-400">
-                Sequential Assessment Blueprint
-              </div>
-              <h3 className="mt-1 text-base font-bold text-white">
-                {ROLE_CARDS.find((c) => c.role === targetRole)?.title} — Stage Roadmap
-              </h3>
-              <div className="mt-4 space-y-3">
-                {previewStagesForSelectedRole.map((st) => (
-                  <div
-                    key={st.stageNumber}
-                    className="rounded-xl border border-slate-800 bg-[#080d18] p-3.5"
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-100">
-                        Stage {st.stageNumber}: {st.title}
-                      </span>
-                      <span className="font-mono text-[10px] text-cyan-300 tabular-nums">
-                        {st.durationMinutes} min · Pass {st.passingPct}%
-                      </span>
-                    </div>
-                    <p className="mt-1 text-[11px] text-slate-400">{st.subtitle}</p>
-                  </div>
-                ))}
-              </div>
-            </div>
-
-            <div className="rounded-2xl border border-amber-500/30 bg-amber-950/20 p-5 text-xs text-amber-100 space-y-2">
-              <div className="flex items-center gap-2 font-bold text-amber-300">
-                <ShieldAlert className="h-4 w-4" />
-                <span>Proctoring & Anti-Cheat Guidelines</span>
-              </div>
-              <ul className="list-disc space-y-1 pl-5 text-[11px] text-amber-100/85">
-                <li>Each stage runs on a strict live countdown timer and auto-submits when time expires.</li>
-                <li>Switching browser tabs or minimizing this window triggers an automatic anti-cheat warning logged to your HR scorecard.</li>
-                <li>All grading happens securely on the server; CLI sandbox configurations are reviewed by Senior System Engineers.</li>
-              </ul>
-            </div>
-          </div>
-        </div>
+        </SoftGoldSplitCard>
       </div>
     </div>
   );

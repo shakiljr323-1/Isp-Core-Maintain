@@ -95,6 +95,11 @@ export function isPublicShowcasePath(pathname: string): boolean {
   return clean === '/' || clean === '/showcase' || clean === '/pricing';
 }
 
+export function isStaffErpPath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/staff-erp' || clean === '/erp';
+}
+
 export function parsePortalFromPath(pathname: string): PortalRole {
   const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
   if (clean === '/' || clean === '/head' || clean === '/head-ops') {

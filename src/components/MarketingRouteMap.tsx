@@ -25,13 +25,17 @@ interface MarketingRouteMapProps {
 type BaseLayerMode = 'dark' | 'osm' | 'satellite';
 
 const TILE_LAYERS = {
-  dark: {
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
+  darkBase: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri World Dark Gray Canvas',
+  },
+  darkReference: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Labels &copy; Esri',
   },
   osm: {
     url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: '&copy; OpenStreetMap contributors',
+    attribution: '&copy; OpenStreetMap contributors (Dark NOC)',
   },
   satellite: {
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -150,20 +154,28 @@ export const MarketingRouteMap: React.FC<MarketingRouteMapProps> = ({
     };
   }, []);
 
-  // Switch free base tiles
+  // Switch keyless Esri World Dark Gray Canvas, OSM Dark NOC CSS Filter, and Esri Satellite tiles
   useEffect(() => {
     const group = tileLayerRef.current;
     if (!group) return;
     group.clearLayers();
     if (baseLayer === 'dark') {
-      L.tileLayer(TILE_LAYERS.dark.url, {
-        attribution: TILE_LAYERS.dark.attribution,
+      L.tileLayer(TILE_LAYERS.darkBase.url, {
+        attribution: TILE_LAYERS.darkBase.attribution,
         maxZoom: 19,
+        maxNativeZoom: 16,
+      }).addTo(group);
+      L.tileLayer(TILE_LAYERS.darkReference.url, {
+        attribution: TILE_LAYERS.darkReference.attribution,
+        maxZoom: 19,
+        maxNativeZoom: 16,
+        opacity: 0.92,
       }).addTo(group);
     } else if (baseLayer === 'osm') {
       L.tileLayer(TILE_LAYERS.osm.url, {
         attribution: TILE_LAYERS.osm.attribution,
         maxZoom: 19,
+        className: 'noc-osm-dark-tiles',
       }).addTo(group);
     } else {
       L.tileLayer(TILE_LAYERS.satellite.url, {

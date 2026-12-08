@@ -14,6 +14,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { ispApi } from '../api/client';
+import { SoftGoldSplitCard } from './SoftGoldSplitCard';
 import {
   ConnectionOrder,
   FiberCoreColor,
@@ -318,62 +319,81 @@ export const OnboardingWorkflowPanel: React.FC<OnboardingWorkflowPanelProps> = (
 
       {/* STAGE 1: MARKETING PRE-FILL CONNECTION ORDER FORM */}
       {showStage1 && (
-        <section className="rounded-xl border border-slate-800 bg-[#0d1526] p-5">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-2 border-b border-slate-800/80 pb-3">
-            <div className="flex items-center gap-2.5">
-              <PlusCircle className="h-5 w-5 text-cyan-400" />
-              <div>
-                <h3 className="text-base font-semibold text-slate-100">
-                  Stage 1 · Submit New Connection Order
-                </h3>
-                <p className="text-xs text-slate-400">
-                  Required client profile routes immediately to POP Zone Engineer · +1 Converted Sale credited automatically on activation.
-                </p>
-              </div>
-            </div>
-            <span className="font-mono text-xs text-cyan-300">
-              Status on submit: Pending Technical Setup
+        <SoftGoldSplitCard
+          asideColSpan="lg:col-span-4"
+          crestIcon={<PlusCircle className="h-5 w-5" />}
+          eyebrow="Stage 1 · New Connection Intake"
+          title="Submit New Connection Order"
+          subtitle="Required client profile routes immediately to the POP Zone Engineer queue. Converted sale credits automatically on activation."
+          formHeaderEyebrow="Subscriber Onboarding Form"
+          formHeaderTitle="Required Client Profile & Optional KYC"
+          formHeaderRight={
+            <span className="neu-gold-raised-sm px-3 py-1.5 font-mono text-[11px] font-semibold text-[#8c6211]">
+              Pending Technical Setup
             </span>
-          </div>
-
+          }
+          highlights={[
+            {
+              icon: <FileScan className="h-3.5 w-3.5" />,
+              title: 'Auto-OCR NID Intake',
+              description: 'Upload customer NID photo or enter 10–17 digit number for BTRC KYC.',
+            },
+            {
+              icon: <MapPin className="h-3.5 w-3.5" />,
+              title: 'GPS Splitter Dispatch',
+              description: 'Pin house coordinates so the field engineer matches the nearest splitter.',
+            },
+          ]}
+          asideFooter={
+            <p className="text-[11px] leading-relaxed text-[#665c4b]">
+              Submitting creates a <strong className="text-[#8c6211]">Pending Technical Setup</strong> ticket dispatched directly to the POP Zone Engineer queue.
+            </p>
+          }
+        >
           <form onSubmit={handleCreateOrder} className="space-y-5">
             {/* Required Client Details */}
             <div>
-              <div className="mb-2.5 font-mono text-[11px] uppercase tracking-wider text-slate-400">
+              <div className="mb-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#8c6211]">
                 Required Client Profile
               </div>
               <div className="grid gap-3.5 md:grid-cols-3">
-                <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-300">Full Name *</span>
+                <label className="block space-y-1.5">
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5c513e]">
+                    Full Name *
+                  </span>
                   <input
                     type="text"
                     required
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
                     placeholder="e.g. Md. Farhan Kabir"
-                    className="w-full rounded-lg border border-slate-700 bg-[#090f1d] px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="neu-gold-input px-3.5 py-2.5 text-xs font-medium"
                   />
                 </label>
 
-                <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-300">Primary Phone Number *</span>
+                <label className="block space-y-1.5">
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5c513e]">
+                    Primary Phone Number *
+                  </span>
                   <input
                     type="tel"
                     required
                     value={phone}
                     onChange={(e) => setPhone(e.target.value)}
                     placeholder="01711-000000"
-                    className="w-full rounded-lg border border-slate-700 bg-[#090f1d] px-3 py-2 font-mono text-sm text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="neu-gold-input px-3.5 py-2.5 font-mono text-xs font-medium tabular-nums"
                   />
                 </label>
 
-                <label className="block space-y-1">
-                  <span className="text-xs font-medium text-slate-300">Target POP Zone *</span>
+                <label className="block space-y-1.5">
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5c513e]">
+                    Target POP Zone *
+                  </span>
                   <select
                     required
                     value={targetPopId}
                     onChange={(e) => setTargetPopId(e.target.value)}
-                    className="w-full rounded-lg border border-slate-700 bg-[#090f1d] px-3 py-2 text-sm text-slate-100 focus:border-cyan-500 focus:outline-none"
+                    className="neu-gold-input px-3.5 py-2.5 text-xs font-medium"
                   >
                     {popStations.map((pop) => (
                       <option key={pop.id} value={pop.id}>
@@ -383,8 +403,8 @@ export const OnboardingWorkflowPanel: React.FC<OnboardingWorkflowPanelProps> = (
                   </select>
                 </label>
 
-                <label className="block space-y-1 md:col-span-2">
-                  <span className="text-xs font-medium text-slate-300">
+                <label className="block space-y-1.5 md:col-span-2">
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5c513e]">
                     Full Address (House / Road / Area) *
                   </span>
                   <input
@@ -393,18 +413,20 @@ export const OnboardingWorkflowPanel: React.FC<OnboardingWorkflowPanelProps> = (
                     value={fullAddress}
                     onChange={(e) => setFullAddress(e.target.value)}
                     placeholder="House 14, Road 7, Sector 4, Uttara, Dhaka"
-                    className="w-full rounded-lg border border-slate-700 bg-[#090f1d] px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="neu-gold-input px-3.5 py-2.5 text-xs font-medium"
                   />
                 </label>
 
                 <div className="grid grid-cols-2 gap-2.5">
-                  <label className="block space-y-1">
-                    <span className="text-xs font-medium text-slate-300">Bandwidth Package *</span>
+                  <label className="block space-y-1.5">
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[#5c513e]">
+                      Bandwidth Package *
+                    </span>
                     <select
                       required
                       value={packageId}
                       onChange={(e) => handlePackageChange(e.target.value)}
-                      className="w-full rounded-lg border border-slate-700 bg-[#090f1d] px-2.5 py-2 text-sm text-slate-100 focus:border-cyan-500 focus:outline-none"
+                      className="neu-gold-input px-2.5 py-2.5 text-xs font-medium"
                     >
                       {packages.map((pkg) => (
                         <option key={pkg.id} value={pkg.id}>
@@ -413,15 +435,17 @@ export const OnboardingWorkflowPanel: React.FC<OnboardingWorkflowPanelProps> = (
                       ))}
                     </select>
                   </label>
-                  <label className="block space-y-1">
-                    <span className="text-xs font-medium text-slate-300">Monthly Bill (BDT) *</span>
+                  <label className="block space-y-1.5">
+                    <span className="font-mono text-[10px] font-semibold uppercase tracking-[0.06em] text-[#5c513e]">
+                      Monthly Bill (BDT) *
+                    </span>
                     <input
                       type="number"
                       min={100}
                       required
                       value={monthlyBillBdt}
                       onChange={(e) => setMonthlyBillBdt(e.target.value)}
-                      className="w-full rounded-lg border border-slate-700 bg-[#090f1d] px-2.5 py-2 font-mono text-sm text-slate-100 tabular-nums focus:border-cyan-500 focus:outline-none"
+                      className="neu-gold-input px-2.5 py-2.5 font-mono text-xs font-semibold tabular-nums"
                     />
                   </label>
                 </div>
@@ -429,55 +453,61 @@ export const OnboardingWorkflowPanel: React.FC<OnboardingWorkflowPanelProps> = (
             </div>
 
             {/* Optional KYC, NID Auto-OCR & GPS Details */}
-            <div className="border-t border-slate-800/80 pt-4">
-              <div className="mb-2.5 font-mono text-[11px] uppercase tracking-wider text-slate-400">
+            <div className="border-t border-[#c99b2e]/20 pt-4">
+              <div className="mb-2.5 font-mono text-[11px] font-semibold uppercase tracking-wider text-[#8c6211]">
                 Optional KYC · Auto-OCR NID · House GPS Coordinates
               </div>
-              <div className="grid gap-3.5 md:grid-cols-4">
-                <label className="block space-y-1">
-                  <span className="text-xs text-slate-400">Email Address</span>
+              <div className="grid gap-3.5 md:grid-cols-2">
+                <label className="block space-y-1.5">
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5c513e]">
+                    Email Address
+                  </span>
                   <input
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="client@domain.com"
-                    className="w-full rounded-lg border border-slate-700 bg-[#090f1d] px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="neu-gold-input px-3.5 py-2.5 text-xs font-medium"
                   />
                 </label>
 
-                <label className="block space-y-1">
-                  <span className="text-xs text-slate-400">Alternate Phone</span>
+                <label className="block space-y-1.5">
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5c513e]">
+                    Alternate Phone
+                  </span>
                   <input
                     type="tel"
                     value={alternatePhone}
                     onChange={(e) => setAlternatePhone(e.target.value)}
                     placeholder="01819-000000"
-                    className="w-full rounded-lg border border-slate-700 bg-[#090f1d] px-3 py-2 font-mono text-sm text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="neu-gold-input px-3.5 py-2.5 font-mono text-xs font-medium tabular-nums"
                   />
                 </label>
 
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-slate-400">NID Number / Auto-OCR</span>
+                    <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5c513e]">
+                      NID Number / Auto-OCR
+                    </span>
                     {nidOcrVerified && (
-                      <span className="font-mono text-[10px] font-semibold text-emerald-400">
+                      <span className="font-mono text-[10px] font-bold text-[#0f766e]">
                         OCR Verified
                       </span>
                     )}
                   </div>
-                  <div className="flex gap-1.5">
+                  <div className="flex gap-2">
                     <input
                       type="text"
                       value={nidNumber}
                       onChange={(e) => setNidNumber(e.target.value)}
                       placeholder="10–17 digit NID"
-                      className="min-w-0 flex-1 rounded-lg border border-slate-700 bg-[#090f1d] px-2.5 py-2 font-mono text-sm text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                      className="neu-gold-input min-w-0 flex-1 px-3 py-2.5 font-mono text-xs font-medium"
                     />
                     <label
                       title="Upload NID Photo for Auto-OCR"
-                      className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-2 text-xs font-medium text-cyan-300 hover:bg-cyan-500/20"
+                      className="neu-gold-btn-secondary inline-flex cursor-pointer items-center gap-1.5 px-3 py-2 text-xs font-bold shrink-0"
                     >
-                      <FileScan className="h-3.5 w-3.5" />
+                      <FileScan className="h-3.5 w-3.5 text-[#9c6e11]" />
                       <span>OCR</span>
                       <input
                         type="file"
@@ -488,69 +518,70 @@ export const OnboardingWorkflowPanel: React.FC<OnboardingWorkflowPanelProps> = (
                     </label>
                   </div>
                   {nidPhotoName && (
-                    <p className="truncate font-mono text-[10px] text-slate-400">
+                    <p className="truncate font-mono text-[10px] text-[#6d6250]">
                       Attached: {nidPhotoName}
                     </p>
                   )}
                 </div>
 
-                <div className="space-y-1">
+                <div className="space-y-1.5">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs text-slate-400">House GPS Lat / Long</span>
+                    <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5c513e]">
+                      House GPS Lat / Long
+                    </span>
                     <button
                       type="button"
                       onClick={handleCaptureGps}
-                      className="inline-flex items-center gap-1 text-[11px] font-medium text-cyan-400 hover:text-cyan-300"
+                      className="inline-flex items-center gap-1 text-[11px] font-bold text-[#9c6e11] hover:underline"
                     >
                       <MapPin className="h-3 w-3" /> Pin GPS
                     </button>
                   </div>
-                  <div className="grid grid-cols-2 gap-1.5">
+                  <div className="grid grid-cols-2 gap-2">
                     <input
                       type="text"
                       value={latitude}
                       onChange={(e) => setLatitude(e.target.value)}
                       placeholder="23.8103"
-                      className="w-full rounded-lg border border-slate-700 bg-[#090f1d] px-2 py-2 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                      className="neu-gold-input px-3 py-2.5 font-mono text-xs tabular-nums"
                     />
                     <input
                       type="text"
                       value={longitude}
                       onChange={(e) => setLongitude(e.target.value)}
                       placeholder="90.4125"
-                      className="w-full rounded-lg border border-slate-700 bg-[#090f1d] px-2 py-2 font-mono text-xs text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                      className="neu-gold-input px-3 py-2.5 font-mono text-xs tabular-nums"
                     />
                   </div>
                 </div>
 
-                <label className="block space-y-1 md:col-span-4">
-                  <span className="text-xs text-slate-400">Special Remarks for POP Engineer</span>
+                <label className="block space-y-1.5 md:col-span-2">
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-[0.06em] text-[#5c513e]">
+                    Special Remarks for POP Engineer
+                  </span>
                   <input
                     type="text"
                     value={remarks}
                     onChange={(e) => setRemarks(e.target.value)}
                     placeholder="e.g. Call 30 mins before arrival, dual-band Wi-Fi router requested, preferred installation slot 4 PM"
-                    className="w-full rounded-lg border border-slate-700 bg-[#090f1d] px-3 py-2 text-sm text-slate-100 placeholder-slate-500 focus:border-cyan-500 focus:outline-none"
+                    className="neu-gold-input px-3.5 py-2.5 text-xs font-medium"
                   />
                 </label>
               </div>
             </div>
 
-            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-slate-800/80 pt-4">
-              <p className="text-xs text-slate-400">
-                Submitting creates a <strong className="text-amber-300">Pending Technical Setup</strong> ticket and dispatches it to the POP Zone Engineer queue.
-              </p>
+            <div className="flex justify-end border-t border-[#c99b2e]/20 pt-4">
               <button
                 type="submit"
                 disabled={submittingOrder}
-                className="inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-5 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
+                className="neu-gold-btn inline-flex items-center gap-2 px-6 py-3 text-xs font-bold"
               >
                 <PlusCircle className="h-4 w-4" />
-                {submittingOrder ? 'Submitting Order...' : 'Submit New Connection Order'}
+                <span>{submittingOrder ? 'Submitting Order...' : 'Submit New Connection Order'}</span>
               </button>
             </div>
           </form>
-        </section>
+        </SoftGoldSplitCard>
       )}
 
       {/* STAGE 2: POP ENGINEER 1-STEP TECHNICAL ACTIVATION QUEUE */}

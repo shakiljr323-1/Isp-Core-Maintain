@@ -90,13 +90,17 @@ type MapFocus =
 type BaseLayerMode = 'dark' | 'osm' | 'satellite';
 
 const FREE_TILE_LAYERS = {
-  dark: {
-    url: 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-    attribution: '&copy; OpenStreetMap &copy; CARTO',
+  darkBase: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Tiles &copy; Esri World Dark Gray Canvas',
+  },
+  darkReference: {
+    url: 'https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}',
+    attribution: 'Labels &copy; Esri Reference',
   },
   osm: {
     url: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
-    attribution: '&copy; OpenStreetMap contributors',
+    attribution: '&copy; OpenStreetMap contributors (Dark NOC Filter)',
   },
   satelliteImagery: {
     url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
@@ -325,9 +329,16 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
     });
 
     const tileGroup = L.layerGroup().addTo(map);
-    L.tileLayer(FREE_TILE_LAYERS.dark.url, {
-      maxZoom: 19,
-      attribution: FREE_TILE_LAYERS.dark.attribution,
+    L.tileLayer(FREE_TILE_LAYERS.darkBase.url, {
+      maxZoom: 16,
+      maxNativeZoom: 16,
+      attribution: FREE_TILE_LAYERS.darkBase.attribution,
+    }).addTo(tileGroup);
+    L.tileLayer(FREE_TILE_LAYERS.darkReference.url, {
+      maxZoom: 16,
+      maxNativeZoom: 16,
+      attribution: FREE_TILE_LAYERS.darkReference.attribution,
+      opacity: 0.92,
     }).addTo(tileGroup);
 
     const linesLayer = L.layerGroup().addTo(map);
@@ -362,21 +373,29 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
     };
   }, []);
 
-  // Switch tile basemap cleanly (Dark NOC / OSM Street / Esri Satellite Hybrid with Reference Labels)
+  // Switch tile basemap cleanly (Esri Dark Gray Canvas / OSM Dark NOC Filter / Esri Satellite Hybrid)
   useEffect(() => {
     const tileGroup = tileGroupRef.current;
     if (!tileGroup) return;
     tileGroup.clearLayers();
 
     if (baseLayer === 'dark') {
-      L.tileLayer(FREE_TILE_LAYERS.dark.url, {
+      L.tileLayer(FREE_TILE_LAYERS.darkBase.url, {
         maxZoom: 19,
-        attribution: FREE_TILE_LAYERS.dark.attribution,
+        maxNativeZoom: 16,
+        attribution: FREE_TILE_LAYERS.darkBase.attribution,
+      }).addTo(tileGroup);
+      L.tileLayer(FREE_TILE_LAYERS.darkReference.url, {
+        maxZoom: 19,
+        maxNativeZoom: 16,
+        attribution: FREE_TILE_LAYERS.darkReference.attribution,
+        opacity: 0.92,
       }).addTo(tileGroup);
     } else if (baseLayer === 'osm') {
       L.tileLayer(FREE_TILE_LAYERS.osm.url, {
         maxZoom: 19,
         attribution: FREE_TILE_LAYERS.osm.attribution,
+        className: 'noc-osm-dark-tiles',
       }).addTo(tileGroup);
     } else {
       L.tileLayer(FREE_TILE_LAYERS.satelliteImagery.url, {

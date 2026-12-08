@@ -10,6 +10,7 @@ import {
   CreditCard,
   ExternalLink,
   Eye,
+  GitCompare,
   KeyRound,
   Link2,
   Lock,
@@ -37,6 +38,10 @@ import { OwnerFeatureAndRoiPanel } from './IspGrowthOperationsSuite';
 import { MasterOwnerSalesSuite } from './MasterOwnerSalesSuite';
 import { SingleResellerSalesDesk } from './SingleResellerSalesDesk';
 import { DemoLeadsDesk } from './DemoLeadsDesk';
+import { ExpressMigrationWizard } from './ExpressMigrationWizard';
+import { MasterTenantLicensingBuilder } from './MasterTenantLicensingBuilder';
+import { PortalSecretsVaultPanel } from './PortalSecretsVaultPanel';
+import { SoftGoldSplitCard } from './SoftGoldSplitCard';
 import {
   DemoTrialLink,
   FeatureFlagsConfig,
@@ -63,12 +68,14 @@ type OwnerTab =
   | 'demo-leads'
   | 'single-resellers'
   | 'sales-hub'
+  | 'migration'
   | 'licenses'
   | 'demos'
   | 'analytics'
   | 'whitelabel'
   | 'presentation'
-  | 'growth-control';
+  | 'growth-control'
+  | 'secrets-vault';
 
 const PLAN_PRESETS: Record<SaasPlan, { monthlyFeeBdt: number; maxOnuLimit: number; badge: string }> = {
   Starter: { monthlyFeeBdt: 18000, maxOnuLimit: 1000, badge: 'Up to 1,000 ONUs' },
@@ -188,8 +195,9 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
   } | null>(null);
   const [verifying, setVerifying] = useState(false);
 
-  // White-label live preview target
+  // White-label live preview target & modular licensing target
   const [previewTenantId, setPreviewTenantId] = useState<string>('');
+  const [licensingTenantId, setLicensingTenantId] = useState<string>('');
 
   // 7-Day Demo Generator state
   const [demoProspect, setDemoProspect] = useState('');
@@ -636,87 +644,99 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
   if (!session) {
     return (
       <div className="flex min-h-screen flex-col items-center justify-center bg-[#060912] px-4 py-12 text-slate-100">
-        <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#0c1220] p-8 shadow-2xl">
-          <div className="mb-6 flex items-center gap-3">
-            <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-amber-500/30 bg-amber-500/10 text-amber-400">
-              <Shield className="h-5 w-5" />
-            </div>
-            <div>
-              <p className="font-mono text-[11px] uppercase tracking-wider text-amber-400">
-                Restricted Vendor Console · /master-owner
+        <div className="w-full max-w-4xl">
+          <SoftGoldSplitCard
+            crestIcon={<Shield className="h-5 w-5" />}
+            eyebrow="Restricted Vendor Console · /master-owner"
+            title="Software Company Owner"
+            subtitle={
+              authStatus.needsOwnerSetup
+                ? 'First-run security initialization: claim your Software Company Owner master passcode to unlock Multi-Tenant White-Label SaaS management and API Keys Vault.'
+                : 'Authenticate with your Software Company Owner master passcode. This route is strictly isolated and invisible to all ISP/NTTN tenant portals.'
+            }
+            formHeaderEyebrow="Master Owner Authentication"
+            formHeaderTitle={
+              authStatus.needsOwnerSetup
+                ? 'Claim Master Owner Passcode'
+                : 'Unlock Vendor Control Plane'
+            }
+            highlights={[
+              {
+                icon: <KeyRound className="h-3.5 w-3.5" />,
+                title: 'API Keys & Firebase Vault',
+                description: 'Manage Resend, payment gateways, SMS tokens, and Firebase credentials server-side.',
+              },
+              {
+                icon: <Building2 className="h-3.5 w-3.5" />,
+                title: 'Multi-Tenant SaaS Control',
+                description: 'Issue ISP white-label subdomains, anti-piracy license keys & approve reseller orders.',
+              },
+            ]}
+            asideFooter={
+              <p className="text-[11px] text-[#665c4b]">
+                {authStatus.envConfigured
+                  ? 'Protected by MASTER_OWNER_PASSCODE environment secret.'
+                  : 'You can also configure MASTER_OWNER_PASSCODE in server environment secrets.'}
               </p>
-              <h1 className="text-lg font-bold text-white">Software Company Owner</h1>
-            </div>
-          </div>
+            }
+          >
+            {authError && (
+              <div className="mb-4 flex items-center gap-2 rounded-2xl border border-[#dc2626]/30 bg-[#fef2f2] px-3.5 py-2.5 text-xs font-medium text-[#991b1b]">
+                <ShieldAlert className="h-4 w-4 shrink-0 text-[#dc2626]" />
+                <span>{authError}</span>
+              </div>
+            )}
 
-          <p className="mb-6 text-xs leading-relaxed text-slate-400">
-            {authStatus.needsOwnerSetup
-              ? 'First-run security initialization: claim your Software Company Owner master passcode to unlock Multi-Tenant White-Label SaaS management and Anti-Piracy License Keys.'
-              : 'Authenticate with your Software Company Owner master passcode. This route is strictly isolated and invisible to all ISP/NTTN tenant portals.'}
-          </p>
-
-          {authError && (
-            <div className="mb-4 flex items-center gap-2 rounded-lg border border-rose-500/40 bg-rose-950/40 px-3 py-2.5 text-xs text-rose-200">
-              <ShieldAlert className="h-4 w-4 shrink-0 text-rose-400" />
-              <span>{authError}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleOwnerAuthSubmit} className="space-y-4">
-            <div>
-              <label className="mb-1.5 block text-xs font-medium text-slate-300">
-                {authStatus.needsOwnerSetup ? 'Create Master Owner Passcode' : 'Master Owner Passcode'}
-              </label>
-              <input
-                type="password"
-                required
-                minLength={authStatus.needsOwnerSetup ? 6 : 1}
-                value={passcode}
-                onChange={(e) => setPasscode(e.target.value)}
-                placeholder={authStatus.needsOwnerSetup ? 'Minimum 6 characters' : 'Enter master owner passcode'}
-                className="w-full rounded-lg border border-slate-700 bg-[#070b14] px-3.5 py-2.5 font-mono text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
-                autoFocus
-              />
-            </div>
-
-            {authStatus.needsOwnerSetup && (
+            <form onSubmit={handleOwnerAuthSubmit} className="space-y-4">
               <div>
-                <label className="mb-1.5 block text-xs font-medium text-slate-300">
-                  Confirm Master Owner Passcode
+                <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+                  {authStatus.needsOwnerSetup ? 'Create Master Owner Passcode' : 'Master Owner Passcode'}
                 </label>
                 <input
                   type="password"
                   required
-                  minLength={6}
-                  value={confirmPasscode}
-                  onChange={(e) => setConfirmPasscode(e.target.value)}
-                  placeholder="Re-enter passcode"
-                  className="w-full rounded-lg border border-slate-700 bg-[#070b14] px-3.5 py-2.5 font-mono text-sm text-white placeholder-slate-500 focus:border-amber-500 focus:outline-none"
+                  minLength={authStatus.needsOwnerSetup ? 6 : 1}
+                  value={passcode}
+                  onChange={(e) => setPasscode(e.target.value)}
+                  placeholder={authStatus.needsOwnerSetup ? 'Minimum 6 characters' : 'Enter master owner passcode'}
+                  className="neu-gold-input px-4 py-3 font-mono text-sm"
+                  autoFocus
                 />
               </div>
-            )}
 
-            <button
-              type="submit"
-              disabled={authBusy || !authStatus.loaded}
-              className="flex w-full items-center justify-center gap-2 rounded-lg bg-amber-500 px-4 py-2.5 text-sm font-semibold text-slate-950 transition hover:bg-amber-400 disabled:opacity-50"
-            >
-              <Lock className="h-4 w-4" />
-              <span>
-                {authBusy
-                  ? 'Verifying...'
-                  : authStatus.needsOwnerSetup
-                    ? 'Claim Master Owner Passcode'
-                    : 'Unlock Vendor Console'}
-              </span>
-            </button>
-          </form>
+              {authStatus.needsOwnerSetup && (
+                <div>
+                  <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+                    Confirm Master Owner Passcode
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    minLength={6}
+                    value={confirmPasscode}
+                    onChange={(e) => setConfirmPasscode(e.target.value)}
+                    placeholder="Re-enter passcode"
+                    className="neu-gold-input px-4 py-3 font-mono text-sm"
+                  />
+                </div>
+              )}
 
-          <div className="mt-6 border-t border-slate-800/80 pt-4 text-[11px] text-slate-500">
-            {authStatus.envConfigured
-              ? 'Protected by MASTER_OWNER_PASSCODE environment secret.'
-              : 'You can also configure MASTER_OWNER_PASSCODE in server environment secrets.'}
-          </div>
+              <button
+                type="submit"
+                disabled={authBusy || !authStatus.loaded}
+                className="neu-gold-btn flex w-full items-center justify-center gap-2 px-4 py-3.5 text-sm font-bold"
+              >
+                <Lock className="h-4 w-4" />
+                <span>
+                  {authBusy
+                    ? 'Verifying...'
+                    : authStatus.needsOwnerSetup
+                      ? 'Claim Master Owner Passcode'
+                      : 'Unlock Vendor Console'}
+                </span>
+              </button>
+            </form>
+          </SoftGoldSplitCard>
         </div>
       </div>
     );
@@ -797,12 +817,14 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
               { id: 'demo-leads', label: 'Demo Leads & Service Requests', icon: Mail },
               { id: 'single-resellers', label: 'Single Reseller Store', icon: Store },
               { id: 'sales-hub', label: 'Sales CRM, Invoices & Onboarding', icon: TrendingUp },
+              { id: 'migration', label: 'Express Migration Wizard', icon: GitCompare },
               { id: 'licenses', label: 'License Keys & Anti-Piracy', icon: KeyRound },
               { id: 'demos', label: '7-Day Demo Generator', icon: Clock },
               { id: 'analytics', label: 'SaaS Billing & Server Usage', icon: CreditCard },
               { id: 'whitelabel', label: 'White-Label Live Preview', icon: Palette },
               { id: 'presentation', label: 'Company Services & Pitch Deck', icon: Presentation },
               { id: 'growth-control', label: 'Feature Switches & POP ROI', icon: Sliders },
+              { id: 'secrets-vault', label: 'Secrets & Gateways', icon: KeyRound },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -1115,6 +1137,20 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
                           <div className="flex items-center justify-end gap-1.5">
                             <button
                               type="button"
+                              onClick={() => {
+                                setLicensingTenantId(tenant.id);
+                                document
+                                  .getElementById('master-licensing-switchboard')
+                                  ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                              }}
+                              className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1.5 text-[11px] font-medium text-emerald-300 hover:bg-emerald-500/20"
+                              title="Configure modular SaaS add-ons & sequential approval chain"
+                            >
+                              <Sliders className="h-3 w-3" />
+                              <span>Modules &amp; Chain</span>
+                            </button>
+                            <button
+                              type="button"
                               onClick={() => openEditTenantModal(tenant)}
                               className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-900 px-2.5 py-1.5 text-[11px] font-medium text-slate-200 hover:border-slate-500"
                             >
@@ -1146,6 +1182,20 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
                 </tbody>
               </table>
             </div>
+
+            <MasterTenantLicensingBuilder
+              token={session.token}
+              tenants={overview.tenants}
+              activeTenantId={overview.activeTenantId}
+              selectedTenantId={licensingTenantId || overview.activeTenantId || overview.tenants[0]?.id || ''}
+              onSelectTenant={setLicensingTenantId}
+              onSaved={() => {
+                if (session?.token) {
+                  void loadOverview(session.token);
+                }
+              }}
+              onNotify={showNotice}
+            />
           </section>
         )}
 
@@ -2175,6 +2225,15 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
           />
         )}
 
+        {/* EXPRESS ISP MIGRATION WIZARD (PARALLEL RUN, DELTA SYNC & INSTANT ROLLBACK) */}
+        {activeTab === 'migration' && session?.token && (
+          <ExpressMigrationWizard
+            token={session.token}
+            portalContext="master-owner"
+            onNotify={showNotice}
+          />
+        )}
+
         {/* TAB 7: MANUAL FEATURE SWITCHES & POP EXPANSION ROI SIMULATOR (OWNER ONLY) */}
         {activeTab === 'growth-control' && session?.token && growthFlags && (
           <OwnerFeatureAndRoiPanel
@@ -2186,6 +2245,15 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
             onScenariosChanged={async () => {
               await loadGrowthControl(session.token);
             }}
+            onNotify={showNotice}
+          />
+        )}
+
+        {/* TAB 9: MASTER SECRETS & GATEWAY CREDENTIALS VAULT */}
+        {activeTab === 'secrets-vault' && session?.token && (
+          <PortalSecretsVaultPanel
+            token={session.token}
+            mode="master-owner"
             onNotify={showNotice}
           />
         )}

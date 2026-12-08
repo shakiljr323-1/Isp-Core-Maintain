@@ -376,9 +376,11 @@ export interface SingleResellerOrder {
 }
 
 export type DemoServiceInterest =
+  | 'Full Enterprise OSS/BSS + ERP Suite'
   | 'Full Enterprise OSS/BSS Suite'
   | 'Standalone MAC/POP Reseller Portal'
   | 'Custom FTTx Fiber GIS Mapping Service'
+  | 'ISP Internal HR, Installation & CBAS Accounting ERP'
   | 'Hybrid AI + Human 16xxx Cloud PBX'
   | 'Multi-MikroTik & Juniper Core Automation';
 
@@ -1103,6 +1105,13 @@ export interface IspDatabase {
   resellerLinemen: ResellerLinemanAccount[];
   singleResellerOrders?: SingleResellerOrder[];
   demoAccessRequests?: DemoAccessRequest[];
+  tenantLicensingProfiles?: Record<string, TenantLicensingProfile>;
+  staffErp?: StaffErpState;
+  expressMigration?: ExpressMigrationState;
+  coreBngNodes?: CoreBngRouterNode[];
+  phase3Hub?: Phase3RevenueHubState;
+  phase4Abx?: Phase4AbxTelemetryState;
+  portalSecrets?: PortalSecretsVault;
 }
 
 export type MarketingLeadStatus =
@@ -2162,6 +2171,704 @@ export interface TenantB2bTicket {
   createdAt: string;
   updatedAt: string;
 }
+
+// --- PER-TENANT LICENSING SWITCHBOARD & CUSTOMIZABLE APPROVAL CHAIN BUILDER ---
+export type TenantCoreModuleKey =
+  | 'networkOss'
+  | 'coreBngZoneMapping'
+  | 'autoBilling'
+  | 'resellerPortal'
+  | 'fttxGisMap'
+  | 'expressMigrationWizard'
+  | 'ottVoucherAddons'
+  | 'hotspotVoucherEngine'
+  | 'whatsappQrOmnichannel'
+  | 'installationWorkflow'
+  | 'hrWebAttendance'
+  | 'abxBiometricAttendance'
+  | 'cbasSequentialApproval';
+
+export type ApprovalChainRoleKey =
+  | 'pop_manager'
+  | 'system_admin'
+  | 'accounts'
+  | 'finance_controller'
+  | 'dgm'
+  | 'head_ops';
+
+export interface ApprovalChainStepConfig {
+  stepOrder: number;
+  roleKey: ApprovalChainRoleKey;
+  label: string;
+  description: string;
+  required: boolean;
+  canAdjustAmount?: boolean;
+  canOverride?: boolean;
+}
+
+export interface TenantLicensingProfile {
+  tenantId: string;
+  modules: Record<TenantCoreModuleKey, boolean>;
+  approvalChain: ApprovalChainStepConfig[];
+  calculatedMonthlyBdt: number;
+  updatedAt: string;
+}
+
+// --- ISP INTERNAL OPERATIONS, HR & CBAS ACCOUNTING ERP (/staff-erp) ---
+export type ErpRoleView = 'employee' | 'system_admin' | 'accounts' | 'dgm';
+
+export type ErpVoucherType =
+  | 'Bill Entry'
+  | 'General Requisition'
+  | 'Conveyance Bill'
+  | 'Cash Requisition'
+  | 'Installation Sign-Off';
+
+export type ErpApprovalStepStatus = 'Approved' | 'Pending' | 'Locked' | 'Returned' | 'Overridden';
+
+export type ErpDisbursementStatus = 'Pending' | 'Disbursed';
+
+export type ErpDisbursementChannel = 'Cash' | 'bKash' | 'Bank';
+
+export interface ErpEmployeeProfile {
+  id: string;
+  employeeCode: string;
+  fullName: string;
+  designation: string;
+  department: string;
+  email: string;
+  phone: string;
+  popLocation: string;
+  roleView: ErpRoleView;
+  avatarInitials: string;
+  avatarGradient: string;
+  advanceBalanceBdt: number;
+  monthlyConveyanceCapBdt: number;
+}
+
+export interface ErpAttendanceRecord {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  employeeCode: string;
+  department: string;
+  date: string;
+  checkInTime: string;
+  checkOutTime?: string;
+  geoLat: number;
+  geoLng: number;
+  locationLabel: string;
+  workMode: 'Office POP' | 'Field Site';
+  status: 'Present' | 'Late' | 'Checked Out';
+}
+
+export interface ErpDailyWorkLog {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  employeeCode: string;
+  department: string;
+  date: string;
+  summary: string;
+  tasksCompleted: string;
+  hoursSpent: number;
+  verifiedByAdmin: boolean;
+  adminVerifiedBy?: string;
+  adminRemarks?: string;
+  createdAt: string;
+}
+
+export interface ErpLeaveRequest {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  department: string;
+  leaveType: 'Casual' | 'Sick' | 'Earned' | 'Emergency';
+  fromDate: string;
+  toDate: string;
+  days: number;
+  reason: string;
+  status: 'Pending' | 'Approved' | 'Declined';
+  decidedBy?: string;
+  createdAt: string;
+}
+
+export interface ErpInstallationTask {
+  id: string;
+  orderCode: string;
+  subscriberName: string;
+  subscriberPhone: string;
+  address: string;
+  packageName: string;
+  assignedEngineerId: string;
+  assignedEngineerName: string;
+  fiberDropMeters: number;
+  poleId: string;
+  splitterBoxId: string;
+  tjBoxId: string;
+  gpsLat: number;
+  gpsLng: number;
+  dropCableTagged: boolean;
+  opticalSpliceTested: boolean;
+  physicalCompleted: boolean;
+  physicalCompletedAt?: string;
+  mikrotikRouter: string;
+  pppoeOrStaticIp: string;
+  vlanId: number;
+  oltName: string;
+  ponPort: string;
+  onuSerial: string;
+  opticalRxDbm: number;
+  pppoeAuthVerified: boolean;
+  bdixSpeedVerified: boolean;
+  logicalCompleted: boolean;
+  logicalCompletedAt?: string;
+  signOffRequestId?: string;
+  signOffCostBdt: number;
+  status: 'Scheduled' | 'Physical Done' | 'Logical Done' | 'Sign-Off Submitted' | 'Verified & Live';
+  updatedAt: string;
+}
+
+export interface ErpApprovalStepRecord {
+  stepOrder: number;
+  roleKey: ApprovalChainRoleKey;
+  label: string;
+  status: ErpApprovalStepStatus;
+  approverName?: string;
+  approverRole?: string;
+  decidedAt?: string;
+  remarks?: string;
+  adjustedAmountBdt?: number;
+}
+
+export interface ErpApprovalRequest {
+  id: string;
+  refNo: string;
+  voucherType: ErpVoucherType;
+  title: string;
+  description: string;
+  department: string;
+  employeeId: string;
+  employeeName: string;
+  employeeCode: string;
+  requestedAmountBdt: number;
+  approvedAmountBdt: number;
+  attachmentRef?: string;
+  travelFrom?: string;
+  travelTo?: string;
+  distanceKm?: number;
+  installationId?: string;
+  steps: ErpApprovalStepRecord[];
+  overallStatus: 'In Review' | 'Approved' | 'Returned';
+  currentStepIndex: number;
+  dgmOverrideUsed?: boolean;
+  disbursementStatus: ErpDisbursementStatus;
+  disbursementChannel?: ErpDisbursementChannel;
+  disbursedBy?: string;
+  disbursedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface ErpEmployeeLedgerEntry {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  employeeCode: string;
+  department: string;
+  date: string;
+  refNo: string;
+  particulars: string;
+  category: 'Advance Issued' | 'Bill Settled' | 'Conveyance Disbursed' | 'Cash Requisition';
+  debitBdt: number;
+  creditBdt: number;
+  runningBalanceBdt: number;
+}
+
+export interface ErpDocumentItem {
+  id: string;
+  code: string;
+  title: string;
+  category: string;
+  updatedAt: string;
+  summary: string;
+  content: string;
+}
+
+export interface ErpDepartmentBudget {
+  department: string;
+  monthlyBudgetBdt: number;
+  spentBdt: number;
+  pendingBdt: number;
+}
+
+export interface StaffErpState {
+  employees: ErpEmployeeProfile[];
+  attendance: ErpAttendanceRecord[];
+  workLogs: ErpDailyWorkLog[];
+  leaves: ErpLeaveRequest[];
+  installations: ErpInstallationTask[];
+  approvalRequests: ErpApprovalRequest[];
+  ledgerEntries: ErpEmployeeLedgerEntry[];
+  documents: ErpDocumentItem[];
+  departmentBudgets: ErpDepartmentBudget[];
+}
+
+// --- 1-HOUR ZERO-DOWNTIME EXPRESS ISP MIGRATION WIZARD ---
+export type MigrationVendorType =
+  | 'SoftifyBD / ISP Billing'
+  | 'MikroTik UserManager'
+  | 'FreeRADIUS / Daloradius'
+  | 'Splynx / RadiusManager'
+  | 'Custom PHP / Excel Export';
+
+export type MigrationPhaseStatus =
+  | 'Draft'
+  | 'Bulk Imported'
+  | 'Parallel Run Active'
+  | 'Cutover Live'
+  | 'Rolled Back'
+  | 'Legacy Decommissioned';
+
+export type MigrationDiscrepancyField = 'Package' | 'Expiry Date' | 'Status' | 'PPPoE Secret';
+
+export interface MigrationDiscrepancyItem {
+  id: string;
+  userId: string;
+  pppoeUsername: string;
+  subscriberName: string;
+  popName: string;
+  field: MigrationDiscrepancyField;
+  legacyValue: string;
+  portalValue: string;
+  monthlyDiffBdt: number;
+  resolved: boolean;
+  resolvedAt?: string;
+  resolvedBy?: string;
+}
+
+export interface MigrationDeltaLogEntry {
+  id: string;
+  runAt: string;
+  triggeredBy: string;
+  sourceLabel: string;
+  newCustomersAdded: number;
+  paymentsUpdated: number;
+  paymentsTotalBdt: number;
+  packagesUpgraded: number;
+  expiryDatesExtended: number;
+  duplicatesSkipped: number;
+  verifiedRecordsPreserved: number;
+  changesSummary: string[];
+}
+
+export interface MigrationSnapshotRouter {
+  routerName: string;
+  vendor: 'MikroTik RouterOS' | 'Juniper Junos';
+  mgmtIp: string;
+  popName: string;
+  activePppoeCount: number;
+  aaaUseRadius: boolean;
+  interimUpdateSec: number;
+}
+
+export interface MigrationNasSnapshot {
+  id: string;
+  capturedAt: string;
+  capturedBy: string;
+  ispName: string;
+  legacyVendor: MigrationVendorType;
+  legacyRadiusIp: string;
+  legacyRadiusAuthPort: number;
+  legacyRadiusAcctPort: number;
+  legacyRadiusSecretMasked: string;
+  portalRadiusIp: string;
+  portalRadiusAuthPort: number;
+  portalRadiusAcctPort: number;
+  routers: MigrationSnapshotRouter[];
+  routerOsRollbackScript: string;
+  junosRollbackScript: string;
+  snapshotChecksum: string;
+  cutoverWindowHoursRemaining: number;
+}
+
+export interface MigrationRollbackEvent {
+  id: string;
+  triggeredAt: string;
+  triggeredBy: string;
+  reason: string;
+  targetRadiusIp: string;
+  routersReverted: number;
+  activeSessionsPreserved: number;
+  status: 'Rolled Back to Legacy' | 'Resumed Portal Primary';
+}
+
+export interface MigrationPreflightItem {
+  key: string;
+  label: string;
+  detail: string;
+  verified: boolean;
+}
+
+export interface MigrationReconciliationSnapshot {
+  legacyActivePppoe: number;
+  portalActivePppoe: number;
+  legacyDailyCollectionsBdt: number;
+  portalDailyCollectionsBdt: number;
+  bKashLegacyBdt: number;
+  bKashPortalBdt: number;
+  nagadLegacyBdt: number;
+  nagadPortalBdt: number;
+  cashLegacyBdt: number;
+  cashPortalBdt: number;
+  lastSyncedAt: string;
+}
+
+export type MigrationPppoeMatchState =
+  | 'Matched'
+  | 'Missing in Portal'
+  | 'Profile Mismatch'
+  | 'IP Mismatch';
+
+export interface MigrationPppoeSessionRecord {
+  id: string;
+  pppoeUsername: string;
+  userId: string;
+  subscriberName: string;
+  routerName: string;
+  popName: string;
+  legacyIp: string;
+  portalIp: string | null;
+  legacyMac: string;
+  portalMac: string | null;
+  legacyProfile: string;
+  portalProfile: string | null;
+  legacyUptime: string;
+  portalUptime: string | null;
+  legacyStatus: 'Online' | 'Offline';
+  portalStatus: 'Online' | 'Missing' | 'Profile Mismatch' | 'IP Mismatch';
+  matchState: MigrationPppoeMatchState;
+  rxMbps: number;
+  txMbps: number;
+  lastSyncedAt?: string;
+}
+
+export type MigrationMfsTxStatus =
+  | 'Matched'
+  | 'Missing in Portal'
+  | 'Amount Mismatch';
+
+export interface MigrationMfsTransactionRecord {
+  id: string;
+  date: string;
+  paidAt: string;
+  channel: 'bKash' | 'Nagad';
+  trxId: string;
+  userId: string;
+  subscriberName: string;
+  msisdn: string;
+  legacyAmountBdt: number;
+  portalAmountBdt: number;
+  varianceBdt: number;
+  status: MigrationMfsTxStatus;
+  reconciledAt?: string;
+  reconciledBy?: string;
+}
+
+export interface ExpressMigrationState {
+  ispName: string;
+  legacyVendor: MigrationVendorType;
+  currentStep: 1 | 2 | 3 | 4;
+  status: MigrationPhaseStatus;
+  parallelRunEnabled: boolean;
+  parallelRunWindowDays: number;
+  parallelRunStartedAt?: string;
+  cutoverLiveAt?: string;
+  decommissionedAt?: string;
+  decommissionedBy?: string;
+  bulkImportStats: {
+    initialImportedAt?: string;
+    totalImportedSubscribers: number;
+    totalPackagesMapped: number;
+    totalOltsLinked: number;
+    sourceFormat: string;
+  };
+  reconciliation: MigrationReconciliationSnapshot;
+  pppoeSessions?: MigrationPppoeSessionRecord[];
+  mfsTransactions?: MigrationMfsTransactionRecord[];
+  discrepancies: MigrationDiscrepancyItem[];
+  deltaLogs: MigrationDeltaLogEntry[];
+  preCutoverSnapshot: MigrationNasSnapshot;
+  rollbackHistory: MigrationRollbackEvent[];
+  preflightChecklist: MigrationPreflightItem[];
+  updatedAt: string;
+}
+
+// --- CORE BNG / NAS & MANUAL ZONE-WISE POP / MAC / CORPORATE MAPPING ---
+export type CoreBngVendor = 'MikroTik CCR' | 'Juniper MX' | 'Huawei NE/ME' | 'Cisco ASR/IOS-XR';
+export type BngDeploymentTopology = 'Central Core BNG' | 'POP Edge NAS' | 'Hybrid Core + Access';
+export type BngZoneCategory = 'Own POP' | 'MAC Reseller' | 'Corporate Client';
+
+export interface BngMappedZone {
+  id: string;
+  zoneName: string;
+  category: BngZoneCategory;
+  pppoeServiceName: string;
+  vlanId: number;
+  ipPoolCidr: string;
+  billingOwnerLabel: string;
+  autoBillingEnabled: boolean;
+  activeSessions: number;
+  liveThroughputMbps: number;
+  monthlyRevenueBdt: number;
+  status: 'Active' | 'Paused';
+  createdAt: string;
+}
+
+export interface CoreBngRouterNode {
+  id: string;
+  name: string;
+  vendor: CoreBngVendor;
+  model: string;
+  deploymentTopology: BngDeploymentTopology;
+  mgmtIp: string;
+  nasIdentifier: string;
+  radiusServerIp: string;
+  radiusAuthPort: number;
+  radiusAcctPort: number;
+  coaPort: number;
+  radiusSecretMasked: string;
+  wireguardEnabled: boolean;
+  wireguardTunnelIp: string;
+  wireguardEndpoint: string;
+  wireguardListenPort: number;
+  uplinkInterface: string;
+  status: 'Online' | 'Degraded' | 'Provisioning';
+  cpuPct: number;
+  zones: BngMappedZone[];
+  updatedAt: string;
+}
+
+// --- PHASE 3: SSLCOMMERZ, OTT ADD-ONS, HOTSPOT VOUCHERS & WHATSAPP QR BRIDGE ---
+export interface SslCommerzConfig {
+  enabled: boolean;
+  storeId: string;
+  sandboxMode: boolean;
+  currency: 'BDT';
+  ipnCallbackPath: string;
+  ipnBaseUrl?: string;
+  autoReactivateOnIpn: boolean;
+  updatedAt: string;
+}
+
+export interface SslCommerzSession {
+  id: string;
+  tranId: string;
+  userId: string;
+  subscriberName: string;
+  phone: string;
+  amountBdt: number;
+  channel: 'Visa / Mastercard' | 'bKash Checkout' | 'Nagad Checkout' | 'DBBL NexusPay' | 'Pending';
+  status: 'Initiated' | 'Validated' | 'Failed';
+  checkoutUrl: string;
+  bankTranId?: string;
+  createdAt: string;
+  validatedAt?: string;
+}
+
+export type OttProviderKey = 'Chorki' | 'Bongo' | 'Toffee' | 'Bioscope+';
+
+export interface OttAddonPlan {
+  id: string;
+  provider: OttProviderKey;
+  planName: string;
+  retailPriceBdt: number;
+  wholesaleCostBdt: number;
+  validityDays: number;
+  autoIssueOnRenewal: boolean;
+  activeSubscribersCount: number;
+  updatedAt: string;
+}
+
+export interface OttVoucherRecord {
+  id: string;
+  provider: OttProviderKey;
+  planName: string;
+  voucherCode: string;
+  userId: string;
+  subscriberName: string;
+  phone: string;
+  priceBdt: number;
+  trigger: 'Auto-Renewal' | 'Manual Issue';
+  status: 'Issued' | 'Redeemed' | 'Expired';
+  issuedAt: string;
+  expiresAt: string;
+}
+
+export interface HotspotVoucherItem {
+  id: string;
+  batchId: string;
+  code: string;
+  password: string;
+  profileName: string;
+  speedLimit: string;
+  validityLabel: string;
+  dataQuotaLabel: string;
+  priceBdt: number;
+  routerTarget: string;
+  status: 'Unused' | 'Active' | 'Expired';
+  createdBy: string;
+  createdAt: string;
+  activatedAt?: string;
+}
+
+export interface WhatsappQrSession {
+  status: 'Disconnected' | 'Pairing QR Ready' | 'Connected';
+  deviceLabel: string;
+  linkedPhone: string;
+  engineMode: 'Linked Device QR (Baileys)' | 'Meta Cloud API';
+  qrSeedToken: string;
+  messagesSentToday: number;
+  lastHeartbeatAt: string;
+}
+
+export interface WhatsappTemplateItem {
+  id: string;
+  name: string;
+  category: 'Billing' | 'Outage' | 'OTT Voucher' | 'Onboarding';
+  language: 'bn' | 'en';
+  body: string;
+  approved: boolean;
+}
+
+export interface WhatsappDispatchLog {
+  id: string;
+  templateName: string;
+  recipientPhone: string;
+  recipientName: string;
+  renderedPreview: string;
+  status: 'Delivered' | 'Queued';
+  sentBy: string;
+  createdAt: string;
+}
+
+export interface Phase3RevenueHubState {
+  sslCommerz: SslCommerzConfig;
+  sslSessions: SslCommerzSession[];
+  ottPlans: OttAddonPlan[];
+  ottVouchers: OttVoucherRecord[];
+  hotspotVouchers: HotspotVoucherItem[];
+  whatsappSession: WhatsappQrSession;
+  whatsappTemplates: WhatsappTemplateItem[];
+  whatsappLogs: WhatsappDispatchLog[];
+  updatedAt: string;
+}
+
+// --- PHASE 4: ABX BIOMETRIC (ZKTECO / HIKVISION ADMS) & LIVE EMPLOYEE GPS MAP ---
+export type BiometricTerminalVendor = 'ZKTeco' | 'Hikvision ISAPI' | 'eSSL' | 'Suprema';
+
+export interface BiometricTerminalDevice {
+  id: string;
+  serialNo: string;
+  name: string;
+  vendor: BiometricTerminalVendor;
+  model: string;
+  popLocation: string;
+  ipAddress: string;
+  admsPushPath: string;
+  enrolledCount: number;
+  status: 'Online' | 'Offline';
+  lastHeartbeatAt: string;
+  lastPunchAt?: string;
+}
+
+export interface BiometricPunchLog {
+  id: string;
+  terminalId: string;
+  terminalName: string;
+  vendor: BiometricTerminalVendor;
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  department: string;
+  verifyMode: 'Fingerprint' | 'Face ID' | 'RFID Card' | 'Mobile WebAuthn';
+  punchType: 'Check-In' | 'Check-Out' | 'Field Site';
+  punchedAt: string;
+  syncedToAttendance: boolean;
+}
+
+export interface EmployeeGpsLocation {
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  designation: string;
+  department: string;
+  phone: string;
+  lat: number;
+  lng: number;
+  speedKmh: number;
+  batteryPct: number;
+  accuracyMeters: number;
+  currentTask: string;
+  nearestPop: string;
+  geofenceStatus: 'Inside POP Geofence' | 'On Field Route' | 'Client Premises';
+  lastPingAt: string;
+  trail: Array<{ lat: number; lng: number; at: string }>;
+}
+
+export interface Phase4AbxTelemetryState {
+  terminals: BiometricTerminalDevice[];
+  punchLogs: BiometricPunchLog[];
+  employeeLocations: EmployeeGpsLocation[];
+  updatedAt: string;
+}
+
+// --- PORTAL-MANAGED INTEGRATION SECRETS VAULT (SERVER-SIDE WRITE-ONLY) ---
+export interface PortalSecretsVault {
+  sslCommerzStorePassword?: string;
+  sslCommerzIpnBaseUrl?: string;
+  admsWebhookSecret?: string;
+  admsServerDomain?: string;
+  defaultBngRadiusSecret?: string;
+  bngRadiusSecrets?: Record<string, string>;
+  resendApiKey?: string;
+  demoFromEmail?: string;
+  bkashAppKey?: string;
+  bkashAppSecret?: string;
+  nagadMerchantId?: string;
+  smsGatewayApiKey?: string;
+  smsGatewaySenderId?: string;
+  whatsappCloudToken?: string;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+export interface PortalSecretFieldStatus {
+  configured: boolean;
+  source: 'Portal' | 'Env' | 'Not Set';
+  maskedPreview: string;
+}
+
+export interface PortalSecretsStatusSnapshot {
+  sslCommerzStorePassword: PortalSecretFieldStatus;
+  sslCommerzIpnBaseUrl: string;
+  admsWebhookSecret: PortalSecretFieldStatus;
+  admsServerDomain: string;
+  defaultBngRadiusSecret: PortalSecretFieldStatus;
+  resendApiKey: PortalSecretFieldStatus;
+  demoFromEmail: string;
+  bkashAppKey: PortalSecretFieldStatus;
+  bkashAppSecret: PortalSecretFieldStatus;
+  nagadMerchantId: string;
+  smsGatewayApiKey: PortalSecretFieldStatus;
+  smsGatewaySenderId: string;
+  whatsappCloudToken: PortalSecretFieldStatus;
+  updatedAt?: string;
+  updatedBy?: string;
+}
+
+
+
 
 
 

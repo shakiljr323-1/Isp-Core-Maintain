@@ -7,6 +7,7 @@ import {
   Bell,
   BookOpen,
   Box,
+  Briefcase,
   Building2,
   Cable,
   Calculator,
@@ -22,11 +23,13 @@ import {
   FileSearch,
   FileText,
   Film,
+  GitCompare,
   Globe,
   GraduationCap,
   HardDrive,
   Headphones,
   KeyRound,
+  Layers,
   LayoutDashboard,
   ListChecks,
   MapPin,
@@ -86,11 +89,14 @@ export type EnterpriseNavKey =
   | 'btrc-ipdr'
   | 'pop-power-predictive'
   | 'finance-erp'
+  | 'staff-erp'
   | 'optical'
   | 'login-msg'
   | 'online-users'
   | 'users-interface'
   | 'mikrotik-router-pool'
+  | 'core-bng-zones'
+  | 'revenue-omnichannel'
   | 'reseller-list'
   | 'reseller-payments'
   | 'add-customer'
@@ -147,7 +153,9 @@ export type EnterpriseNavKey =
   | 'marketing-leads'
   | 'marketing-sms'
   | 'marketing-analytics'
-  | 'telco-advanced-suite';
+  | 'telco-advanced-suite'
+  | 'express-migration'
+  | 'portal-secrets';
 
 interface NavItem {
   key: EnterpriseNavKey;
@@ -171,6 +179,7 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
     title: 'TOP / NOC OVERVIEW',
     items: [
       { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['system', 'admin', 'noc', 'engineer', 'reseller'] },
+      { key: 'express-migration', label: 'Express ISP Migration Wizard', icon: GitCompare, roles: ['system', 'admin'] },
       { key: 'multi-pop-hub', label: 'National Multi-POP Hub', icon: Globe, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'free-advanced-suite', label: 'Free Pro NOC & Toolkit', icon: Sparkles, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'marketing'] },
       { key: 'growth-ops-suite', label: 'Smart Ops & Feature Switches', icon: Sliders, roles: ['system', 'admin', 'noc', 'engineer'] },
@@ -189,6 +198,7 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
       { key: 'online-users', label: 'Online Users (All)', icon: Wifi, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'users-interface', label: 'Users by Interface', icon: Router, roles: ['system', 'admin', 'noc'] },
       { key: 'mikrotik-router-pool', label: 'MikroTik Router Pool', icon: Router, roles: ['system', 'admin', 'noc'] },
+      { key: 'core-bng-zones', label: 'Core BNG & Zone Mapping', icon: Layers, roles: ['system', 'admin', 'noc'] },
     ],
   },
   {
@@ -284,6 +294,8 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
     id: 'reports',
     title: 'REPORTS & FINANCE ERP',
     items: [
+      { key: 'staff-erp', label: 'Staff ERP & CBAS Approvals', icon: Briefcase, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'marketing'] },
+      { key: 'revenue-omnichannel', label: 'SSLCommerz, OTT, Hotspot & WA', icon: CreditCard, roles: ['system', 'admin', 'noc', 'reseller', 'callcenter'] },
       { key: 'finance-erp', label: 'ISP Finance ERP & Mushak 6.3', icon: Calculator, roles: ['system', 'admin'] },
       { key: 'payment-search', label: 'Payment Search', icon: FileSearch, roles: ['system', 'admin', 'callcenter', 'reseller'], requiredPermission: 'view_billing' },
     ],
@@ -304,6 +316,7 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
     id: 'settings',
     title: 'SETTINGS',
     items: [
+      { key: 'portal-secrets', label: 'Portal Secrets & Gateway Keys', icon: KeyRound, roles: ['system', 'admin', 'noc'] },
       { key: 'hardware-settings', label: 'Server & Hardware Integration', icon: Settings, roles: ['system', 'admin'] },
       { key: 'media-server-admin', label: 'Movie & FTP Media Server', icon: Film, roles: ['system', 'admin'] },
       { key: 'alert-bot', label: 'Telegram / WhatsApp Alerts', icon: MessageSquare, roles: ['system', 'admin'] },
