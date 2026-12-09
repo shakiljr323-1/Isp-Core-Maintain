@@ -1275,9 +1275,15 @@ export const ispApi = {
   updateTr069Wifi: (
     token: string,
     userId: string,
-    payload: { ssid24: string; ssid5: string; wifiPassword: string; wifiEnabled: boolean }
+    payload: {
+      ssid24: string;
+      ssid5: string;
+      wifiPassword: string;
+      wifiEnabled: boolean;
+      pppoeSecret?: string;
+    }
   ) =>
-    apiFetch<{ router: Tr069RouterState; message: string }>(
+    apiFetch<{ router: Tr069RouterState; pppoeUpdated?: boolean; message: string }>(
       `/api/tr069/${encodeURIComponent(userId)}/wifi`,
       { method: 'PUT', body: JSON.stringify(payload) },
       token
@@ -2727,7 +2733,8 @@ export const masterOwnerApi = {
       primaryColor: string;
       plan: SaasPlan;
       monthlyFeeBdt: number;
-      billingCycle: 'Monthly' | 'Annual';
+      billingCycle: 'Monthly' | 'Annual' | 'Lifetime';
+      lifetimeFeeBdt?: number;
       maxOnuLimit: number;
       licenseStatus?: TenantLicenseStatus;
       expiryDate: string;
@@ -3137,10 +3144,10 @@ export const staffErpApi = {
       token
     ),
 
-  checkOut: (token: string, employeeId: string) =>
+  checkOut: (token: string, employeeId: string, adminPin?: string) =>
     apiFetch<{ record: ErpAttendanceRecord; message: string }>(
       '/api/staff-erp/attendance/check-out',
-      { method: 'POST', body: JSON.stringify({ employeeId }) },
+      { method: 'POST', body: JSON.stringify({ employeeId, adminPin }) },
       token
     ),
 
@@ -3691,29 +3698,379 @@ export const phase4AbxApi = {
 
 export const portalSecretsApi = {
   getPortalStatus: (token: string) =>
-    apiFetch<{ status: PortalSecretsStatusSnapshot }>('/api/portal-secrets/status', {}, token),
+    apiFetch<{ status: PortalSecretsStatusSnapshot; sslStoreId: string; sslSandboxMode: boolean }>(
+      '/api/portal-secrets/status',
+      {},
+      token
+    ),
 
   updatePortalSecrets: (token: string, payload: Record<string, unknown>) =>
-    apiFetch<{ status: PortalSecretsStatusSnapshot; message: string }>(
+    apiFetch<{ status: PortalSecretsStatusSnapshot; sslStoreId: string; sslSandboxMode: boolean; message: string }>(
       '/api/portal-secrets',
       { method: 'PUT', body: JSON.stringify(payload) },
       token
     ),
 
+  testPortalGroup: (token: string, group: 'payment' | 'security' | 'messaging') =>
+    apiFetch<{ result: import('../types').VaultConnectionTestResult }>(
+      '/api/portal-secrets/test',
+      { method: 'POST', body: JSON.stringify({ group }) },
+      token
+    ),
+
   getMasterOwnerStatus: (masterToken: string) =>
-    apiFetch<{ status: PortalSecretsStatusSnapshot; sslStoreId: string }>(
+    apiFetch<{ status: PortalSecretsStatusSnapshot; sslStoreId: string; sslSandboxMode: boolean }>(
       '/api/master-owner/secrets/status',
       {},
       masterToken
     ),
 
   updateMasterOwnerSecrets: (masterToken: string, payload: Record<string, unknown>) =>
-    apiFetch<{ status: PortalSecretsStatusSnapshot; sslStoreId: string; message: string }>(
+    apiFetch<{ status: PortalSecretsStatusSnapshot; sslStoreId: string; sslSandboxMode: boolean; message: string }>(
       '/api/master-owner/secrets',
       { method: 'PUT', body: JSON.stringify(payload) },
       masterToken
     ),
+
+  testMasterOwnerGroup: (masterToken: string, group: 'payment' | 'security' | 'messaging') =>
+    apiFetch<{ result: import('../types').VaultConnectionTestResult }>(
+      '/api/master-owner/secrets/test',
+      { method: 'POST', body: JSON.stringify({ group }) },
+      masterToken
+    ),
 };
+
+export const specializedOpsApi = {
+  // 1. Office Live CCTV & Cloud Clip Archive
+  getCctvOverview: (token: string) =>
+    apiFetch<{ cctv: import('../types').OfficeCctvArchiveState }>('/api/cctv/overview', {}, token),
+
+  addCctvCamera: (
+    token: string,
+    payload: {
+      name: string;
+      location: string;
+      protocol: 'RTSP' | 'HLS';
+      streamUrl: string;
+      resolution: '4K UHD' | '1080p HD' | '720p';
+      ptzCapable?: boolean;
+      audioEnabled?: boolean;
+      autoRecordMotion?: boolean;
+    }
+  ) =>
+    apiFetch<{
+      camera: import('../types').CctvCameraDevice;
+      cctv: import('../types').OfficeCctvArchiveState;
+      message: string;
+    }>('/api/cctv/cameras', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  controlCctvPtz: (
+    token: string,
+    cameraId: string,
+    payload: {
+      panDelta?: number;
+      tiltDelta?: number;
+      zoomDelta?: number;
+      preset?: 'home' | 'door' | 'rack' | '360-patrol';
+      audioEnabled?: boolean;
+    }
+  ) =>
+    apiFetch<{
+      camera: import('../types').CctvCameraDevice;
+      cctv: import('../types').OfficeCctvArchiveState;
+    }>(`/api/cctv/cameras/${encodeURIComponent(cameraId)}/ptz`, { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  recordCctvClip: (
+    token: string,
+    payload: {
+      cameraId: string;
+      trigger?: 'Motion Detected' | 'Scheduled Backup' | 'Manual Capture' | 'POP Door Open';
+      durationSec?: number;
+    }
+  ) =>
+    apiFetch<{
+      clip: import('../types').CctvCloudClip;
+      cctv: import('../types').OfficeCctvArchiveState;
+      message: string;
+    }>('/api/cctv/clips/record', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  deleteCctvClip: (token: string, clipId: string) =>
+    apiFetch<{
+      deletedId: string;
+      cctv: import('../types').OfficeCctvArchiveState;
+      message: string;
+    }>(`/api/cctv/clips/${encodeURIComponent(clipId)}`, { method: 'DELETE' }, token),
+
+  // 2. SIP Trunk Bengali AI Call Center & WhatsApp Group Auto-Dispatch
+  getSipAiConfig: (token: string) =>
+    apiFetch<{ config: import('../types').SipAiCallCenterPublicState }>('/api/callcenter/sip-ai', {}, token),
+
+  updateSipAiConfig: (
+    token: string,
+    payload: {
+      enabled?: boolean;
+      sipServer?: string;
+      sipPort?: number;
+      transport?: 'UDP' | 'TCP' | 'TLS';
+      usernameHotline?: string;
+      sipPassword?: string;
+      bengaliVoice?: import('../types').BengaliNeuralVoice;
+      greetingPromptBn?: string;
+      autoCreateTicketOnLineDown?: boolean;
+      autoDispatchWhatsapp?: boolean;
+      selectedWhatsappGroupId?: string;
+    }
+  ) =>
+    apiFetch<{ config: import('../types').SipAiCallCenterPublicState; message: string }>(
+      '/api/callcenter/sip-ai',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  addWhatsappNocGroup: (
+    token: string,
+    payload: { name: string; groupJid?: string; zoneScope?: string; memberCount?: number }
+  ) =>
+    apiFetch<{
+      group: import('../types').WhatsappNocGroup;
+      config: import('../types').SipAiCallCenterPublicState;
+      message: string;
+    }>('/api/callcenter/whatsapp-groups', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  dispatchWhatsappTicket: (
+    token: string,
+    payload: {
+      groupId?: string;
+      ticketId?: string;
+      userId?: string;
+      zoneOlt?: string;
+      pppoeId?: string;
+      mobile?: string;
+      opticalDbm?: number;
+      callerTranscriptBn?: string;
+      source?: 'Bengali AI Voice Call' | 'Call Center Desk';
+    }
+  ) =>
+    apiFetch<{
+      entry: import('../types').WhatsappTicketDispatchEntry;
+      config: import('../types').SipAiCallCenterPublicState;
+      message: string;
+    }>('/api/callcenter/whatsapp-dispatch', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  // 3. Pro-Rata Billing, Fixed Date (1-28) & 1-Click Recharge Reversal
+  getBillingAutomation: (token: string) =>
+    apiFetch<{
+      billingCycleConfig: import('../types').BillingCycleConfig;
+      recentRecharges: import('../types').BillingTransaction[];
+      reversals: import('../types').RechargeReversalAuditEntry[];
+    }>('/api/billing/automation-overview', {}, token),
+
+  previewProRata: (
+    token: string,
+    payload: { monthlyFee: number; fixedBillingDay: number; activationDate: string }
+  ) =>
+    apiFetch<{
+      monthlyFee: number;
+      fixedBillingDay: number;
+      activationDate: string;
+      nextBillingDate: string;
+      daysInMonth: number;
+      billableDays: number;
+      dailyRateBdt: number;
+      proRataAmountBdt: number;
+      savingsComparedToFullMonthBdt: number;
+    }>('/api/billing/pro-rata-preview', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  saveFixedDatePolicy: (
+    token: string,
+    payload: {
+      fixedBillingDay: number;
+      scope?: 'admin' | 'reseller';
+      applyToExisting?: boolean;
+      proRataAutoEnabled?: boolean;
+    }
+  ) =>
+    apiFetch<{
+      billingCycleConfig: import('../types').BillingCycleConfig;
+      updatedSubs: number;
+      message: string;
+    }>('/api/billing/fixed-date-policy', { method: 'PUT', body: JSON.stringify(payload) }, token),
+
+  reverseRecharge: (token: string, payload: { txId: string; reason: string }) =>
+    apiFetch<{
+      reversal: import('../types').RechargeReversalAuditEntry;
+      transaction: import('../types').BillingTransaction;
+      reversals: import('../types').RechargeReversalAuditEntry[];
+      message: string;
+    }>('/api/billing/reverse-recharge', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  // 4. 1-Click Real IP (1:1 NAT) & VIP Postpaid Protection
+  updateRealIpVip: (
+    token: string,
+    subscriberId: string,
+    payload: { realPublicIp?: string; nat1to1Enabled?: boolean; vipPostpaid?: boolean; vipNotes?: string }
+  ) =>
+    apiFetch<{ subscriber: Subscriber; natScript: string; message: string }>(
+      `/api/subscribers/${encodeURIComponent(subscriberId)}/real-ip-vip`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  // 5. Staff Admin PIN Lock & GPS-Off Red Alert
+  getStaffSecurityPolicy: (token: string) =>
+    apiFetch<{ policy: import('../types').StaffPinGpsPolicyPublicState }>(
+      '/api/staff-erp/security-policy',
+      {},
+      token
+    ),
+
+  updateStaffSecurityPolicy: (
+    token: string,
+    payload: {
+      pinLockEnabled?: boolean;
+      gpsEnforcementDuringDuty?: boolean;
+      newAdminPin?: string;
+      rotateShiftPin?: boolean;
+    }
+  ) =>
+    apiFetch<{ policy: import('../types').StaffPinGpsPolicyPublicState; message: string }>(
+      '/api/staff-erp/security-policy',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  reportGpsOffAlert: (
+    token: string,
+    payload: { employeeId?: string; lastLat?: number; lastLng?: number; reason?: string }
+  ) =>
+    apiFetch<{
+      alert: import('../types').StaffGpsOffAlert;
+      policy: import('../types').StaffPinGpsPolicyPublicState;
+      message: string;
+    }>('/api/staff-erp/gps-off-alert', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  acknowledgeGpsOffAlert: (token: string, alertId: string) =>
+    apiFetch<{
+      alert: import('../types').StaffGpsOffAlert;
+      policy: import('../types').StaffPinGpsPolicyPublicState;
+      message: string;
+    }>(`/api/staff-erp/gps-off-alert/${encodeURIComponent(alertId)}/ack`, { method: 'POST', body: JSON.stringify({}) }, token),
+};
+
+// --- MULTI-BRAND OLT EMS (22+ VENDORS), ENCRYPTED CONSOLE, AUTO-SYNC & ONU RADAR ---
+export const oltEmsApi = {
+  getOverview: (token: string) =>
+    apiFetch<{
+      olts: OltDevice[];
+      vendorPresets: import('../types').OltVendorPreset[];
+      onuBlacklist: import('../types').OnuBlacklistEntry[];
+      syncLogs: import('../types').OltAutoSyncLogEntry[];
+    }>('/api/olts/ems', {}, token),
+
+  saveOlt: (
+    token: string,
+    payload: {
+      id?: string;
+      name: string;
+      vendor: import('../types').OltVendorBrand;
+      model: string;
+      ponType: OltDevice['ponType'];
+      ipAddress: string;
+      totalPonPorts: number;
+      txPowerDbm?: number;
+      location: string;
+      consoleProtocol?: OltDevice['consoleProtocol'];
+      consolePort?: number;
+      consoleUsername?: string;
+      consolePassword?: string;
+      snmpPort?: number;
+      firmwareVersion?: string;
+    }
+  ) =>
+    apiFetch<{ olt: OltDevice; olts: OltDevice[]; message: string }>(
+      '/api/olts/ems',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  consoleLogin: (token: string, oltId: string) =>
+    apiFetch<{
+      sessionId: string;
+      olt: OltDevice;
+      prompt: string;
+      bannerLines: string[];
+      quickCommands: string[];
+    }>(`/api/olts/${encodeURIComponent(oltId)}/console-login`, { method: 'POST', body: JSON.stringify({}) }, token),
+
+  consoleExec: (token: string, oltId: string, command: string) =>
+    apiFetch<{ command: string; outputLines: string[]; executedAt: string }>(
+      `/api/olts/${encodeURIComponent(oltId)}/console-exec`,
+      { method: 'POST', body: JSON.stringify({ command }) },
+      token
+    ),
+
+  exportProfile: (token: string, oltId: string, format: 'json' | 'cfg') =>
+    apiFetch<{ format: 'json' | 'cfg'; filename: string; content: string; exportedAt: string }>(
+      `/api/olts/${encodeURIComponent(oltId)}/export-profile?format=${format}`,
+      {},
+      token
+    ),
+
+  importProfile: (token: string, payload: { format: 'json' | 'cfg'; content: string }) =>
+    apiFetch<{ olt: OltDevice; olts: OltDevice[]; message: string }>(
+      '/api/olts/import-profile',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  autoSyncOnuDescriptions: (token: string, oltId = 'ALL') =>
+    apiFetch<{
+      log: import('../types').OltAutoSyncLogEntry;
+      syncLogs: import('../types').OltAutoSyncLogEntry[];
+      pushedCount: number;
+      message: string;
+    }>('/api/olts/onu/auto-sync', { method: 'POST', body: JSON.stringify({ oltId }) }, token),
+
+  updateOnuDescription: (token: string, subscriberId: string, onuDescription: string) =>
+    apiFetch<{ subscriber: Subscriber; message: string }>(
+      `/api/olts/onu/${encodeURIComponent(subscriberId)}/description`,
+      { method: 'PATCH', body: JSON.stringify({ onuDescription }) },
+      token
+    ),
+
+  bulkDeleteOnus: (token: string, subscriberIds: string[]) =>
+    apiFetch<{ deletedCount: number; deletedIds: string[]; message: string }>(
+      '/api/olts/onu/bulk-delete',
+      { method: 'POST', body: JSON.stringify({ subscriberIds }) },
+      token
+    ),
+
+  addBlacklist: (
+    token: string,
+    payload: { onuMac: string; oltId?: string; ponPort?: string; reason: string; subscriberRef?: string }
+  ) =>
+    apiFetch<{
+      entry: import('../types').OnuBlacklistEntry;
+      onuBlacklist: import('../types').OnuBlacklistEntry[];
+      message: string;
+    }>('/api/olts/blacklist', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  removeBlacklist: (token: string, entryId: string) =>
+    apiFetch<{
+      removedId: string;
+      onuBlacklist: import('../types').OnuBlacklistEntry[];
+      message: string;
+    }>(`/api/olts/blacklist/${encodeURIComponent(entryId)}`, { method: 'DELETE' }, token),
+
+  getOnuRadar: (token: string, subscriberId: string) =>
+    apiFetch<{ radar: import('../types').OnuRadarPayload }>(
+      `/api/olts/onu/${encodeURIComponent(subscriberId)}/radar`,
+      {},
+      token
+    ),
+};
+
+
 
 
 

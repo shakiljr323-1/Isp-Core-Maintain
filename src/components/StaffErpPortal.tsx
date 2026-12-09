@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   ArrowLeft,
   BookOpen,
   Briefcase,
@@ -15,7 +16,9 @@ import {
   FileText,
   Fingerprint,
   Home,
+  KeyRound,
   LayoutDashboard,
+  Lock,
   Mail,
   MapPin,
   Menu,
@@ -33,7 +36,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
-import { staffErpApi } from '../api/client';
+import { specializedOpsApi, staffErpApi } from '../api/client';
 import {
   ErpDisbursementChannel,
   ErpEmployeeProfile,
@@ -41,6 +44,7 @@ import {
   ErpLeaveRequest,
   ErpVoucherType,
   StaffErpWorkspacePayload,
+  StaffPinGpsPolicyPublicState,
 } from '../types';
 import { MiniGpsMapPicker } from './MiniGpsMapPicker';
 import {
@@ -172,6 +176,9 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
   const [attLat, setAttLat] = useState<number>(23.8069);
   const [attLng, setAttLng] = useState<number>(90.3687);
   const [attLocLabel, setAttLocLabel] = useState('Mirpur-10 Core POP');
+  const [clockOutPin, setClockOutPin] = useState('');
+  const [securityPolicy, setSecurityPolicy] = useState<StaffPinGpsPolicyPublicState | null>(null);
+  const [newAdminPinInput, setNewAdminPinInput] = useState('');
 
   // Work Log form state
   const [wlSummary, setWlSummary] = useState('');
@@ -225,6 +232,12 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
       }
       if (data.documents.length > 0) {
         setSelectedDocId((prev) => prev || data.documents[0].id);
+      }
+      try {
+        const sec = await specializedOpsApi.getStaffSecurityPolicy(tok);
+        setSecurityPolicy(sec.policy);
+      } catch {
+        // Policy endpoint optional in limited demo sessions
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Unable to load Staff ERP workspace.');
@@ -300,11 +313,65 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
         setAttLocLabel(`GPS Lock (${pos.coords.latitude.toFixed(4)}, ${pos.coords.longitude.toFixed(4)})`);
         notify('Captured live GPS coordinates for WebAttendance.');
       },
-      () => {
+      async (err) => {
+        if (err.code === 1 && activeToken && activeEmployee && securityPolicy?.gpsEnforcementDuringDuty) {
+          try {
+            const alertRes = await specializedOpsApi.reportGpsOffAlert(activeToken, {
+              employeeId: activeEmployee.id,
+              lastLat: attLat,
+              lastLng: attLng,
+              reason: 'Field staff denied/disabled phone GPS during duty hours',
+            });
+            setSecurityPolicy(alertRes.policy);
+            notify(`RED ALERT SENT TO /head: ${alertRes.message}`);
+            return;
+          } catch {
+            // fall through
+          }
+        }
         notify('Location permission skipped; using configured POP coordinates.');
       },
       { timeout: 6000 }
     );
+  }
+
+  async function handleTriggerGpsOffAlert() {
+    if (!activeToken || !activeEmployee) return;
+    setBusyId('gps-alert');
+    try {
+      const res = await specializedOpsApi.reportGpsOffAlert(activeToken, {
+        employeeId: activeEmployee.id,
+        lastLat: attLat,
+        lastLng: attLng,
+        reason: 'Phone GPS disabled during active field duty shift',
+      });
+      setSecurityPolicy(res.policy);
+      notify(res.message);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to send GPS-Off alert.');
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  async function handleUpdateSecurityPolicy(patch: {
+    pinLockEnabled?: boolean;
+    gpsEnforcementDuringDuty?: boolean;
+    newAdminPin?: string;
+    rotateShiftPin?: boolean;
+  }) {
+    if (!activeToken) return;
+    setBusyId('sec-policy');
+    try {
+      const res = await specializedOpsApi.updateStaffSecurityPolicy(activeToken, patch);
+      setSecurityPolicy(res.policy);
+      if (patch.newAdminPin) setNewAdminPinInput('');
+      notify(res.message);
+    } catch (err) {
+      notify(err instanceof Error ? err.message : 'Unable to update staff security policy.');
+    } finally {
+      setBusyId(null);
+    }
   }
 
   async function handleCheckIn() {
@@ -329,9 +396,14 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
 
   async function handleCheckOut() {
     if (!activeToken || !activeEmployee) return;
+    if (securityPolicy?.pinLockEnabled && !clockOutPin.trim()) {
+      notify('Admin-issued Clock-Out PIN is required to end duty.');
+      return;
+    }
     setBusyId('check-out');
     try {
-      const res = await staffErpApi.checkOut(activeToken, activeEmployee.id);
+      const res = await staffErpApi.checkOut(activeToken, activeEmployee.id, clockOutPin.trim());
+      setClockOutPin('');
       notify(res.message);
       await refresh();
     } catch (err) {
@@ -1734,6 +1806,29 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
                       Detect GPS
                     </button>
                   </div>
+
+                  {/* Admin-Issued PIN Lock for Field Staff Clock-Out */}
+                  <div className="rounded-lg border border-amber-500/30 bg-amber-950/15 p-3 space-y-2">
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="inline-flex items-center gap-1.5 font-semibold text-amber-300">
+                        <Lock className="h-3.5 w-3.5" />
+                        <span>Admin PIN Lock (End Duty)</span>
+                      </span>
+                      <span className="font-mono text-[10px] text-slate-400">
+                        {securityPolicy?.pinLockEnabled ? 'PIN REQUIRED' : 'PIN OPTIONAL'}
+                      </span>
+                    </div>
+                    <input
+                      type="password"
+                      inputMode="numeric"
+                      maxLength={8}
+                      value={clockOutPin}
+                      onChange={(e) => setClockOutPin(e.target.value)}
+                      placeholder="Enter Admin-issued Shift PIN to Clock Out"
+                      className="w-full rounded-lg border border-slate-700 bg-[#070c17] px-3 py-2 font-mono text-xs text-white placeholder:text-slate-500 focus:border-amber-400 focus:outline-none"
+                    />
+                  </div>
+
                   <div className="grid grid-cols-2 gap-2.5 pt-1">
                     <button
                       type="button"
@@ -1749,9 +1844,99 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
                       onClick={() => void handleCheckOut()}
                       className="rounded-lg border border-amber-400/40 bg-amber-400/10 px-4 py-2.5 text-xs font-bold text-amber-300 hover:bg-amber-400/20"
                     >
-                      Check Out Now
+                      Verify PIN &amp; Check Out
                     </button>
                   </div>
+
+                  {/* GPS-Off Duty Guard Trigger */}
+                  <div className="border-t border-slate-800 pt-3 flex items-center justify-between gap-2">
+                    <span className="inline-flex items-center gap-1.5 text-[11px] text-rose-300">
+                      <AlertTriangle className="h-3.5 w-3.5 text-rose-400 shrink-0" />
+                      <span>GPS-Off during duty alerts /head immediately</span>
+                    </span>
+                    <button
+                      type="button"
+                      disabled={busyId === 'gps-alert'}
+                      onClick={() => void handleTriggerGpsOffAlert()}
+                      className="rounded-md border border-rose-500/40 bg-rose-500/15 px-2.5 py-1 text-[11px] font-bold text-rose-200 hover:bg-rose-500/25 whitespace-nowrap"
+                    >
+                      {busyId === 'gps-alert' ? 'Alerting...' : 'Simulate GPS-Off'}
+                    </button>
+                  </div>
+
+                  {/* Admin Shift PIN & GPS Policy Controls */}
+                  {securityPolicy && (
+                    <div className="rounded-lg border border-slate-800 bg-[#070c17] p-3.5 space-y-2.5">
+                      <div className="flex items-center justify-between text-xs font-semibold text-slate-200">
+                        <span className="inline-flex items-center gap-1.5">
+                          <KeyRound className="h-3.5 w-3.5 text-cyan-400" />
+                          <span>Admin Shift PIN &amp; GPS Guard</span>
+                        </span>
+                        {securityPolicy.activeShiftPinCode && (
+                          <span className="font-mono text-xs font-bold text-emerald-400 tabular-nums">
+                            PIN: {securityPolicy.activeShiftPinCode}
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex flex-wrap items-center gap-3 text-[11px] text-slate-300">
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={securityPolicy.pinLockEnabled}
+                            onChange={(e) =>
+                              void handleUpdateSecurityPolicy({ pinLockEnabled: e.target.checked })
+                            }
+                            className="h-3.5 w-3.5 accent-amber-500"
+                          />
+                          <span>Require Clock-Out PIN</span>
+                        </label>
+                        <label className="inline-flex items-center gap-1.5 cursor-pointer">
+                          <input
+                            type="checkbox"
+                            checked={securityPolicy.gpsEnforcementDuringDuty}
+                            onChange={(e) =>
+                              void handleUpdateSecurityPolicy({
+                                gpsEnforcementDuringDuty: e.target.checked,
+                              })
+                            }
+                            className="h-3.5 w-3.5 accent-rose-500"
+                          />
+                          <span>GPS-Off Red Alert</span>
+                        </label>
+                      </div>
+                      <div className="flex items-center gap-2">
+                        <input
+                          type="text"
+                          inputMode="numeric"
+                          maxLength={8}
+                          value={newAdminPinInput}
+                          onChange={(e) => setNewAdminPinInput(e.target.value.replace(/\D/g, ''))}
+                          placeholder="Custom 4–8 digit PIN"
+                          className="flex-1 rounded border border-slate-700 bg-[#0d1424] px-2.5 py-1.5 font-mono text-xs text-white"
+                        />
+                        <button
+                          type="button"
+                          disabled={busyId === 'sec-policy' || newAdminPinInput.length < 4}
+                          onClick={() =>
+                            void handleUpdateSecurityPolicy({ newAdminPin: newAdminPinInput })
+                          }
+                          className="rounded border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1.5 text-[11px] font-bold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50 whitespace-nowrap"
+                        >
+                          Set PIN
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === 'sec-policy'}
+                          onClick={() =>
+                            void handleUpdateSecurityPolicy({ rotateShiftPin: true })
+                          }
+                          className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-cyan-500/40 whitespace-nowrap"
+                        >
+                          Rotate
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
 

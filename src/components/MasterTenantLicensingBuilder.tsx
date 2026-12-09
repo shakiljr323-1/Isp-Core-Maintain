@@ -597,19 +597,25 @@ export const MasterTenantLicensingBuilder: React.FC<MasterTenantLicensingBuilder
             })}
           </div>
 
-          {/* Live Calculated Monthly Billing Footer */}
+          {/* Live Calculated Monthly & One-Time Lifetime License Billing Footer */}
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/30 bg-[#070b14] p-4">
             <div>
               <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Auto-Calculated Monthly Subscription ({selectedTenant.companyName})
+                Auto-Calculated License Quote ({selectedTenant.companyName})
               </div>
-              <div className="mt-1 flex items-baseline gap-2.5">
+              <div className="mt-1 flex flex-wrap items-baseline gap-2.5">
                 <span className="font-mono text-2xl font-extrabold tabular-nums text-amber-300">
                   {formatBdt(calculatedMonthlyBdt)}
                 </span>
                 <span className="text-xs text-slate-400">/ month</span>
+                <span className="text-slate-600">·</span>
+                <span className="font-mono text-xs font-bold tabular-nums text-emerald-300">
+                  One-Time Lifetime: {formatBdt(calculatedMonthlyBdt * 24)}
+                </span>
                 <span className="text-[11px] text-slate-500">
-                  (Current billed: {formatBdt(selectedTenant.monthlyFeeBdt)}/mo)
+                  (Current: {selectedTenant.billingCycle === 'Lifetime'
+                    ? `${formatBdt(selectedTenant.lifetimeFeeBdt || selectedTenant.monthlyFeeBdt * 24)} Lifetime`
+                    : `${formatBdt(selectedTenant.monthlyFeeBdt)}/mo`})
                 </span>
               </div>
             </div>
@@ -621,7 +627,7 @@ export const MasterTenantLicensingBuilder: React.FC<MasterTenantLicensingBuilder
                 onChange={(e) => setSyncMonthlyFee(e.target.checked)}
                 className="h-3.5 w-3.5 accent-amber-400"
               />
-              <span>Auto-sync tenant monthly BDT invoice</span>
+              <span>Auto-sync tenant BDT invoice</span>
             </label>
           </div>
         </div>

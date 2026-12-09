@@ -51,6 +51,7 @@ import {
   WorkspaceData,
 } from '../types';
 import { EnterpriseNavKey } from './EnterpriseSidebar';
+import { BillingAutomationReversalPanel } from './BillingAutomationReversalPanel';
 import { MiniGpsMapPicker } from './MiniGpsMapPicker';
 import { SplitterBoxManager } from './SplitterBoxManager';
 import { ConnectionMixChart, RevenueCollectionChart } from './TelemetryCharts';
@@ -1344,113 +1345,125 @@ export const EnterpriseModules: React.FC<EnterpriseModuleProps> = ({
   // 6. BILLING CYCLE
   if (nav === 'billing-cycle') {
     return (
-      <div className="noc-card rounded-xl p-6 space-y-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
-          <div>
-            <h3 className="flex items-center gap-2 font-display text-sm font-bold text-slate-100">
-              <RefreshCw className="h-4 w-4 text-cyan-400" />
-              <span>Automated Billing Cycle, Grace Days & MikroTik Auto-Disconnect</span>
-            </h3>
-            <p className="text-xs text-slate-400">
-              Last batch executed:{' '}
-              <span className="font-mono text-slate-200">
-                {data.billingCycleConfig?.lastRunAt
-                  ? new Date(data.billingCycleConfig.lastRunAt).toLocaleString()
-                  : 'N/A'}
-              </span>
-            </p>
-          </div>
-          <button
-            type="button"
-            onClick={async () => {
-              if (!requireTokenOrNotify()) return;
-              try {
-                const res = await ispApi.runBillingCycle(token);
-                onNotify(res.message);
-                onRefresh();
-              } catch (err) {
-                onNotify(err instanceof Error ? err.message : 'Failed to run billing cycle');
-              }
-            }}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-500"
-          >
-            <Power className="h-3.5 w-3.5" />
-            <span>Run Overdue Auto-Disconnect Now</span>
-          </button>
-        </div>
-
-        <form
-          onSubmit={async (e) => {
-            e.preventDefault();
-            if (!requireTokenOrNotify()) return;
-            try {
-              await ispApi.updateBillingCycle(token, {
-                autoDisconnectEnabled: autoDisc,
-                graceDays: Number(graceDays),
-                reminderDaysBefore: Number(reminderDays),
-                autoReactivateOnPay: autoReact,
-              });
-              onNotify('Billing cycle automation policy saved.');
-              onRefresh();
-            } catch (err) {
-              onNotify(err instanceof Error ? err.message : 'Failed to update billing cycle');
-            }
-          }}
-          className="grid grid-cols-1 gap-4 md:grid-cols-2"
-        >
-          <div className="rounded-lg border border-slate-800 bg-[#090f1d] p-4 space-y-3">
-            <label className="flex items-center justify-between text-xs font-semibold text-slate-200 cursor-pointer">
-              <span>Auto-Suspend Unpaid PPPoE on MikroTik</span>
-              <input
-                type="checkbox"
-                checked={autoDisc}
-                onChange={(e) => setAutoDisc(e.target.checked)}
-                className="h-4 w-4 accent-cyan-500"
-              />
-            </label>
-            <label className="flex items-center justify-between text-xs font-semibold text-slate-200 cursor-pointer">
-              <span>Auto-Reactivate Within 5s on bKash / Nagad Pay</span>
-              <input
-                type="checkbox"
-                checked={autoReact}
-                onChange={(e) => setAutoReact(e.target.checked)}
-                className="h-4 w-4 accent-cyan-500"
-              />
-            </label>
-          </div>
-          <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-800 bg-[#090f1d] p-4">
+      <div className="space-y-6">
+        <div className="noc-card rounded-xl p-6 space-y-5">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
             <div>
-              <label className="block text-xs font-semibold text-slate-300">Grace Days After Due</label>
-              <input
-                type="number"
-                min={0}
-                max={30}
-                value={graceDays}
-                onChange={(e) => setGraceDays(e.target.value)}
-                className={`${inputCls} mt-1 font-mono`}
-              />
+              <h3 className="flex items-center gap-2 font-display text-sm font-bold text-slate-100">
+                <RefreshCw className="h-4 w-4 text-cyan-400" />
+                <span>Automated Billing Cycle, Grace Days &amp; MikroTik Auto-Disconnect</span>
+              </h3>
+              <p className="text-xs text-slate-400">
+                Last batch executed:{' '}
+                <span className="font-mono text-slate-200">
+                  {data.billingCycleConfig?.lastRunAt
+                    ? new Date(data.billingCycleConfig.lastRunAt).toLocaleString()
+                    : 'N/A'}
+                </span>{' '}
+                · VIP Postpaid corporate accounts are automatically protected from cutoff
+              </p>
             </div>
-            <div>
-              <label className="block text-xs font-semibold text-slate-300">SMS Reminder Lead Days</label>
-              <input
-                type="number"
-                min={0}
-                max={14}
-                value={reminderDays}
-                onChange={(e) => setReminderDays(e.target.value)}
-                className={`${inputCls} mt-1 font-mono`}
-              />
-            </div>
-          </div>
-          <div className="md:col-span-2 flex justify-end">
             <button
-              type="submit"
-              className="rounded-lg bg-cyan-600 px-5 py-2 text-xs font-bold text-white hover:bg-cyan-500"
+              type="button"
+              onClick={async () => {
+                if (!requireTokenOrNotify()) return;
+                try {
+                  const res = await ispApi.runBillingCycle(token);
+                  onNotify(res.message);
+                  onRefresh();
+                } catch (err) {
+                  onNotify(err instanceof Error ? err.message : 'Failed to run billing cycle');
+                }
+              }}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-500 whitespace-nowrap"
             >
-              Save Automation Rules
+              <Power className="h-3.5 w-3.5" />
+              <span>Run Overdue Auto-Disconnect Now</span>
             </button>
           </div>
-        </form>
+
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              if (!requireTokenOrNotify()) return;
+              try {
+                await ispApi.updateBillingCycle(token, {
+                  autoDisconnectEnabled: autoDisc,
+                  graceDays: Number(graceDays),
+                  reminderDaysBefore: Number(reminderDays),
+                  autoReactivateOnPay: autoReact,
+                });
+                onNotify('Billing cycle automation policy saved.');
+                onRefresh();
+              } catch (err) {
+                onNotify(err instanceof Error ? err.message : 'Failed to update billing cycle');
+              }
+            }}
+            className="grid grid-cols-1 gap-4 md:grid-cols-2"
+          >
+            <div className="rounded-lg border border-slate-800 bg-[#090f1d] p-4 space-y-3">
+              <label className="flex items-center justify-between text-xs font-semibold text-slate-200 cursor-pointer">
+                <span>Auto-Suspend Unpaid PPPoE on MikroTik</span>
+                <input
+                  type="checkbox"
+                  checked={autoDisc}
+                  onChange={(e) => setAutoDisc(e.target.checked)}
+                  className="h-4 w-4 accent-cyan-500"
+                />
+              </label>
+              <label className="flex items-center justify-between text-xs font-semibold text-slate-200 cursor-pointer">
+                <span>Auto-Reactivate Within 5s on bKash / Nagad Pay</span>
+                <input
+                  type="checkbox"
+                  checked={autoReact}
+                  onChange={(e) => setAutoReact(e.target.checked)}
+                  className="h-4 w-4 accent-cyan-500"
+                />
+              </label>
+            </div>
+            <div className="grid grid-cols-2 gap-3 rounded-lg border border-slate-800 bg-[#090f1d] p-4">
+              <div>
+                <label className="block text-xs font-semibold text-slate-300">Grace Days After Due</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={30}
+                  value={graceDays}
+                  onChange={(e) => setGraceDays(e.target.value)}
+                  className={`${inputCls} mt-1 font-mono`}
+                />
+              </div>
+              <div>
+                <label className="block text-xs font-semibold text-slate-300">SMS Reminder Lead Days</label>
+                <input
+                  type="number"
+                  min={0}
+                  max={14}
+                  value={reminderDays}
+                  onChange={(e) => setReminderDays(e.target.value)}
+                  className={`${inputCls} mt-1 font-mono`}
+                />
+              </div>
+            </div>
+            <div className="md:col-span-2 flex justify-end">
+              <button
+                type="submit"
+                className="rounded-lg bg-cyan-600 px-5 py-2 text-xs font-bold text-white hover:bg-cyan-500"
+              >
+                Save Automation Rules
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <BillingAutomationReversalPanel
+          token={token}
+          subscribers={subscribers}
+          transactions={transactions}
+          onNotify={onNotify}
+          onRefresh={onRefresh}
+          onOpenInvoice={onOpenInvoice}
+        />
       </div>
     );
   }

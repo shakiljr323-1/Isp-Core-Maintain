@@ -1,5 +1,5 @@
-import React from 'react';
-import { CheckCircle2, Printer, Receipt, X } from 'lucide-react';
+import React, { useState } from 'react';
+import { CheckCircle2, FileText, Printer, Receipt, X } from 'lucide-react';
 import { BillingTransaction, IspProfile, Subscriber } from '../types';
 
 interface InvoiceModalProps {
@@ -26,6 +26,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   resellerBrand,
   onClose,
 }) => {
+  const [printMode, setPrintMode] = useState<'a4' | 'pos80'>('a4');
+
   if (!open) return null;
 
   const targetUid = transaction?.userId || subscriber?.userId || '';
@@ -33,25 +35,53 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const effectiveBrandName =
     resellerBrand?.brandName || subscriber?.resellerBrandName || ispProfile?.companyName || 'Alo Communications Limited';
   const isWhiteLabelReseller = Boolean(resellerBrand?.brandName || subscriber?.resellerBrandName);
+  const receiptDateStr = new Date(transaction?.createdAt || Date.now()).toLocaleString();
+  const paidAmt = transaction?.amount ?? subscriber?.monthlyFee ?? 0;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4">
-      <div className="print-only-sheet max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl border border-slate-700 bg-[#0d1526] text-slate-100 shadow-2xl">
-        <div className="no-print flex items-center justify-between border-b border-slate-800 px-6 py-4">
+      <div
+        className={`print-only-sheet max-h-[92vh] w-full overflow-y-auto rounded-xl border border-slate-700 bg-[#0d1526] text-slate-100 shadow-2xl ${
+          printMode === 'pos80' ? 'max-w-[360px] thermal-80mm-receipt' : 'max-w-2xl'
+        }`}
+      >
+        <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-5 py-3.5">
           <div className="flex items-center gap-2">
             <Receipt className="h-4 w-4 text-cyan-400" />
             <h3 className="text-sm font-bold text-slate-100">
-              Printable Invoice & Payment History — {targetUid}
+              {printMode === 'pos80' ? `80mm POS Receipt — ${targetUid}` : `Printable Invoice — ${targetUid}`}
             </h3>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="inline-flex rounded-lg border border-slate-700 bg-[#080d18] p-0.5 text-[11px]">
+              <button
+                type="button"
+                onClick={() => setPrintMode('a4')}
+                className={`inline-flex items-center gap-1 rounded px-2 py-1 font-semibold whitespace-nowrap ${
+                  printMode === 'a4' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-slate-100'
+                }`}
+              >
+                <FileText className="h-3 w-3" />
+                <span>A4</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setPrintMode('pos80')}
+                className={`inline-flex items-center gap-1 rounded px-2 py-1 font-semibold whitespace-nowrap ${
+                  printMode === 'pos80' ? 'bg-cyan-600 text-white' : 'text-slate-400 hover:text-slate-100'
+                }`}
+              >
+                <Receipt className="h-3 w-3" />
+                <span>80mm POS</span>
+              </button>
+            </div>
             <button
               type="button"
               onClick={() => window.print()}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-cyan-500"
+              className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-cyan-500 whitespace-nowrap"
             >
               <Printer className="h-3.5 w-3.5" />
-              <span>Print / Save PDF</span>
+              <span>{printMode === 'pos80' ? 'Print 80mm' : 'Print / PDF'}</span>
             </button>
             <button
               type="button"
@@ -63,6 +93,87 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
           </div>
         </div>
 
+        {printMode === 'pos80' ? (
+          <div className="bg-white p-5 font-mono text-[11px] leading-relaxed text-slate-900">
+            <div className="border-b border-dashed border-slate-400 pb-3 text-center">
+              <div className="text-sm font-bold uppercase tracking-wide">{effectiveBrandName}</div>
+              <div className="text-[10px] text-slate-600">
+                {isWhiteLabelReseller
+                  ? `${resellerBrand?.zone || 'Authorized Zone Partner'}${resellerBrand?.phone ? ` · ${resellerBrand.phone}` : ''}`
+                  : `Hotline: ${ispProfile?.hotline || '16715'} · ${ispProfile?.portalUrl || 'portal.alobd.com'}`}
+              </div>
+              <div className="mt-1 text-[10px] font-bold uppercase">
+                *** BROADBAND PAYMENT RECEIPT ***
+              </div>
+            </div>
+
+            <div className="space-y-1 border-b border-dashed border-slate-400 py-3">
+              <div className="flex justify-between">
+                <span>Receipt #:</span>
+                <span className="font-bold">{transaction?.trxId || `POS-${targetUid}`}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Date:</span>
+                <span>{receiptDateStr}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>User ID:</span>
+                <span className="font-bold">{targetUid}</span>
+              </div>
+              {subscriber && (
+                <>
+                  <div className="flex justify-between">
+                    <span>Name:</span>
+                    <span className="max-w-[175px] truncate text-right font-semibold">
+                      {subscriber.fullName}
+                    </span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>PPPoE:</span>
+                    <span>{subscriber.pppoeUsername}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span>Package:</span>
+                    <span>
+                      {subscriber.packageName} ({subscriber.speedMbps}M)
+                    </span>
+                  </div>
+                </>
+              )}
+              <div className="flex justify-between">
+                <span>Method:</span>
+                <span className="font-bold">{transaction?.gateway || 'Cash / Counter'}</span>
+              </div>
+            </div>
+
+            <div className="space-y-1 border-b border-dashed border-slate-400 py-3 tabular-nums">
+              <div className="flex justify-between">
+                <span>Monthly Plan Fee</span>
+                <span>BDT {(subscriber?.monthlyFee ?? paidAmt).toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between text-xs font-bold">
+                <span>PAID AMOUNT</span>
+                <span>BDT {paidAmt.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Remaining Due</span>
+                <span>BDT {(subscriber?.dueAmount ?? 0).toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Next Expiry</span>
+                <span className="font-bold">{subscriber?.nextBillingDate || 'Updated'}</span>
+              </div>
+            </div>
+
+            <div className="pt-3 text-center text-[10px] text-slate-600">
+              <div className="font-bold text-slate-900">
+                STATUS: {transaction?.reversed ? 'REVERSED' : 'PAID & VERIFIED'}
+              </div>
+              <div className="mt-1">MikroTik PPPoE auto-sync active.</div>
+              <div>Thank you for staying connected!</div>
+            </div>
+          </div>
+        ) : (
         <div className="space-y-6 p-6">
           {/* Invoice Header */}
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800 pb-5">
@@ -218,6 +329,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
             </div>
           )}
         </div>
+        )}
       </div>
     </div>
   );

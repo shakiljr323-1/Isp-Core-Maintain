@@ -156,8 +156,9 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
   const [formMonogram, setFormMonogram] = useState('');
   const [formColor, setFormColor] = useState('#06b6d4');
   const [formPlan, setFormPlan] = useState<SaasPlan>('National ISP Pro');
-  const [formBillingCycle, setFormBillingCycle] = useState<'Monthly' | 'Annual'>('Monthly');
+  const [formBillingCycle, setFormBillingCycle] = useState<'Monthly' | 'Annual' | 'Lifetime'>('Monthly');
   const [formMonthlyFee, setFormMonthlyFee] = useState(55000);
+  const [formLifetimeFee, setFormLifetimeFee] = useState(1320000);
   const [formMaxOnu, setFormMaxOnu] = useState(10000);
   const [formActiveOnu, setFormActiveOnu] = useState(0);
   const [formStatus, setFormStatus] = useState<TenantLicenseStatus>('Active');
@@ -345,6 +346,7 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
     setFormPlan(t.plan);
     setFormBillingCycle(t.billingCycle);
     setFormMonthlyFee(t.monthlyFeeBdt);
+    setFormLifetimeFee(t.lifetimeFeeBdt || t.monthlyFeeBdt * 24);
     setFormMaxOnu(t.maxOnuLimit);
     setFormActiveOnu(t.activeOnuCount);
     setFormStatus(t.licenseStatus);
@@ -373,6 +375,7 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
           plan: formPlan,
           billingCycle: formBillingCycle,
           monthlyFeeBdt: Number(formMonthlyFee),
+          lifetimeFeeBdt: formBillingCycle === 'Lifetime' ? Number(formLifetimeFee) : undefined,
           maxOnuLimit: Number(formMaxOnu),
           activeOnuCount: Number(formActiveOnu),
           licenseStatus: formStatus,
@@ -396,6 +399,7 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
           plan: formPlan,
           billingCycle: formBillingCycle,
           monthlyFeeBdt: Number(formMonthlyFee),
+          lifetimeFeeBdt: formBillingCycle === 'Lifetime' ? Number(formLifetimeFee) : undefined,
           maxOnuLimit: Number(formMaxOnu),
           licenseStatus: formStatus,
           expiryDate: formExpiry,
@@ -1057,7 +1061,9 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
                         <td className="px-4 py-4">
                           <p className="font-medium text-slate-100">{tenant.plan}</p>
                           <p className="mt-0.5 font-mono text-[11px] tabular-nums text-emerald-400">
-                            {formatBdt(tenant.monthlyFeeBdt)}/mo · {tenant.billingCycle}
+                            {tenant.billingCycle === 'Lifetime'
+                              ? `${formatBdt(tenant.lifetimeFeeBdt || tenant.monthlyFeeBdt * 24)} · One-Time Lifetime`
+                              : `${formatBdt(tenant.monthlyFeeBdt)}/mo · ${tenant.billingCycle}`}
                           </p>
                         </td>
 
@@ -2419,28 +2425,47 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-300">
-                    Monthly Fee (BDT ৳)
+                    {formBillingCycle === 'Lifetime' ? 'One-Time Lifetime Fee (BDT ৳)' : 'Monthly Fee (BDT ৳)'}
                   </label>
-                  <input
-                    type="number"
-                    min={1000}
-                    required
-                    value={formMonthlyFee}
-                    onChange={(e) => setFormMonthlyFee(Number(e.target.value))}
-                    className="w-full rounded-lg border border-slate-700 bg-[#070b14] px-3 py-2 font-mono text-xs text-white focus:border-amber-400 focus:outline-none"
-                  />
+                  {formBillingCycle === 'Lifetime' ? (
+                    <input
+                      type="number"
+                      min={10000}
+                      required
+                      value={formLifetimeFee}
+                      onChange={(e) => setFormLifetimeFee(Number(e.target.value))}
+                      className="w-full rounded-lg border border-amber-500/40 bg-[#070b14] px-3 py-2 font-mono text-xs text-amber-200 focus:border-amber-400 focus:outline-none"
+                    />
+                  ) : (
+                    <input
+                      type="number"
+                      min={1000}
+                      required
+                      value={formMonthlyFee}
+                      onChange={(e) => setFormMonthlyFee(Number(e.target.value))}
+                      className="w-full rounded-lg border border-slate-700 bg-[#070b14] px-3 py-2 font-mono text-xs text-white focus:border-amber-400 focus:outline-none"
+                    />
+                  )}
                 </div>
                 <div>
                   <label className="mb-1 block text-xs font-medium text-slate-300">
-                    Billing Cycle
+                    Billing Cycle / License Mode
                   </label>
                   <select
                     value={formBillingCycle}
-                    onChange={(e) => setFormBillingCycle(e.target.value as 'Monthly' | 'Annual')}
+                    onChange={(e) => {
+                      const next = e.target.value as 'Monthly' | 'Annual' | 'Lifetime';
+                      setFormBillingCycle(next);
+                      if (next === 'Lifetime') {
+                        setFormLifetimeFee(Number(formMonthlyFee) * 24);
+                        setFormExpiry('2099-12-31');
+                      }
+                    }}
                     className="w-full rounded-lg border border-slate-700 bg-[#070b14] px-3 py-2 text-xs text-white focus:border-amber-400 focus:outline-none"
                   >
-                    <option value="Monthly">Monthly</option>
-                    <option value="Annual">Annual</option>
+                    <option value="Monthly">Monthly Subscription</option>
+                    <option value="Annual">Annual Subscription</option>
+                    <option value="Lifetime">One-Time Lifetime License</option>
                   </select>
                 </div>
               </div>

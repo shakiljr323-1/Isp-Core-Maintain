@@ -98,6 +98,100 @@
 }
 
 /* ============================================================================
+   Dark Glassmorphism + Soft UI Neumorphism NOC Command System
+   ============================================================================ */
+.neu-obsidian-canvas {
+  background:
+    radial-gradient(circle at 12% 0%, rgba(34, 211, 238, 0.08), transparent 36%),
+    radial-gradient(circle at 88% 8%, rgba(56, 189, 248, 0.06), transparent 34%),
+    linear-gradient(165deg, #0b1120 0%, #070b14 55%, #090e1a 100%);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  box-shadow:
+    14px 14px 32px rgba(2, 6, 23, 0.85),
+    -8px -8px 22px rgba(30, 41, 59, 0.24),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+.neu-obsidian-frame {
+  background: linear-gradient(160deg, rgba(16, 24, 42, 0.86) 0%, rgba(9, 14, 26, 0.92) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  box-shadow:
+    10px 10px 24px rgba(2, 6, 23, 0.78),
+    -6px -6px 16px rgba(30, 41, 59, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.neu-obsidian-well {
+  background: #060a14;
+  border: 1px solid rgba(51, 65, 85, 0.65);
+  box-shadow:
+    inset 4px 4px 10px rgba(2, 6, 23, 0.9),
+    inset -3px -3px 8px rgba(51, 65, 85, 0.22);
+  transition: border-color 160ms ease, box-shadow 160ms ease;
+}
+
+.neu-obsidian-well:focus-within {
+  border-color: rgba(34, 211, 238, 0.55);
+  box-shadow:
+    inset 3px 3px 8px rgba(2, 6, 23, 0.9),
+    inset -2px -2px 6px rgba(51, 65, 85, 0.2),
+    0 0 0 3px rgba(34, 211, 238, 0.12);
+}
+
+.glass-noc-card {
+  background: linear-gradient(145deg, rgba(18, 28, 48, 0.62) 0%, rgba(10, 16, 30, 0.56) 100%);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow:
+    8px 8px 20px rgba(2, 6, 23, 0.62),
+    -4px -4px 12px rgba(30, 41, 59, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+  transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 160ms ease;
+}
+
+.glass-noc-card:hover {
+  border-color: rgba(56, 189, 248, 0.32);
+}
+
+.glass-noc-thead {
+  background: rgba(9, 14, 26, 0.86);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+}
+
+.glass-noc-btn {
+  background: linear-gradient(145deg, rgba(24, 36, 60, 0.72) 0%, rgba(13, 20, 36, 0.85) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow:
+    4px 4px 10px rgba(2, 6, 23, 0.65),
+    -2px -2px 6px rgba(51, 65, 85, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms ease, color 150ms ease;
+}
+
+.glass-noc-btn:hover:not(:disabled) {
+  border-color: rgba(34, 211, 238, 0.42);
+  transform: translateY(-1px);
+}
+
+.glass-noc-btn:active:not(:disabled) {
+  transform: translateY(0);
+  box-shadow:
+    inset 3px 3px 8px rgba(2, 6, 23, 0.85),
+    inset -2px -2px 6px rgba(51, 65, 85, 0.2);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-noc-card,
+  .glass-noc-btn {
+    transition: none;
+    transform: none !important;
+  }
+}
+
+/* ============================================================================
    White & Gold Tactile 3D Soft UI / Neumorphism Form System
    ============================================================================ */
 .neu-gold-shell {
@@ -298,5 +392,22 @@
     border: none !important;
     box-shadow: none !important;
     max-width: 100% !important;
+  }
+  .thermal-80mm-receipt {
+    width: 80mm !important;
+    max-width: 80mm !important;
+    margin: 0 auto !important;
+    padding: 4mm !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-family: "JetBrains Mono", ui-monospace, monospace !important;
+    font-size: 11px !important;
+    line-height: 1.35 !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  .thermal-80mm-receipt * {
+    color: #000000 !important;
+    border-color: #000000 !important;
   }
 }

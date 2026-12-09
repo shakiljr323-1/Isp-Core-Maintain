@@ -4,6 +4,8 @@ import {
   CheckCircle2,
   CreditCard,
   Headphones,
+  MessageSquare,
+  PhoneCall,
   PlusCircle,
   Power,
   Radio,
@@ -13,9 +15,10 @@ import {
   Ticket,
   UserPlus,
 } from 'lucide-react';
-import { ispApi } from '../../api/client';
+import { ispApi, specializedOpsApi } from '../../api/client';
 import { StaffPermission, Subscriber, SupportTicket, WorkspaceData } from '../../types';
 import { OpticalMeter } from '../OpticalMeter';
+import { SipCallCenterAiPanel } from '../SipCallCenterAiPanel';
 
 interface CallCenterPortalProps {
   data: WorkspaceData;
@@ -50,10 +53,12 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
   const subscribersList = data.subscribers || [];
   const ticketsList = data.tickets || [];
 
+  const [activeTab, setActiveTab] = useState<'desk' | 'sip-ai'>('desk');
   const [query, setQuery] = useState('');
   const [selectedUserId, setSelectedUserId] = useState<string>(subscribersList[0]?.userId || '');
   const [ticketCategory, setTicketCategory] = useState<SupportTicket['category']>('Slow Speed');
   const [ticketMessage, setTicketMessage] = useState('');
+  const [autoDispatchWa, setAutoDispatchWa] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const filteredSubs = useMemo(() => {
@@ -182,8 +187,26 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
         category: ticketCategory,
         message: ticketMessage.trim(),
       });
+      if (autoDispatchWa) {
+        try {
+          await specializedOpsApi.dispatchWhatsappTicket(token, {
+            ticketId: created.ticketNo,
+            userId: selectedSub.userId,
+            zoneOlt: `${selectedSub.address || selectedSub.oltId || 'Core Zone'} / PON ${selectedSub.ponPort || '1/1'}`,
+            pppoeId: selectedSub.pppoeUsername,
+            mobile: selectedSub.phone,
+            opticalDbm: selectedSub.onuRxDbm,
+            callerTranscriptBn: ticketMessage.trim(),
+            source: 'Call Center Desk',
+          });
+          onNotify(`Ticket ${created.ticketNo} logged & dispatched to NOC WhatsApp group.`);
+        } catch {
+          onNotify(`Ticket ${created.ticketNo} created for ${selectedSub.userId}.`);
+        }
+      } else {
+        onNotify(`Ticket ${created.ticketNo} created for ${selectedSub.userId}.`);
+      }
       setTicketMessage('');
-      onNotify(`Ticket ${created.ticketNo} created for ${selectedSub.userId}.`);
       onRefresh();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to create ticket');
@@ -242,17 +265,57 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
           </div>
         </div>
 
-        {canCreateCustomer && onOpenAddCustomer && (
-          <button
-            type="button"
-            onClick={onOpenAddCustomer}
-            className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-cyan-500 whitespace-nowrap"
-          >
-            <UserPlus className="h-4 w-4" />
-            <span>New Subscriber</span>
-          </button>
-        )}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-lg border border-slate-700 bg-[#080d18] p-1">
+            <button
+              type="button"
+              onClick={() => setActiveTab('desk')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                activeTab === 'desk'
+                  ? 'bg-cyan-600 text-white'
+                  : 'text-slate-400 hover:text-slate-100'
+              }`}
+            >
+              <Headphones className="h-3.5 w-3.5" />
+              <span>Agent Helpdesk</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('sip-ai')}
+              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                activeTab === 'sip-ai'
+                  ? 'bg-cyan-600 text-white'
+                  : 'text-slate-400 hover:text-slate-100'
+              }`}
+            >
+              <PhoneCall className="h-3.5 w-3.5" />
+              <span>SIP Bengali AI &amp; WhatsApp Dispatch</span>
+            </button>
+          </div>
+
+          {canCreateCustomer && onOpenAddCustomer && (
+            <button
+              type="button"
+              onClick={onOpenAddCustomer}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-cyan-500 whitespace-nowrap"
+            >
+              <UserPlus className="h-4 w-4" />
+              <span>New Subscriber</span>
+            </button>
+          )}
+        </div>
       </div>
+
+      {activeTab === 'sip-ai' ? (
+        <SipCallCenterAiPanel
+          token={token}
+          subscribers={subscribersList}
+          selectedSubscriber={selectedSub}
+          onNotify={onNotify}
+          onRefresh={onRefresh}
+        />
+      ) : (
+        <>
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -498,6 +561,16 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
                       <PlusCircle className="h-3.5 w-3.5" />
                       <span>Log Ticket</span>
                     </button>
+                    <label className="sm:col-span-12 inline-flex items-center gap-2 text-[11px] text-emerald-300 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={autoDispatchWa}
+                        onChange={(e) => setAutoDispatchWa(e.target.checked)}
+                        className="h-3.5 w-3.5 accent-emerald-500"
+                      />
+                      <MessageSquare className="h-3.5 w-3.5 text-emerald-400" />
+                      <span>Auto-dispatch formatted ticket alert ([TKT-ID], Zone/OLT, PPPoE, Mobile) to NOC WhatsApp Group</span>
+                    </label>
                   </form>
 
                   <div className="space-y-2 border-t border-slate-800 pt-3">
@@ -553,6 +626,8 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
           )}
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 };

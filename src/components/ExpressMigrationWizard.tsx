@@ -4,9 +4,12 @@ import {
   ArrowRight,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   ClipboardCheck,
   Clock,
   Copy,
+  CreditCard,
   Database,
   Download,
   FileCode2,
@@ -22,11 +25,12 @@ import {
   ShieldCheck,
   Terminal,
   Upload,
+  Wifi,
   Wrench,
   X,
 } from 'lucide-react';
 import { migrationApi } from '../api/client';
-import { ParallelRunReconciliationDashboard } from './ParallelRunReconciliationDashboard';
+import { ParallelRunReconciliationDashboard as ParallelRunDrilldownPanel } from './ParallelRunReconciliationDashboard';
 import {
   ExpressMigrationState,
   MigrationVendorType,
@@ -69,6 +73,536 @@ function formatDateTime(iso?: string): string {
     minute: '2-digit',
   });
 }
+
+interface ParallelRunDashboardProps {
+  token: string;
+  state: ExpressMigrationState;
+  onStateUpdated: (next: ExpressMigrationState) => void;
+  onNotifySuccess: (msg: string) => void;
+  onNotifyError: (err: unknown) => void;
+}
+
+export const ParallelRunReconciliationDashboard: React.FC<ParallelRunDashboardProps> = ({
+  token,
+  state,
+  onStateUpdated,
+  onNotifySuccess,
+  onNotifyError,
+}) => {
+  const [ledgerChannel, setLedgerChannel] = useState<'All' | 'bKash' | 'Nagad'>('All');
+  const [busyKey, setBusyKey] = useState<string | null>(null);
+  const [showDetailedInspector, setShowDetailedInspector] = useState(false);
+
+  const sessions = state.pppoeSessions || [];
+  const transactions = state.mfsTransactions || [];
+
+  // Build per-BNG router "Legacy vs. Portal" PPPoE session count rows
+  const routerRows = useMemo(() => {
+    const mismatchByRouter = new Map<string, number>();
+    for (const sess of sessions) {
+      if (sess.matchState !== 'Matched') {
+        mismatchByRouter.set(sess.routerName, (mismatchByRouter.get(sess.routerName) || 0) + 1);
+      }
+    }
+
+    const totalSnapshotLegacy = state.preCutoverSnapshot.routers.reduce(
+      (sum, r) => sum + r.activePppoeCount,
+      0
+    );
+    const totalMismatchTracked = Array.from(mismatchByRouter.values()).reduce((s, n) => s + n, 0);
+    const globalDiff = Math.max(
+      0,
+      state.reconciliation.legacyActivePppoe - state.reconciliation.portalActivePppoe
+    );
+    const unallocatedDiff = Math.max(0, globalDiff - totalMismatchTracked);
+
+    return state.preCutoverSnapshot.routers.map((router, idx) => {
+      const routerMismatches =
+        (mismatchByRouter.get(router.routerName) || 0) + (idx === 0 ? unallocatedDiff : 0);
+      const legacyCount =
+        totalSnapshotLegacy > 0
+          ? router.activePppoeCount
+          : Math.round(state.reconciliation.legacyActivePppoe / Math.max(1, state.preCutoverSnapshot.routers.length));
+      const portalCount = Math.max(0, legacyCount - routerMismatches);
+      const variance = legacyCount - portalCount;
+      const status: 'Synced' | 'Variance' | 'Critical' =
+        variance === 0 ? 'Synced' : variance >= 3 ? 'Critical' : 'Variance';
+
+      return {
+        routerName: router.routerName,
+        popName: router.popName,
+        vendor: router.vendor,
+        legacyCount,
+        portalCount,
+        variance,
+        status,
+        hasDirectSessionsToSync: (mismatchByRouter.get(router.routerName) || 0) > 0,
+      };
+    });
+  }, [state.preCutoverSnapshot.routers, state.reconciliation, sessions]);
+
+  const filteredMfsTransactions = useMemo(() => {
+    if (ledgerChannel === 'All') return transactions;
+    return transactions.filter((t) => t.channel === ledgerChannel);
+  }, [transactions, ledgerChannel]);
+
+  // Daily Discrepancy Alert metrics
+  const totalPppoeVariance = Math.max(
+    0,
+    state.reconciliation.legacyActivePppoe - state.reconciliation.portalActivePppoe
+  );
+  const bKashVarianceBdt = Math.max(
+    0,
+    state.reconciliation.bKashLegacyBdt - state.reconciliation.bKashPortalBdt
+  );
+  const nagadVarianceBdt = Math.max(
+    0,
+    state.reconciliation.nagadLegacyBdt - state.reconciliation.nagadPortalBdt
+  );
+  const dailyMfsVarianceBdt = bKashVarianceBdt + nagadVarianceBdt;
+  const openSessionMismatches = sessions.filter((s) => s.matchState !== 'Matched').length;
+  const openMfsCount = transactions.filter((t) => t.status !== 'Matched').length;
+  const affectedRoutersCount = routerRows.filter((r) => r.variance > 0).length;
+  const hasDailyDiscrepancy =
+    totalPppoeVariance > 0 || dailyMfsVarianceBdt > 0 || openMfsCount > 0 || openSessionMismatches > 0;
+
+  const handleSyncRouterSessions = async (routerName?: string) => {
+    const key = routerName ? `sync-${routerName}` : 'sync-all-pppoe';
+    setBusyKey(key);
+    try {
+      const res = await migrationApi.syncPppoeSessions(token, {
+        syncAll: true,
+        routerName: routerName || undefined,
+      });
+      onStateUpdated(res.state);
+      onNotifySuccess(res.message);
+    } catch (err) {
+      onNotifyError(err);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  const handleReconcileMfs = async (transactionId?: string, syncAll = false) => {
+    const key = syncAll ? 'reconcile-all-mfs' : `reconcile-${transactionId}`;
+    setBusyKey(key);
+    try {
+      const res = await migrationApi.reconcileMfsTransactions(token, {
+        transactionId,
+        syncAll,
+        channel: syncAll && ledgerChannel !== 'All' ? ledgerChannel : undefined,
+      });
+      onStateUpdated(res.state);
+      onNotifySuccess(res.message);
+    } catch (err) {
+      onNotifyError(err);
+    } finally {
+      setBusyKey(null);
+    }
+  };
+
+  return (
+    <div className="mt-5 space-y-4 border-t border-slate-800 pt-5">
+      {/* Header Row */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="text-xs font-medium text-cyan-400">
+            Parallel Run Reconciliation Dashboard
+          </div>
+          <h4 className="mt-0.5 text-sm font-semibold text-white">
+            Legacy vs. Portal PPPoE Sessions &amp; Daily bKash / Nagad Billing Ledger
+          </h4>
+        </div>
+        <div className="font-mono text-[11px] text-slate-400 tabular-nums">
+          Last Check: {formatDateTime(state.reconciliation.lastSyncedAt)}
+        </div>
+      </div>
+
+      {/* Daily Discrepancy Alert Indicator */}
+      <div
+        role="status"
+        aria-live="polite"
+        className={`flex flex-col gap-3 rounded-lg border px-4 py-3.5 lg:flex-row lg:items-center lg:justify-between ${
+          hasDailyDiscrepancy
+            ? 'border-amber-500/45 bg-amber-950/20'
+            : 'border-emerald-500/40 bg-emerald-950/20'
+        }`}
+      >
+        <div className="flex items-start gap-3">
+          {hasDailyDiscrepancy ? (
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
+          ) : (
+            <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0 text-emerald-400" />
+          )}
+          <div>
+            <div
+              className={`text-xs font-semibold ${
+                hasDailyDiscrepancy ? 'text-amber-200' : 'text-emerald-200'
+              }`}
+            >
+              {hasDailyDiscrepancy
+                ? 'Daily Discrepancy Alert — Action Required Before Cutover Sign-Off'
+                : 'Daily Discrepancy Alert — All Clear (100% Daily Parity Verified)'}
+            </div>
+            <div className="mt-1 flex flex-wrap items-center gap-x-2.5 gap-y-1 font-mono text-[11px] tabular-nums text-slate-300">
+              <span>
+                PPPoE Variance:{' '}
+                <strong className={totalPppoeVariance > 0 ? 'text-amber-300' : 'text-emerald-400'}>
+                  {totalPppoeVariance > 0 ? `-${totalPppoeVariance} sessions (${affectedRoutersCount} BNG)` : '0 sessions'}
+                </strong>
+              </span>
+              <span aria-hidden="true" className="text-slate-600">·</span>
+              <span>
+                bKash / Nagad Gap:{' '}
+                <strong className={dailyMfsVarianceBdt > 0 ? 'text-amber-300' : 'text-emerald-400'}>
+                  {dailyMfsVarianceBdt > 0
+                    ? `-${formatBdt(dailyMfsVarianceBdt)} (${openMfsCount} tx)`
+                    : '৳0 balanced'}
+                </strong>
+              </span>
+              <span aria-hidden="true" className="text-slate-600">·</span>
+              <span>
+                bKash: <strong className={bKashVarianceBdt > 0 ? 'text-amber-300' : 'text-emerald-400'}>{bKashVarianceBdt > 0 ? `-${formatBdt(bKashVarianceBdt)}` : 'Matched'}</strong>
+              </span>
+              <span aria-hidden="true" className="text-slate-600">·</span>
+              <span>
+                Nagad: <strong className={nagadVarianceBdt > 0 ? 'text-amber-300' : 'text-emerald-400'}>{nagadVarianceBdt > 0 ? `-${formatBdt(nagadVarianceBdt)}` : 'Matched'}</strong>
+              </span>
+            </div>
+          </div>
+        </div>
+
+        {hasDailyDiscrepancy && (
+          <div className="flex flex-wrap items-center gap-2 shrink-0">
+            {openSessionMismatches > 0 && (
+              <button
+                type="button"
+                disabled={busyKey !== null}
+                onClick={() => void handleSyncRouterSessions()}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-cyan-500/45 bg-cyan-950/50 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-900/60 disabled:opacity-50"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 ${busyKey === 'sync-all-pppoe' ? 'animate-spin' : ''}`} />
+                {busyKey === 'sync-all-pppoe' ? 'Syncing PPPoE...' : `Sync PPPoE (${openSessionMismatches})`}
+              </button>
+            )}
+            {openMfsCount > 0 && (
+              <button
+                type="button"
+                disabled={busyKey !== null}
+                onClick={() => void handleReconcileMfs(undefined, true)}
+                className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg bg-cyan-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-cyan-500 disabled:opacity-50"
+              >
+                <Wrench className="h-3.5 w-3.5" />
+                {busyKey === 'reconcile-all-mfs' ? 'Reconciling...' : `Reconcile MFS (${openMfsCount})`}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Two Side-by-Side Comparison Tables */}
+      <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 items-stretch">
+        {/* LEFT TABLE: Legacy vs. Portal PPPoE Session Counts with Status Column */}
+        <div className="flex flex-col overflow-hidden rounded-lg border border-slate-800 bg-[#060912]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/80 px-4 py-3">
+            <div className="flex items-center gap-2">
+              <Wifi className="h-4 w-4 text-cyan-400" />
+              <div>
+                <h5 className="text-xs font-semibold text-white">
+                  Legacy vs. Portal PPPoE Session Counts
+                </h5>
+                <div className="text-[11px] text-slate-400 font-mono tabular-nums">
+                  {state.preCutoverSnapshot.legacyRadiusIp} vs. {state.preCutoverSnapshot.portalRadiusIp}
+                </div>
+              </div>
+            </div>
+            {openSessionMismatches > 0 ? (
+              <span className="font-mono text-[11px] font-semibold text-amber-300 tabular-nums">
+                {totalPppoeVariance} variance
+              </span>
+            ) : (
+              <span className="font-mono text-[11px] font-semibold text-emerald-400">
+                100% Synced
+              </span>
+            )}
+          </div>
+
+          <div className="flex-1 overflow-x-auto">
+            <table className="w-full min-w-[520px] border-collapse text-left text-xs">
+              <thead className="border-b border-slate-800 bg-slate-950/80 text-[11px] text-slate-400">
+                <tr>
+                  <th className="px-3.5 py-2.5 font-medium">BNG Router / POP</th>
+                  <th className="px-3.5 py-2.5 text-right font-medium">Legacy</th>
+                  <th className="px-3.5 py-2.5 text-right font-medium">Portal</th>
+                  <th className="px-3.5 py-2.5 text-right font-medium">Diff</th>
+                  <th className="px-3.5 py-2.5 text-right font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/75">
+                {routerRows.map((row) => (
+                  <tr
+                    key={row.routerName}
+                    className={`transition-colors ${
+                      row.variance > 0 ? 'bg-amber-950/10 hover:bg-amber-950/20' : 'hover:bg-slate-900/40'
+                    }`}
+                  >
+                    <td className="px-3.5 py-3">
+                      <div className="font-mono font-medium text-slate-100">{row.routerName}</div>
+                      <div className="text-[11px] text-slate-400">
+                        {row.popName} · {row.vendor}
+                      </div>
+                    </td>
+                    <td className="px-3.5 py-3 text-right font-mono tabular-nums text-slate-200">
+                      {row.legacyCount.toLocaleString()}
+                    </td>
+                    <td className="px-3.5 py-3 text-right font-mono tabular-nums text-cyan-300">
+                      {row.portalCount.toLocaleString()}
+                    </td>
+                    <td
+                      className={`px-3.5 py-3 text-right font-mono tabular-nums ${
+                        row.variance === 0 ? 'text-emerald-400' : 'text-amber-300'
+                      }`}
+                    >
+                      {row.variance === 0 ? '0' : `-${row.variance}`}
+                    </td>
+                    <td className="px-3.5 py-3 text-right whitespace-nowrap">
+                      {row.variance === 0 ? (
+                        <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400">
+                          <CheckCircle2 className="h-3.5 w-3.5" />
+                          Synced
+                        </span>
+                      ) : (
+                        <div className="inline-flex items-center justify-end gap-2">
+                          <span
+                            className={`text-xs font-medium ${
+                              row.status === 'Critical' ? 'text-rose-400' : 'text-amber-300'
+                            }`}
+                          >
+                            {row.status}
+                          </span>
+                          {row.hasDirectSessionsToSync && (
+                            <button
+                              type="button"
+                              disabled={busyKey !== null}
+                              onClick={() => void handleSyncRouterSessions(row.routerName)}
+                              className="rounded border border-cyan-500/40 bg-cyan-950/40 px-2 py-0.5 text-[11px] font-medium text-cyan-300 hover:bg-cyan-900/50 disabled:opacity-50"
+                            >
+                              {busyKey === `sync-${row.routerName}` ? '...' : 'Sync'}
+                            </button>
+                          )}
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+              <tfoot className="border-t border-slate-800 bg-slate-900/75 font-mono text-xs tabular-nums">
+                <tr>
+                  <td className="px-3.5 py-2.5 font-sans font-semibold text-slate-200">
+                    Total Active PPPoE ({routerRows.length} BNGs)
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right font-semibold text-white">
+                    {state.reconciliation.legacyActivePppoe.toLocaleString()}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right font-semibold text-cyan-300">
+                    {state.reconciliation.portalActivePppoe.toLocaleString()}
+                  </td>
+                  <td
+                    className={`px-3.5 py-2.5 text-right font-semibold ${
+                      totalPppoeVariance === 0 ? 'text-emerald-400' : 'text-amber-300'
+                    }`}
+                  >
+                    {totalPppoeVariance === 0 ? '0' : `-${totalPppoeVariance}`}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right font-sans font-semibold">
+                    <span className={totalPppoeVariance === 0 ? 'text-emerald-400' : 'text-amber-300'}>
+                      {totalPppoeVariance === 0 ? 'Parity OK' : 'Action Needed'}
+                    </span>
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+
+        {/* RIGHT TABLE: Billing Ledger (bKash & Nagad — Legacy Export vs. Local Portal Ledger) */}
+        <div className="flex flex-col overflow-hidden rounded-lg border border-slate-800 bg-[#060912]">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 bg-slate-900/80 px-4 py-3">
+            <div className="flex items-center gap-2">
+              <CreditCard className="h-4 w-4 text-cyan-400" />
+              <div>
+                <h5 className="text-xs font-semibold text-white">
+                  Billing Ledger (bKash &amp; Nagad Transactions)
+                </h5>
+                <div className="text-[11px] text-slate-400">
+                  Legacy Export vs. Local Portal Ledger
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1 rounded-md border border-slate-800 bg-[#060912] p-0.5 text-[11px]">
+              {(['All', 'bKash', 'Nagad'] as const).map((ch) => (
+                <button
+                  key={ch}
+                  type="button"
+                  onClick={() => setLedgerChannel(ch)}
+                  className={`whitespace-nowrap shrink-0 rounded px-2 py-1 font-medium transition-colors ${
+                    ledgerChannel === ch
+                      ? 'bg-slate-800 text-white'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  {ch}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="flex-1 overflow-x-auto max-h-[340px]">
+            <table className="w-full min-w-[540px] border-collapse text-left text-xs">
+              <thead className="sticky top-0 z-10 border-b border-slate-800 bg-slate-950 text-[11px] text-slate-400">
+                <tr>
+                  <th className="px-3.5 py-2.5 font-medium">Channel / TrxID</th>
+                  <th className="px-3.5 py-2.5 font-medium">Subscriber</th>
+                  <th className="px-3.5 py-2.5 text-right font-medium">Legacy Export</th>
+                  <th className="px-3.5 py-2.5 text-right font-medium">Local Portal</th>
+                  <th className="px-3.5 py-2.5 text-right font-medium">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-800/75">
+                {filteredMfsTransactions.length === 0 ? (
+                  <tr>
+                    <td colSpan={5} className="px-4 py-6 text-center text-slate-400">
+                      No {ledgerChannel} transactions recorded in the current parallel run ledger.
+                    </td>
+                  </tr>
+                ) : (
+                  filteredMfsTransactions.slice(0, 8).map((tx) => {
+                    const matched = tx.status === 'Matched';
+                    return (
+                      <tr
+                        key={tx.id}
+                        className={`transition-colors ${
+                          !matched ? 'bg-amber-950/10 hover:bg-amber-950/20' : 'hover:bg-slate-900/40'
+                        }`}
+                      >
+                        <td className="px-3.5 py-2.5 whitespace-nowrap">
+                          <div className="font-mono font-medium text-slate-100">{tx.trxId}</div>
+                          <div
+                            className={`text-[11px] font-medium ${
+                              tx.channel === 'bKash' ? 'text-rose-300' : 'text-amber-300'
+                            }`}
+                          >
+                            {tx.channel} · {tx.date}
+                          </div>
+                        </td>
+                        <td className="px-3.5 py-2.5">
+                          <div className="max-w-[140px] truncate font-medium text-slate-200">
+                            {tx.subscriberName}
+                          </div>
+                          <div className="font-mono text-[11px] text-slate-500">{tx.userId}</div>
+                        </td>
+                        <td className="px-3.5 py-2.5 text-right font-mono tabular-nums text-slate-200">
+                          {formatBdt(tx.legacyAmountBdt)}
+                        </td>
+                        <td
+                          className={`px-3.5 py-2.5 text-right font-mono tabular-nums ${
+                            matched ? 'text-cyan-300' : 'text-amber-300'
+                          }`}
+                        >
+                          {formatBdt(tx.portalAmountBdt)}
+                        </td>
+                        <td className="px-3.5 py-2.5 text-right whitespace-nowrap">
+                          {matched ? (
+                            <span className="inline-flex items-center gap-1 text-xs font-medium text-emerald-400">
+                              <CheckCircle2 className="h-3.5 w-3.5" />
+                              Matched
+                            </span>
+                          ) : (
+                            <div className="inline-flex items-center justify-end gap-1.5">
+                              <span
+                                className={`text-[11px] font-medium ${
+                                  tx.status === 'Missing in Portal' ? 'text-rose-400' : 'text-amber-300'
+                                }`}
+                              >
+                                {tx.status === 'Missing in Portal' ? 'Missing' : `Δ ${formatBdt(tx.varianceBdt)}`}
+                              </span>
+                              <button
+                                type="button"
+                                disabled={busyKey !== null}
+                                onClick={() => void handleReconcileMfs(tx.id, false)}
+                                className="rounded border border-cyan-500/40 bg-cyan-950/40 px-2 py-0.5 text-[11px] font-medium text-cyan-300 hover:bg-cyan-900/50 disabled:opacity-50"
+                              >
+                                {busyKey === `reconcile-${tx.id}` ? '...' : 'Fix'}
+                              </button>
+                            </div>
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })
+                )}
+              </tbody>
+              <tfoot className="border-t border-slate-800 bg-slate-900/75 font-mono text-xs tabular-nums">
+                <tr>
+                  <td colSpan={2} className="px-3.5 py-2.5 font-sans font-semibold text-slate-200">
+                    Daily MFS Totals (bKash + Nagad)
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right font-semibold text-white">
+                    {formatBdt(
+                      state.reconciliation.bKashLegacyBdt + state.reconciliation.nagadLegacyBdt
+                    )}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right font-semibold text-cyan-300">
+                    {formatBdt(
+                      state.reconciliation.bKashPortalBdt + state.reconciliation.nagadPortalBdt
+                    )}
+                  </td>
+                  <td className="px-3.5 py-2.5 text-right font-semibold">
+                    <span className={dailyMfsVarianceBdt === 0 ? 'text-emerald-400' : 'text-amber-300'}>
+                      {dailyMfsVarianceBdt === 0 ? 'Balanced' : `-${formatBdt(dailyMfsVarianceBdt)}`}
+                    </span>
+                  </td>
+                </tr>
+              </tfoot>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      {/* Expandable Deep-Dive Inspector (Individual PPPoE Sessions + MFS CSV Import/Export) */}
+      <div className="flex justify-end">
+        <button
+          type="button"
+          onClick={() => setShowDetailedInspector((v) => !v)}
+          className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:bg-slate-800"
+        >
+          {showDetailedInspector ? (
+            <>
+              <ChevronUp className="h-3.5 w-3.5 text-cyan-400" />
+              Hide Individual PPPoE Session Inspector &amp; MFS CSV Tools
+            </>
+          ) : (
+            <>
+              <ChevronDown className="h-3.5 w-3.5 text-cyan-400" />
+              Open Individual PPPoE Session Inspector &amp; Legacy MFS CSV Import/Export
+            </>
+          )}
+        </button>
+      </div>
+
+      {showDetailedInspector && (
+        <ParallelRunDrilldownPanel
+          token={token}
+          state={state}
+          onStateUpdated={onStateUpdated}
+          onNotifySuccess={onNotifySuccess}
+          onNotifyError={onNotifyError}
+        />
+      )}
+    </div>
+  );
+};
 
 export const ExpressMigrationWizard: React.FC<ExpressMigrationWizardProps> = ({
   token,
@@ -1061,58 +1595,7 @@ export const ExpressMigrationWizard: React.FC<ExpressMigrationWizardProps> = ({
               </div>
             </div>
 
-            {/* Channel-by-Channel Daily Collections Breakdown Table */}
-            <div className="mt-4 overflow-x-auto rounded-lg border border-slate-800">
-              <table className="w-full min-w-[540px] border-collapse text-left text-xs">
-                <thead className="bg-slate-900/90 text-[11px] uppercase tracking-wider text-slate-400">
-                  <tr>
-                    <th className="px-4 py-2.5 font-medium">Payment Channel</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Legacy Export</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Our Portal Ledger</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Variance</th>
-                    <th className="px-4 py-2.5 text-right font-medium">Reconciliation Status</th>
-                  </tr>
-                </thead>
-                <tbody className="divide-y divide-slate-800/80 bg-slate-950/40 font-mono tabular-nums">
-                  {[
-                    {
-                      channel: 'bKash Merchant / Zero-TrxID',
-                      legacy: state.reconciliation.bKashLegacyBdt,
-                      portal: state.reconciliation.bKashPortalBdt,
-                    },
-                    {
-                      channel: 'Nagad Instant Webhook',
-                      legacy: state.reconciliation.nagadLegacyBdt,
-                      portal: state.reconciliation.nagadPortalBdt,
-                    },
-                    {
-                      channel: 'POP Counter & Field Cash',
-                      legacy: state.reconciliation.cashLegacyBdt,
-                      portal: state.reconciliation.cashPortalBdt,
-                    },
-                  ].map((row) => {
-                    const diff = row.legacy - row.portal;
-                    return (
-                      <tr key={row.channel} className="hover:bg-slate-900/40">
-                        <td className="px-4 py-2.5 font-sans font-medium text-slate-200">{row.channel}</td>
-                        <td className="px-4 py-2.5 text-right text-slate-200">{formatBdt(row.legacy)}</td>
-                        <td className="px-4 py-2.5 text-right text-cyan-300">{formatBdt(row.portal)}</td>
-                        <td className={`px-4 py-2.5 text-right ${diff === 0 ? 'text-emerald-400' : 'text-amber-300'}`}>
-                          {diff === 0 ? '৳0' : `-${formatBdt(Math.abs(diff))}`}
-                        </td>
-                        <td className="px-4 py-2.5 text-right font-sans">
-                          <span className={diff === 0 ? 'text-emerald-400' : 'text-amber-300'}>
-                            {diff === 0 ? 'Matched' : 'Pending Sync'}
-                          </span>
-                        </td>
-                      </tr>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-
-            {/* Parallel Run Reconciliation Dashboard: Side-by-Side PPPoE Sessions + Daily bKash/Nagad Ledger */}
+            {/* Parallel Run Reconciliation Dashboard: Daily Discrepancy Alert + Side-by-Side PPPoE Counts & bKash/Nagad Billing Ledger */}
             <ParallelRunReconciliationDashboard
               token={token}
               state={state}

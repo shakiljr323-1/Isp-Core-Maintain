@@ -114,12 +114,38 @@ export interface MikrotikRouter {
   lastConfigBackupAt?: string;
 }
 
+export type OltVendorBrand =
+  | 'HUAWEI'
+  | 'VSOL'
+  | 'BDCOM'
+  | 'C-DATA'
+  | 'ECOM'
+  | 'ZTE'
+  | 'DBC'
+  | 'Syrotech'
+  | 'Solitine'
+  | 'HAISO'
+  | 'OPTILINK'
+  | 'NETLINK'
+  | 'UBIQCOM'
+  | 'OPTIFI-LINK'
+  | 'FOCUSCOM'
+  | 'CORELINK'
+  | 'LightX'
+  | 'HSGQ'
+  | 'Phyhome'
+  | 'TBS'
+  | 'BDPON'
+  | 'MikroTik Switch/Router'
+  | 'Huawei'
+  | 'C-Data';
+
 export interface OltDevice {
   id: string;
   name: string;
-  vendor: 'VSOL' | 'BDCOM' | 'TBS' | 'Huawei' | 'ZTE' | 'C-Data';
+  vendor: OltVendorBrand;
   model: string;
-  ponType: 'GPON' | 'EPON';
+  ponType: 'GPON' | 'EPON' | 'XPON' | 'Switch/Router';
   ipAddress: string;
   totalPonPorts: number;
   activeOnus: number;
@@ -133,6 +159,15 @@ export interface OltDevice {
   popId?: string;
   temperatureC?: number;
   ponPortCapacity?: number;
+  consoleProtocol?: 'SSH' | 'Telnet' | 'HTTPS Web' | 'RouterOS API';
+  consolePort?: number;
+  consoleUsername?: string;
+  encryptedPassword?: string;
+  hasSavedCredentials?: boolean;
+  snmpPort?: number;
+  firmwareVersion?: string;
+  lastBackupAt?: string;
+  lastConsoleLoginAt?: string;
 }
 
 export interface OpticalSplitter {
@@ -277,6 +312,15 @@ export interface Subscriber {
   reconnectedAt?: string;
   latitude?: number;
   longitude?: number;
+  realPublicIp?: string;
+  nat1to1Enabled?: boolean;
+  vipPostpaid?: boolean;
+  vipNotes?: string;
+  pppoeSecret?: string;
+  fixedBillingDay?: number;
+  proRataEnrolled?: boolean;
+  onuDescription?: string;
+  onuDisconnectReason?: OnuDisconnectReason;
   lastLaserPollAt: string;
   createdAt: string;
   pinHash?: string;
@@ -443,6 +487,10 @@ export interface BillingTransaction {
   mobileNumber?: string;
   reason: string;
   performedBy: string;
+  reversed?: boolean;
+  reversedAt?: string;
+  reversedBy?: string;
+  reversalReason?: string;
   createdAt: string;
 }
 
@@ -674,6 +722,9 @@ export interface BillingCycleConfig {
   billingHourUtc: number;
   reminderDaysBefore: number;
   autoReactivateOnPay: boolean;
+  defaultFixedBillingDay?: number;
+  resellerFixedBillingDay?: number;
+  proRataAutoEnabled?: boolean;
   lastRunAt: string;
 }
 
@@ -951,7 +1002,8 @@ export interface TenantOrganization {
   primaryColor: string;
   plan: SaasPlan;
   monthlyFeeBdt: number;
-  billingCycle: 'Monthly' | 'Annual';
+  billingCycle: 'Monthly' | 'Annual' | 'Lifetime';
+  lifetimeFeeBdt?: number;
   maxOnuLimit: number;
   activeOnuCount: number;
   activeUsersCount: number;
@@ -1112,6 +1164,12 @@ export interface IspDatabase {
   phase3Hub?: Phase3RevenueHubState;
   phase4Abx?: Phase4AbxTelemetryState;
   portalSecrets?: PortalSecretsVault;
+  officeCctv?: OfficeCctvArchiveState;
+  sipAiCallCenter?: SipAiCallCenterState;
+  rechargeReversals?: RechargeReversalAuditEntry[];
+  staffSecurityPolicy?: StaffPinGpsPolicyState;
+  onuBlacklist?: OnuBlacklistEntry[];
+  oltSyncLogs?: OltAutoSyncLogEntry[];
 }
 
 export type MarketingLeadStatus =
@@ -2825,14 +2883,20 @@ export interface Phase4AbxTelemetryState {
 
 // --- PORTAL-MANAGED INTEGRATION SECRETS VAULT (SERVER-SIDE WRITE-ONLY) ---
 export interface PortalSecretsVault {
+  sslCommerzStoreId?: string;
   sslCommerzStorePassword?: string;
+  sslCommerzSandboxMode?: boolean;
   sslCommerzIpnBaseUrl?: string;
   admsWebhookSecret?: string;
   admsServerDomain?: string;
+  oltCredEncryptionKey?: string;
   defaultBngRadiusSecret?: string;
   bngRadiusSecrets?: Record<string, string>;
   resendApiKey?: string;
   demoFromEmail?: string;
+  telegramBotToken?: string;
+  telegramChatId?: string;
+  whatsappBridgeUrl?: string;
   bkashAppKey?: string;
   bkashAppSecret?: string;
   nagadMerchantId?: string;
@@ -2847,25 +2911,279 @@ export interface PortalSecretFieldStatus {
   configured: boolean;
   source: 'Portal' | 'Env' | 'Not Set';
   maskedPreview: string;
+  runtimeMode?: 'Live' | 'Sandbox Fallback';
 }
 
 export interface PortalSecretsStatusSnapshot {
+  sslCommerzStoreId: PortalSecretFieldStatus;
   sslCommerzStorePassword: PortalSecretFieldStatus;
+  sslCommerzSandboxMode: boolean;
   sslCommerzIpnBaseUrl: string;
   admsWebhookSecret: PortalSecretFieldStatus;
   admsServerDomain: string;
+  oltCredEncryptionKey: PortalSecretFieldStatus;
   defaultBngRadiusSecret: PortalSecretFieldStatus;
   resendApiKey: PortalSecretFieldStatus;
   demoFromEmail: string;
+  telegramBotToken: PortalSecretFieldStatus;
+  telegramChatId: string;
+  whatsappBridgeUrl: string;
+  whatsappBridgeStatus: PortalSecretFieldStatus;
   bkashAppKey: PortalSecretFieldStatus;
   bkashAppSecret: PortalSecretFieldStatus;
   nagadMerchantId: string;
   smsGatewayApiKey: PortalSecretFieldStatus;
   smsGatewaySenderId: string;
   whatsappCloudToken: PortalSecretFieldStatus;
+  runtimeSummary: {
+    configuredCount: number;
+    sandboxFallbackCount: number;
+    totalTrackedKeys: number;
+  };
   updatedAt?: string;
   updatedBy?: string;
 }
+
+export interface VaultConnectionTestResult {
+  group: 'payment' | 'security' | 'messaging';
+  overallMode: 'Live Configured' | 'Partial Sandbox' | 'Sandbox / Demo Mode';
+  testedAt: string;
+  checks: Array<{
+    key: string;
+    label: string;
+    status: 'Live Ready' | 'Sandbox Fallback' | 'Warning';
+    source: 'Portal' | 'Env' | 'Fallback';
+    detail: string;
+  }>;
+}
+
+// --- SPECIALIZED ISP & AUTOMATION SUITE TYPES ---
+export interface CctvCameraDevice {
+  id: string;
+  name: string;
+  location: string;
+  protocol: 'RTSP' | 'HLS';
+  streamUrl: string;
+  resolution: '4K UHD' | '1080p HD' | '720p';
+  fps: number;
+  bitrateKbps: number;
+  status: 'Live' | 'Recording' | 'Offline';
+  ptzCapable: boolean;
+  panDeg: number;
+  tiltDeg: number;
+  zoomLevel: number;
+  audioEnabled: boolean;
+  autoRecordMotion: boolean;
+  lastMotionAt: string;
+}
+
+export interface CctvCloudClip {
+  id: string;
+  cameraId: string;
+  cameraName: string;
+  location: string;
+  trigger: 'Motion Detected' | 'Scheduled Backup' | 'Manual Capture' | 'POP Door Open';
+  recordedAt: string;
+  durationSec: number;
+  sizeMb: number;
+  resolution: string;
+  retentionDays: number;
+}
+
+export interface OfficeCctvArchiveState {
+  storageQuotaGb: number;
+  cameras: CctvCameraDevice[];
+  clips: CctvCloudClip[];
+  updatedAt: string;
+}
+
+export type BengaliNeuralVoice =
+  | 'bn-BD-NabanitaNeural'
+  | 'bn-BD-PradeepNeural'
+  | 'bn-IN-TanishaaNeural'
+  | 'bn-BD-AyeshaHD';
+
+export interface WhatsappNocGroup {
+  id: string;
+  name: string;
+  groupJid: string;
+  zoneScope: string;
+  memberCount: number;
+  active: boolean;
+}
+
+export interface WhatsappTicketDispatchEntry {
+  id: string;
+  ticketId: string;
+  groupId: string;
+  groupName: string;
+  zoneOlt: string;
+  pppoeId: string;
+  mobile: string;
+  opticalDbm?: number;
+  callerTranscriptBn?: string;
+  formattedMessage: string;
+  source: 'Bengali AI Voice Call' | 'Call Center Desk';
+  status: 'Dispatched' | 'Delivered';
+  dispatchedAt: string;
+  dispatchedBy: string;
+}
+
+export interface SipAiCallCenterState {
+  enabled: boolean;
+  sipServer: string;
+  sipPort: number;
+  transport: 'UDP' | 'TCP' | 'TLS';
+  usernameHotline: string;
+  sipPasswordStored?: string;
+  bengaliVoice: BengaliNeuralVoice;
+  greetingPromptBn: string;
+  autoCreateTicketOnLineDown: boolean;
+  autoDispatchWhatsapp: boolean;
+  selectedWhatsappGroupId: string;
+  whatsappGroups: WhatsappNocGroup[];
+  dispatchLogs: WhatsappTicketDispatchEntry[];
+  updatedAt: string;
+}
+
+export interface RechargeReversalAuditEntry {
+  id: string;
+  originalTxId: string;
+  originalTrxId: string;
+  userId: string;
+  subscriberName: string;
+  amountBdt: number;
+  gateway: string;
+  reason: string;
+  reversedBy: string;
+  reversedByRole: string;
+  previousDueBdt: number;
+  restoredDueBdt: number;
+  reversedAt: string;
+}
+
+export interface StaffGpsOffAlert {
+  id: string;
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  department: string;
+  phone: string;
+  lastKnownPop: string;
+  lastLat: number;
+  lastLng: number;
+  disabledAt: string;
+  acknowledged: boolean;
+  acknowledgedBy?: string;
+  acknowledgedAt?: string;
+  reason?: string;
+}
+
+export interface StaffPinGpsPolicyState {
+  pinLockEnabled: boolean;
+  pinHash: string;
+  pinHintMasked: string;
+  activeShiftPinCode?: string;
+  activeShiftPinExpiresAt?: string;
+  gpsEnforcementDuringDuty: boolean;
+  gpsOffAlerts: StaffGpsOffAlert[];
+  updatedAt: string;
+  updatedBy?: string;
+}
+
+// --- MULTI-BRAND OLT EMS & FIELD DIAGNOSTICS TYPES ---
+export type OnuDisconnectReason =
+  | 'Online'
+  | 'Dying Gasp / Power Off'
+  | 'LOS / Fiber Cut'
+  | 'LOSi'
+  | 'Admin Disabled';
+
+export interface OltVendorPreset {
+  vendor: OltVendorBrand;
+  category: 'Carrier GPON/EPON' | 'XPON / EPON OLT' | 'Access Switch/Router';
+  defaultPonType: 'GPON' | 'EPON' | 'XPON' | 'Switch/Router';
+  sampleModels: string[];
+  defaultProtocol: 'SSH' | 'Telnet' | 'HTTPS Web' | 'RouterOS API';
+  defaultPort: number;
+  defaultPonPorts: number;
+  cliPromptHint: string;
+  descPushCommandTemplate: string;
+  snmpMibProfile: string;
+}
+
+export interface OnuBlacklistEntry {
+  id: string;
+  onuMac: string;
+  oltId: string;
+  oltName: string;
+  ponPort: string;
+  reason: string;
+  blockedBy: string;
+  blockedAt: string;
+  subscriberRef?: string;
+}
+
+export interface OltAutoSyncLogEntry {
+  id: string;
+  oltId: string;
+  oltName: string;
+  matchedCount: number;
+  pushedCount: number;
+  formatPattern: string;
+  triggeredBy: string;
+  executedAt: string;
+  sampleCommands: string[];
+}
+
+export interface OnuRadarLanPort {
+  portName: string;
+  status: 'Up' | 'Down';
+  speedDuplex: '1000M Full' | '100M Full' | '10M Half' | 'No Link';
+  vlanId: number;
+  rxFrames: number;
+  txFrames: number;
+  crcErrors: number;
+}
+
+export interface OnuRadarMacEntry {
+  mac: string;
+  vendorOui: string;
+  lanPort: string;
+  vlanId: number;
+  ipHint: string;
+  macType: 'Dynamic' | 'Static';
+  lastSeenSec: number;
+}
+
+export interface OnuRadarPayload {
+  subscriberId: string;
+  userId: string;
+  fullName: string;
+  pppoeUsername: string;
+  onuMac: string;
+  onuModel: string;
+  onuDescription: string;
+  oltId: string;
+  oltName: string;
+  oltVendor: OltVendorBrand;
+  ponPort: string;
+  splitterCode: string;
+  rxDbm: number;
+  txDbm: number;
+  oltTxDbm: number;
+  fiberDistanceMeters: number;
+  onuTempC: number;
+  onuVoltageV: number;
+  uptime: string;
+  disconnectReason: OnuDisconnectReason;
+  healthScore: number;
+  healthVerdict: 'Excellent' | 'Good' | 'Degraded' | 'Critical';
+  lanPorts: OnuRadarLanPort[];
+  macTable: OnuRadarMacEntry[];
+  polledAt: string;
+}
+
 
 
 

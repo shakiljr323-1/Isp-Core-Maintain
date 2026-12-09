@@ -60,6 +60,7 @@ export const Tr069RouterModal: React.FC<Tr069RouterModalProps> = ({
   const [ssid24, setSsid24] = useState('');
   const [ssid5, setSsid5] = useState('');
   const [wifiPassword, setWifiPassword] = useState('');
+  const [pppoeSecret, setPppoeSecret] = useState('');
   const [wifiEnabled, setWifiEnabled] = useState(true);
 
   const hydrateForm = (r: Tr069RouterState) => {
@@ -116,8 +117,10 @@ export const Tr069RouterModal: React.FC<Tr069RouterModalProps> = ({
         ssid5: ssid5.trim(),
         wifiPassword: wifiPassword.trim(),
         wifiEnabled,
+        ...(pppoeSecret.trim() ? { pppoeSecret: pppoeSecret.trim() } : {}),
       });
       hydrateForm(res.router);
+      setPppoeSecret('');
       setNotice({ type: 'ok', text: res.message });
       onUpdated?.();
     } catch (err) {
@@ -335,7 +338,7 @@ export const Tr069RouterModal: React.FC<Tr069RouterModalProps> = ({
                       <WifiOff className="h-4 w-4 text-rose-400" />
                     )}
                     <h4 className="text-sm font-semibold text-white">
-                      Remote Wi-Fi Configuration (CWMP SetParameterValues)
+                      1-Click Remote Wi-Fi &amp; PPPoE Password Changer (TR-069 + MikroTik)
                     </h4>
                   </div>
                   <label className="inline-flex cursor-pointer items-center gap-2 text-xs text-slate-300">
@@ -349,7 +352,7 @@ export const Tr069RouterModal: React.FC<Tr069RouterModalProps> = ({
                   </label>
                 </div>
 
-                <div className="grid grid-cols-1 gap-3 md:grid-cols-3">
+                <div className="grid grid-cols-1 gap-3 md:grid-cols-2 lg:grid-cols-4">
                   <div>
                     <label className="block text-[11px] font-medium uppercase tracking-wider text-slate-400">
                       2.4 GHz SSID ({router.channel24})
@@ -404,6 +407,21 @@ export const Tr069RouterModal: React.FC<Tr069RouterModalProps> = ({
                       </button>
                     </div>
                   </div>
+
+                  <div>
+                    <label className="block text-[11px] font-medium uppercase tracking-wider text-amber-300">
+                      New PPPoE Secret (Optional)
+                    </label>
+                    <input
+                      type={showPass ? 'text' : 'password'}
+                      value={pppoeSecret}
+                      onChange={(e) => setPppoeSecret(e.target.value)}
+                      minLength={6}
+                      maxLength={48}
+                      placeholder="Leave blank to keep current"
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white placeholder:text-slate-600 focus:border-amber-500 focus:outline-none"
+                    />
+                  </div>
                 </div>
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
@@ -417,7 +435,7 @@ export const Tr069RouterModal: React.FC<Tr069RouterModalProps> = ({
                     className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500 px-4 py-2 text-xs font-semibold text-slate-950 hover:bg-cyan-400 disabled:opacity-50 whitespace-nowrap"
                   >
                     <Save className="h-3.5 w-3.5" />
-                    {saving ? 'Pushing via TR-069...' : 'Push Wi-Fi Config to Router'}
+                    {saving ? 'Pushing via TR-069...' : 'Push Wi-Fi & PPPoE Config'}
                   </button>
                 </div>
               </form>

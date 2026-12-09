@@ -1,7 +1,22 @@
 import React, { useState } from 'react';
-import { Activity, MapPin, Navigation, Power, RefreshCw, UserPlus, Wifi, Wrench } from 'lucide-react';
-import { ispApi } from '../../api/client';
-import { FieldAsset, Subscriber, WorkspaceData } from '../../types';
+import {
+  Activity,
+  Calculator,
+  Navigation,
+  Power,
+  Radar,
+  RefreshCw,
+  Smartphone,
+  UserPlus,
+  Wand2,
+  Wifi,
+  Wrench,
+} from 'lucide-react';
+import { ispApi, oltEmsApi } from '../../api/client';
+import { usePWAInstall } from '../../hooks/usePWAInstall';
+import { FieldAsset, OnuDisconnectReason, Subscriber, WorkspaceData } from '../../types';
+import { FieldOpticalCalculatorsSuite } from '../FieldOpticalCalculatorsSuite';
+import { disconnectReasonTone, OnuRadarDrawer } from '../OnuRadarDrawer';
 import { OpticalMeter } from '../OpticalMeter';
 import { SpeedTestWidget } from '../SpeedTestWidget';
 import { SplitterBoxManager } from '../SplitterBoxManager';
@@ -47,9 +62,53 @@ export const EngineerPortal: React.FC<EngineerPortalProps> = ({
   const speedTests = data.speedTests || [];
   const fieldAssets = data.fieldAssets || [];
 
+  const { canPromptNative, isInstalled, isIOS, promptInstall } = usePWAInstall();
+  const [engrView, setEngrView] = useState<'console' | 'calculators'>('console');
   const [healthFilter, setHealthFilter] = useState<'All' | 'Optimal' | 'Weak Signal' | 'LOS / Critical'>('All');
   const [pollingSubId, setPollingSubId] = useState<string | null>(null);
   const [pollingOltId, setPollingOltId] = useState<string | null>(null);
+  const [syncingDescs, setSyncingDescs] = useState(false);
+  const [radarSub, setRadarSub] = useState<Subscriber | null>(null);
+
+  function resolveDisconnectReason(s: Subscriber): OnuDisconnectReason {
+    if (s.onuDisconnectReason) return s.onuDisconnectReason;
+    if (s.status === 'Suspended') {
+      return s.disconnectReason === 'Fiber Cut / LOS' ? 'LOS / Fiber Cut' : 'Admin Disabled';
+    }
+    if (s.opticalHealth === 'LOS / Critical' || s.onuRxDbm <= -29) return 'LOS / Fiber Cut';
+    return 'Online';
+  }
+
+  async function handleAutoSyncDescs() {
+    if (!token) {
+      onNotify('Sign in as Field Engineer to run 1-Click Auto-Sync ONU Descriptions.');
+      onOpenAuth?.();
+      return;
+    }
+    setSyncingDescs(true);
+    try {
+      const res = await oltEmsApi.autoSyncOnuDescriptions(token, 'ALL');
+      onNotify(res.message);
+      onRefresh();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Auto-Sync failed');
+    } finally {
+      setSyncingDescs(false);
+    }
+  }
+
+  async function handleInstallFieldApp() {
+    if (canPromptNative) {
+      const outcome = await promptInstall();
+      if (outcome === 'accepted') onNotify('OLT EMS Field App installed on your device!');
+      return;
+    }
+    onNotify(
+      isIOS
+        ? 'On iOS Safari: tap Share → "Add to Home Screen" to install OLT EMS Field App.'
+        : 'In Chrome/Edge: open the browser menu (⋮) → "Install app" for standalone OLT EMS Field App mode.'
+    );
+  }
 
   const optimalCount = subscribers.filter((s) => s.opticalHealth === 'Optimal').length;
   const weakCount = subscribers.filter((s) => s.opticalHealth === 'Weak Signal').length;
@@ -153,13 +212,69 @@ export const EngineerPortal: React.FC<EngineerPortalProps> = ({
 
   return (
     <div className="space-y-6">
-      <UnconfiguredOnuBanner
-        discoveredOnus={data.discoveredOnus || []}
-        packages={data.packages || []}
-        token={token || null}
-        onRefresh={onRefresh}
-        onRequireAuth={onOpenAuth}
-      />
+      {/* Field Engineer OLT EMS & Optical Calculator Switcher + PWA Install */}
+      <div className="noc-card flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#0b1220] px-4 py-3">
+        <div className="flex flex-wrap items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => setEngrView('console')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
+              engrView === 'console'
+                ? 'border border-cyan-500/40 bg-cyan-500/15 text-cyan-200'
+                : 'text-slate-400 hover:text-slate-100'
+            }`}
+          >
+            <Activity className="h-3.5 w-3.5" />
+            <span>Optical &amp; ONU EMS Console</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setEngrView('calculators')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
+              engrView === 'calculators'
+                ? 'border border-emerald-500/40 bg-emerald-500/15 text-emerald-200'
+                : 'text-slate-400 hover:text-slate-100'
+            }`}
+          >
+            <Calculator className="h-3.5 w-3.5" />
+            <span>Optical Power &amp; PON Splitter Calculators</span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            disabled={syncingDescs}
+            onClick={() => void handleAutoSyncDescs()}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/35 bg-emerald-500/10 px-3 py-1.5 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-50 whitespace-nowrap"
+          >
+            <Wand2 className={`h-3.5 w-3.5 ${syncingDescs ? 'animate-spin' : ''}`} />
+            <span>{syncingDescs ? 'Syncing...' : 'Auto-Sync ONU Descriptions'}</span>
+          </button>
+          {!isInstalled && (
+            <button
+              type="button"
+              onClick={() => void handleInstallFieldApp()}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/10 px-3 py-1.5 text-xs font-semibold text-amber-200 hover:bg-amber-500/20 whitespace-nowrap"
+            >
+              <Smartphone className="h-3.5 w-3.5" />
+              <span>Install OLT EMS App</span>
+            </button>
+          )}
+        </div>
+      </div>
+
+      {engrView === 'calculators' ? (
+        <FieldOpticalCalculatorsSuite />
+      ) : (
+        <>
+          <UnconfiguredOnuBanner
+            discoveredOnus={data.discoveredOnus || []}
+            packages={data.packages || []}
+            token={token || null}
+            onRefresh={onRefresh}
+            onRequireAuth={onOpenAuth}
+          />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="noc-card rounded-xl p-5">
           <div className="text-xs font-medium text-slate-400">Optimal ONU Lasers</div>
@@ -319,9 +434,21 @@ export const EngineerPortal: React.FC<EngineerPortalProps> = ({
                       >
                         {s.opticalHealth}
                       </span>
+                      <div className={`mt-0.5 text-[11px] font-medium ${disconnectReasonTone(resolveDisconnectReason(s))}`}>
+                        {resolveDisconnectReason(s)}
+                      </div>
                     </td>
                     <td className="py-3 text-right">
                       <div className="inline-flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => setRadarSub(s)}
+                          className="inline-flex items-center gap-1 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 whitespace-nowrap"
+                          title="Open ONU Radar & Downstream MAC Table"
+                        >
+                          <Radar className="h-3 w-3" />
+                          <span>Radar</span>
+                        </button>
                         <button
                           type="button"
                           onClick={() => handlePollSingleOnu(s)}
@@ -371,6 +498,21 @@ export const EngineerPortal: React.FC<EngineerPortalProps> = ({
           </table>
         </div>
       </div>
+        </>
+      )}
+
+      <OnuRadarDrawer
+        subscriber={radarSub}
+        token={token}
+        canReboot
+        canBlacklist={false}
+        onClose={() => setRadarSub(null)}
+        onReboot={handleRebootOnu}
+        onLocateOnMap={
+          onLocateOnMap ? (sub) => onLocateOnMap(sub.splitterId, sub.id) : undefined
+        }
+        onNotify={onNotify}
+      />
     </div>
   );
 };

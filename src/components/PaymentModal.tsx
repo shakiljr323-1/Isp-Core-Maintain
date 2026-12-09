@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { CheckCircle2, CreditCard, Search, Smartphone, X } from 'lucide-react';
+import { CheckCircle2, CreditCard, Printer, Search, Smartphone, X } from 'lucide-react';
 import { ispApi } from '../api/client';
 import { BillingTransaction, PublicBillLookup } from '../types';
 
@@ -131,7 +131,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 </div>
               </div>
 
-              <div className="divide-y divide-slate-800 rounded-lg border border-slate-800 bg-[#090f1d] px-4 py-2 text-sm">
+              <div className="print-only-sheet thermal-80mm-receipt divide-y divide-slate-800 rounded-lg border border-slate-800 bg-[#090f1d] px-4 py-2 text-sm">
+                <div className="hidden print:block py-2 text-center font-mono text-xs font-bold text-black">
+                  BROADBAND 80mm POS RECEIPT
+                </div>
                 <div className="flex justify-between py-2">
                   <span className="text-slate-400">Transaction ID (TrxID)</span>
                   <span className="font-mono font-bold text-cyan-300">{receipt.transaction.trxId}</span>
@@ -139,6 +142,10 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 <div className="flex justify-between py-2">
                   <span className="text-slate-400">Subscriber User ID</span>
                   <span className="font-mono font-semibold text-slate-100">{receipt.transaction.userId}</span>
+                </div>
+                <div className="flex justify-between py-2">
+                  <span className="text-slate-400">Gateway</span>
+                  <span className="font-mono font-semibold text-slate-100">{receipt.transaction.gateway}</span>
                 </div>
                 <div className="flex justify-between py-2">
                   <span className="text-slate-400">Paid Amount</span>
@@ -160,13 +167,23 @@ export const PaymentModal: React.FC<PaymentModalProps> = ({
                 </div>
               </div>
 
-              <button
-                type="button"
-                onClick={onClose}
-                className="w-full rounded-lg bg-cyan-600 px-4 py-2.5 text-sm font-semibold text-white hover:bg-cyan-500"
-              >
-                Done
-              </button>
+              <div className="no-print grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => window.print()}
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2.5 text-xs font-semibold text-cyan-300 hover:border-cyan-500/40 whitespace-nowrap"
+                >
+                  <Printer className="h-3.5 w-3.5" />
+                  <span>Print 80mm POS</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={onClose}
+                  className="rounded-lg bg-cyan-600 px-4 py-2.5 text-xs font-semibold text-white hover:bg-cyan-500"
+                >
+                  Done
+                </button>
+              </div>
             </div>
           ) : (
             <div className="space-y-5">

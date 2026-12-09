@@ -14,6 +14,7 @@ import { ClientGrowthHub } from '../ClientGrowthHub';
 import { ClientMediaHub } from '../ClientMediaHub';
 import { EnterpriseNavKey } from '../EnterpriseSidebar';
 import { OpticalMeter } from '../OpticalMeter';
+import { PwaCustomerInstallCard } from '../PwaCustomerInstallCard';
 import { SpeedTestWidget } from '../SpeedTestWidget';
 import { NetworkThroughputChart } from '../TelemetryCharts';
 
@@ -279,6 +280,17 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Customer Installable PWA App, Self-Line Diagnostics & 1-Click Wi-Fi/PPPoE Changer */}
+      {activeNav !== 'client-invoices' && (
+        <PwaCustomerInstallCard
+          token={token}
+          subscriber={sub}
+          daysRemaining={daysRemaining}
+          onRefresh={handleAsyncRefresh}
+          onNotify={onNotify}
+        />
+      )}
 
       {/* Prominent ISP Movie & FTP Media Server Card & Latest Showcase */}
       {activeNav !== 'client-speedtest' && activeNav !== 'client-invoices' && (

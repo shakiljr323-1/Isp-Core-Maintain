@@ -63,6 +63,8 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
   const [mikrotikId, setMikrotikId] = useState(routers[0]?.id || '');
   const [pppoeUsername, setPppoeUsername] = useState('');
   const [staticIp, setStaticIp] = useState('');
+  const [realPublicIp, setRealPublicIp] = useState('');
+  const [vipPostpaid, setVipPostpaid] = useState(false);
   const [vlanId, setVlanId] = useState('105');
   const [oltId, setOltId] = useState(olts[0]?.id || '');
   const [splitterId, setSplitterId] = useState(splitters[0]?.id || '');
@@ -99,6 +101,8 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
       setMikrotikId(editingSubscriber.mikrotikId);
       setPppoeUsername(editingSubscriber.pppoeUsername);
       setStaticIp(editingSubscriber.staticIp);
+      setRealPublicIp(editingSubscriber.realPublicIp || '');
+      setVipPostpaid(Boolean(editingSubscriber.vipPostpaid));
       setVlanId(String(editingSubscriber.vlanId || 105));
       setOltId(editingSubscriber.oltId);
       setSplitterId(editingSubscriber.splitterId);
@@ -151,6 +155,8 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
       setMikrotikId(routers[0]?.id || '');
       setPppoeUsername('');
       setStaticIp('');
+      setRealPublicIp('');
+      setVipPostpaid(false);
       setVlanId('105');
       setOltId(defSpl?.oltId || olts[0]?.id || '');
       setSplitterId(defSpl?.id || '');
@@ -360,6 +366,9 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
         mikrotikId,
         pppoeUsername: pppoeUsername.trim(),
         staticIp: staticIp.trim(),
+        realPublicIp: realPublicIp.trim(),
+        nat1to1Enabled: Boolean(realPublicIp.trim()),
+        vipPostpaid,
         vlanId: Number(vlanId),
         oltId: selectedSplitter?.oltId || oltId,
         splitterId,
@@ -603,14 +612,28 @@ export const SubscriberModal: React.FC<SubscriberModalProps> = ({
                   />
                 </div>
                 <div>
-                  <label className="block text-xs font-semibold text-slate-300">Static IP (Opt)</label>
+                  <label className="block text-xs font-semibold text-slate-300">Static / Real IP (1:1 NAT)</label>
                   <input
                     type="text"
-                    value={staticIp}
-                    onChange={(e) => setStaticIp(e.target.value)}
-                    placeholder="103.145.121.x/30"
+                    value={realPublicIp || staticIp}
+                    onChange={(e) => {
+                      setRealPublicIp(e.target.value);
+                      setStaticIp(e.target.value);
+                    }}
+                    placeholder="103.145.121.45"
                     className={`${inputCls} font-mono`}
                   />
+                </div>
+                <div className="sm:col-span-4 flex items-center justify-between border-t border-slate-800/80 pt-3">
+                  <label className="inline-flex items-center gap-2 text-xs font-semibold text-amber-300 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={vipPostpaid}
+                      onChange={(e) => setVipPostpaid(e.target.checked)}
+                      className="h-4 w-4 accent-amber-500"
+                    />
+                    <span>VIP Postpaid Protection (Never Auto-Disconnect on Monthly Expiry)</span>
+                  </label>
                 </div>
               </div>
             </>

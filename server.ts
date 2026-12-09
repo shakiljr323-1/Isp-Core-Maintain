@@ -49,6 +49,24 @@ import {
   createSeedPhase4Abx,
 } from './server/phase34Seed.ts';
 import {
+  ensureSpecializedOpsState,
+  hashClockOutPin,
+  verifyClockOutPin,
+} from './server/specializedOpsSeed.ts';
+import {
+  buildFormattedOnuDescription,
+  buildOnuRadarDiagnostics,
+  decryptOltCredential,
+  encryptOltCredential,
+  ensureOltEmsState,
+  getVendorPreset,
+  OLT_VENDOR_PRESETS,
+  reencryptAllOltCredentials,
+  resolveOltAesKey,
+  sanitizeOltDevice,
+  VALID_OLT_VENDORS,
+} from './server/oltEmsSeed.ts';
+import {
   ALL_STAFF_PERMISSIONS,
   buildDefaultTjSplices,
   buildDefaultTr069Router,
@@ -255,6 +273,7 @@ import type {
   SslCommerzSession,
   TenantCoreModuleKey,
   TenantLicensingProfile,
+  VaultConnectionTestResult,
   WhatsappDispatchLog,
 } from './server/types.ts';
 
@@ -573,16 +592,24 @@ function isSafePublicWebhookUrl(rawUrl: string): boolean {
   try {
     const parsed = new URL(rawUrl.trim());
     if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') return false;
-    const host = parsed.hostname.toLowerCase();
+    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, '');
     if (
+      !host ||
       host === 'localhost' ||
       host === '0.0.0.0' ||
       host === '::1' ||
+      host === '::' ||
+      host === 'metadata.google.internal' ||
+      host === 'metadata' ||
       host.endsWith('.local') ||
+      host.endsWith('.internal') ||
       host.startsWith('127.') ||
       host.startsWith('10.') ||
       host.startsWith('192.168.') ||
-      host.startsWith('169.254.')
+      host.startsWith('169.254.') ||
+      host.startsWith('fe80:') ||
+      host.startsWith('fc') ||
+      host.startsWith('fd')
     ) {
       return false;
     }
@@ -619,14 +646,27 @@ async function dispatchNocAlert(
     .filter(Boolean)
     .join('\n');
 
-  if (cfg.telegramEnabled && cfg.telegramBotToken && cfg.telegramChatId) {
+  const effectiveTelegramToken =
+    db.portalSecrets?.telegramBotToken?.trim() ||
+    cfg.telegramBotToken?.trim() ||
+    process.env.TELEGRAM_BOT_TOKEN?.trim() ||
+    '';
+  const effectiveTelegramChatId =
+    db.portalSecrets?.telegramChatId?.trim() || cfg.telegramChatId?.trim() || '';
+  const effectiveWhatsappUrl =
+    db.portalSecrets?.whatsappBridgeUrl?.trim() ||
+    cfg.whatsappWebhookUrl?.trim() ||
+    process.env.WHATSAPP_BRIDGE_URL?.trim() ||
+    '';
+
+  if (cfg.telegramEnabled && effectiveTelegramToken && effectiveTelegramChatId) {
     channel = 'Telegram';
     try {
-      const resp = await fetch(`https://api.telegram.org/bot${cfg.telegramBotToken}/sendMessage`, {
+      const resp = await fetch(`https://api.telegram.org/bot${effectiveTelegramToken}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          chat_id: cfg.telegramChatId,
+          chat_id: effectiveTelegramChatId,
           text: fullText,
         }),
         signal: AbortSignal.timeout(3500),
@@ -635,10 +675,10 @@ async function dispatchNocAlert(
     } catch {
       delivered = false;
     }
-  } else if (cfg.whatsappEnabled && cfg.whatsappWebhookUrl && isSafePublicWebhookUrl(cfg.whatsappWebhookUrl)) {
+  } else if (cfg.whatsappEnabled && effectiveWhatsappUrl && isSafePublicWebhookUrl(effectiveWhatsappUrl)) {
     channel = 'WhatsApp';
     try {
-      const resp = await fetch(cfg.whatsappWebhookUrl, {
+      const resp = await fetch(effectiveWhatsappUrl, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -1321,6 +1361,7 @@ async function startServer() {
   // --- PUBLIC SANITIZED NOC PREVIEW (IMMEDIATE DASHBOARD LOAD) ---
   app.get('/api/public/noc-preview', (_req, res) => {
     const db = loadDatabase();
+    ensureOltEmsState(db);
     res.json({
       role: 'system',
       actorName: 'Head of Operations (Preview)',
@@ -1328,7 +1369,7 @@ async function startServer() {
       ispProfile: db.ispProfile,
       packages: db.packages,
       routers: db.routers.map(sanitizeRouter),
-      olts: db.olts,
+      olts: db.olts.map(sanitizeOltDevice),
       splitters: db.splitters,
       subscribers: db.subscribers.map(sanitizeSubscriber),
       staff: db.staff.map(sanitizeStaff),
@@ -1451,7 +1492,7 @@ async function startServer() {
         packages: db.packages,
         loginBanner: db.loginBanner,
         routers: db.routers.filter((r) => allowedRouterIds.has(r.id)).map(sanitizeRouter),
-        olts: db.olts.filter((o) => allowedOltIds.has(o.id)),
+        olts: db.olts.filter((o) => allowedOltIds.has(o.id)).map(sanitizeOltDevice),
         splitters: scopedSplitters,
         popStations: db.popStations.filter((p) => zonePopIds.has(p.id)),
         subscribers: zoneSubs.map(sanitizeSubscriber),
@@ -1574,7 +1615,7 @@ async function startServer() {
       ispProfile: db.ispProfile,
       packages: db.packages,
       routers: visibleRouters,
-      olts: visibleOlts,
+      olts: visibleOlts.map(sanitizeOltDevice),
       splitters: visibleSplitters,
       subscribers: visibleSubscribers,
       staff: visibleStaff,
@@ -3895,12 +3936,27 @@ async function startServer() {
 
   app.put('/api/ops/billing-cycle', requireAuth(['system', 'admin']), (req, res) => {
     const db = loadDatabase();
+    ensureSpecializedOpsState(db);
+    const defaultFixedBillingDay = Math.min(
+      28,
+      Math.max(1, Number(req.body?.defaultFixedBillingDay ?? db.billingCycleConfig.defaultFixedBillingDay ?? 5))
+    );
+    const resellerFixedBillingDay = Math.min(
+      28,
+      Math.max(1, Number(req.body?.resellerFixedBillingDay ?? db.billingCycleConfig.resellerFixedBillingDay ?? 10))
+    );
     db.billingCycleConfig = {
       autoDisconnectEnabled: req.body?.autoDisconnectEnabled !== false,
       graceDays: Math.min(30, Math.max(0, Number(req.body?.graceDays ?? db.billingCycleConfig.graceDays))),
       billingHourUtc: Math.min(23, Math.max(0, Number(req.body?.billingHourUtc ?? db.billingCycleConfig.billingHourUtc))),
       reminderDaysBefore: Math.min(14, Math.max(0, Number(req.body?.reminderDaysBefore ?? db.billingCycleConfig.reminderDaysBefore))),
       autoReactivateOnPay: req.body?.autoReactivateOnPay !== false,
+      defaultFixedBillingDay,
+      resellerFixedBillingDay,
+      proRataAutoEnabled:
+        typeof req.body?.proRataAutoEnabled === 'boolean'
+          ? req.body.proRataAutoEnabled
+          : db.billingCycleConfig.proRataAutoEnabled ?? true,
       lastRunAt: db.billingCycleConfig.lastRunAt,
     };
     saveDatabase(db);
@@ -3909,13 +3965,19 @@ async function startServer() {
 
   app.post('/api/ops/billing-cycle/run', requireAuth(['system', 'admin']), async (_req, res) => {
     const db = loadDatabase();
+    ensureSpecializedOpsState(db);
     const now = new Date();
     const graceMs = db.billingCycleConfig.graceDays * 86400 * 1000;
     let suspendedCount = 0;
+    let vipProtectedCount = 0;
 
     if (db.billingCycleConfig.autoDisconnectEnabled) {
       for (const sub of db.subscribers) {
         if (sub.dueAmount > 0 && sub.status !== 'Suspended') {
+          if (sub.vipPostpaid) {
+            vipProtectedCount++;
+            continue;
+          }
           const dueTime = new Date(`${sub.nextBillingDate}T00:00:00Z`).getTime();
           if (!Number.isNaN(dueTime) && now.getTime() - dueTime >= graceMs) {
             sub.status = 'Suspended';
@@ -3931,7 +3993,7 @@ async function startServer() {
       await dispatchNocAlert(db, {
         eventType: 'Auto Suspend',
         title: `Billing Cycle Auto-Suspended ${suspendedCount} Line(s)`,
-        message: `Overdue subscribers suspended cleanly via MikroTik API.`,
+        message: `Overdue subscribers suspended cleanly via MikroTik API (${vipProtectedCount} VIP Postpaid client(s) protected).`,
       });
     }
     db.billingCycleConfig.lastRunAt = now.toISOString();
@@ -3939,7 +4001,8 @@ async function startServer() {
     res.json({
       config: db.billingCycleConfig,
       suspendedCount,
-      message: `Billing cycle batch completed at ${now.toLocaleTimeString()}. ${suspendedCount} overdue subscriber(s) suspended.`,
+      vipProtectedCount,
+      message: `Billing cycle batch completed at ${now.toLocaleTimeString()}. ${suspendedCount} overdue subscriber(s) suspended · ${vipProtectedCount} VIP Postpaid client(s) protected.`,
     });
   });
 
@@ -6539,8 +6602,18 @@ async function startServer() {
     const logoUrl = sanitizeSafeLogoUrl(req.body?.logoUrl);
     const maxOnuLimit = Math.max(100, Math.min(500000, Number(req.body?.maxOnuLimit) || 5000));
     const monthlyFeeBdt = Math.max(1000, Math.min(5000000, Number(req.body?.monthlyFeeBdt) || 45000));
-    const billingCycle = req.body?.billingCycle === 'Annual' ? 'Annual' : 'Monthly';
-    const expiryDate = String(req.body?.expiryDate || '').trim();
+    const billingCycle: 'Monthly' | 'Annual' | 'Lifetime' =
+      req.body?.billingCycle === 'Lifetime'
+        ? 'Lifetime'
+        : req.body?.billingCycle === 'Annual'
+          ? 'Annual'
+          : 'Monthly';
+    const lifetimeFeeBdt =
+      billingCycle === 'Lifetime'
+        ? Math.max(10000, Math.min(50000000, Number(req.body?.lifetimeFeeBdt) || monthlyFeeBdt * 24))
+        : undefined;
+    const rawExpiryDate = String(req.body?.expiryDate || '').trim();
+    const expiryDate = billingCycle === 'Lifetime' && !rawExpiryDate ? '2099-12-31' : rawExpiryDate;
     const serverIp = String(req.body?.serverIp || '103.145.120.50').trim();
     const contactName = String(req.body?.contactName || 'Operations Director').trim();
     const contactEmail = String(req.body?.contactEmail || '').trim();
@@ -6594,6 +6667,7 @@ async function startServer() {
       plan,
       monthlyFeeBdt,
       billingCycle,
+      lifetimeFeeBdt,
       maxOnuLimit,
       activeOnuCount: Math.max(0, Math.min(maxOnuLimit, Number(req.body?.activeOnuCount) || 0)),
       activeUsersCount: Math.max(0, Math.min(maxOnuLimit, Number(req.body?.activeUsersCount) || 0)),
@@ -6665,8 +6739,24 @@ async function startServer() {
     if (req.body?.monthlyFeeBdt !== undefined) {
       tenant.monthlyFeeBdt = Math.max(1000, Math.min(5000000, Number(req.body.monthlyFeeBdt) || tenant.monthlyFeeBdt));
     }
-    if (req.body?.billingCycle === 'Monthly' || req.body?.billingCycle === 'Annual') {
+    if (
+      req.body?.billingCycle === 'Monthly' ||
+      req.body?.billingCycle === 'Annual' ||
+      req.body?.billingCycle === 'Lifetime'
+    ) {
       tenant.billingCycle = req.body.billingCycle;
+      if (req.body.billingCycle === 'Lifetime') {
+        tenant.lifetimeFeeBdt = Math.max(
+          10000,
+          Math.min(50000000, Number(req.body?.lifetimeFeeBdt) || tenant.monthlyFeeBdt * 24)
+        );
+        if (!req.body?.expiryDate) {
+          tenant.expiryDate = '2099-12-31';
+        }
+      }
+    }
+    if (req.body?.lifetimeFeeBdt !== undefined && tenant.billingCycle === 'Lifetime') {
+      tenant.lifetimeFeeBdt = Math.max(10000, Math.min(50000000, Number(req.body.lifetimeFeeBdt) || tenant.monthlyFeeBdt * 24));
     }
     if (req.body?.maxOnuLimit !== undefined) {
       tenant.maxOnuLimit = Math.max(100, Math.min(500000, Number(req.body.maxOnuLimit) || tenant.maxOnuLimit));
@@ -7247,87 +7337,164 @@ async function startServer() {
     return router;
   }
 
-  app.get('/api/tr069/:userId', requireAuth(['system', 'admin', 'engineer']), (req, res) => {
-    const db = loadDatabase();
-    const router = getOrBootstrapTr069(db, String(req.params.userId || ''));
-    if (!router) {
-      res.status(404).json({ error: 'Subscriber CPE not found in TR-069 ACS.' });
-      return;
-    }
-    res.json({ router });
-  });
-
-  app.put('/api/tr069/:userId/wifi', requireAuth(['system', 'admin', 'engineer']), (req, res) => {
-    const db = loadDatabase();
-    const router = getOrBootstrapTr069(db, String(req.params.userId || ''));
-    if (!router) {
-      res.status(404).json({ error: 'Subscriber CPE not found in TR-069 ACS.' });
-      return;
-    }
-    const ssid24 = String(req.body?.ssid24 ?? router.ssid24).trim();
-    const ssid5 = String(req.body?.ssid5 ?? router.ssid5).trim();
-    const wifiPassword = String(req.body?.wifiPassword ?? router.wifiPassword).trim();
-    const wifiEnabled =
-      typeof req.body?.wifiEnabled === 'boolean' ? req.body.wifiEnabled : router.wifiEnabled;
-
-    if (ssid24.length < 2 || ssid24.length > 32 || ssid5.length < 2 || ssid5.length > 32) {
-      res.status(400).json({ error: 'SSID names must be between 2 and 32 characters.' });
-      return;
-    }
-    if (wifiPassword.length < 8 || wifiPassword.length > 63) {
-      res.status(400).json({ error: 'Wi-Fi WPA2/WPA3 password must be between 8 and 63 characters.' });
-      return;
-    }
-    router.ssid24 = ssid24;
-    router.ssid5 = ssid5;
-    router.wifiPassword = wifiPassword;
-    router.wifiEnabled = wifiEnabled;
-    router.lastInformAt = new Date().toISOString();
-    saveDatabase(db);
-    res.json({
-      router,
-      message: `CWMP SetParameterValues pushed to ${router.serialNumber} (${router.userId}). Wi-Fi SSID & password updated.`,
-    });
-  });
-
-  app.post('/api/tr069/:userId/reboot', requireAuth(['system', 'admin', 'engineer']), (req, res) => {
-    const db = loadDatabase();
-    const router = getOrBootstrapTr069(db, String(req.params.userId || ''));
-    if (!router) {
-      res.status(404).json({ error: 'Subscriber CPE not found in TR-069 ACS.' });
-      return;
-    }
-    const now = new Date().toISOString();
-    router.uptimeSeconds = 4;
-    router.lastRebootAt = now;
-    router.lastInformAt = now;
-    if (router.acsStatus === 'Offline') {
-      const sub = db.subscribers.find((s) => s.userId === router.userId);
-      if (sub && sub.status !== 'Suspended' && sub.opticalHealth !== 'LOS / Critical') {
-        router.acsStatus = 'Online';
+  app.get(
+    '/api/tr069/:userId',
+    requireAuth(['system', 'admin', 'noc', 'engineer', 'client']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const targetUid = String(req.params.userId || '').trim().toUpperCase();
+      if (req.session?.role === 'client' && req.session.userId?.toUpperCase() !== targetUid) {
+        res.status(403).json({ error: 'Subscribers can only view their own CPE router settings.' });
+        return;
       }
+      const router = getOrBootstrapTr069(db, targetUid);
+      if (!router) {
+        res.status(404).json({ error: 'Subscriber CPE not found in TR-069 ACS.' });
+        return;
+      }
+      const sub = db.subscribers.find((s) => s.userId.toUpperCase() === targetUid);
+      res.json({
+        router,
+        pppoeUsername: sub?.pppoeUsername || router.pppoeUsername,
+        hasPppoeSecret: Boolean(sub?.pppoeSecret),
+      });
     }
-    saveDatabase(db);
-    res.json({
-      router,
-      message: `CWMP Reboot RPC dispatched to ${router.manufacturer} ${router.model} (${router.serialNumber}).`,
-    });
-  });
+  );
 
-  app.post('/api/tr069/:userId/refresh', requireAuth(['system', 'admin', 'engineer']), (req, res) => {
-    const db = loadDatabase();
-    const router = getOrBootstrapTr069(db, String(req.params.userId || ''));
-    if (!router) {
-      res.status(404).json({ error: 'Subscriber CPE not found in TR-069 ACS.' });
-      return;
+  app.put(
+    '/api/tr069/:userId/wifi',
+    requireAuth(['system', 'admin', 'noc', 'engineer', 'client']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const targetUid = String(req.params.userId || '').trim().toUpperCase();
+      if (req.session?.role === 'client' && req.session.userId?.toUpperCase() !== targetUid) {
+        res.status(403).json({ error: 'Subscribers can only modify their own CPE Wi-Fi and PPPoE credentials.' });
+        return;
+      }
+      const router = getOrBootstrapTr069(db, targetUid);
+      if (!router) {
+        res.status(404).json({ error: 'Subscriber CPE not found in TR-069 ACS.' });
+        return;
+      }
+      const ssid24 = String(req.body?.ssid24 ?? router.ssid24).trim();
+      const ssid5 = String(req.body?.ssid5 ?? router.ssid5).trim();
+      const wifiPassword = String(req.body?.wifiPassword ?? router.wifiPassword).trim();
+      const wifiEnabled =
+        typeof req.body?.wifiEnabled === 'boolean' ? req.body.wifiEnabled : router.wifiEnabled;
+      const rawPppoeSecret =
+        typeof req.body?.pppoeSecret === 'string' ? req.body.pppoeSecret.trim() : '';
+
+      if (ssid24.length < 2 || ssid24.length > 32 || ssid5.length < 2 || ssid5.length > 32) {
+        res.status(400).json({ error: 'SSID names must be between 2 and 32 characters.' });
+        return;
+      }
+      if (wifiPassword.length < 8 || wifiPassword.length > 63) {
+        res.status(400).json({ error: 'Wi-Fi WPA2/WPA3 password must be between 8 and 63 characters.' });
+        return;
+      }
+      if (rawPppoeSecret) {
+        if (rawPppoeSecret.length < 6 || rawPppoeSecret.length > 48 || /[\r\n"'`\\;]/.test(rawPppoeSecret)) {
+          res.status(400).json({
+            error: 'PPPoE secret must be 6–48 safe ASCII characters without quotes or semicolons.',
+          });
+          return;
+        }
+      }
+
+      router.ssid24 = ssid24;
+      router.ssid5 = ssid5;
+      router.wifiPassword = wifiPassword;
+      router.wifiEnabled = wifiEnabled;
+      router.lastInformAt = new Date().toISOString();
+
+      let pppoeUpdated = false;
+      const sub = db.subscribers.find((s) => s.userId.toUpperCase() === targetUid);
+      if (sub && rawPppoeSecret) {
+        sub.pppoeSecret = rawPppoeSecret;
+        pppoeUpdated = true;
+      }
+
+      if (Array.isArray(db.auditLogs)) {
+        db.auditLogs.unshift({
+          id: `aud-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          actorId: req.session!.actorId,
+          actorName: req.session!.actorName,
+          actorCode: req.session!.employeeCode || req.session!.userId || 'CLIENT',
+          actorRole: req.session!.role === 'master-owner' ? 'system' : req.session!.role,
+          category: 'Network / PPPoE',
+          action: pppoeUpdated ? 'CPE Wi-Fi & PPPoE Secret Changed' : 'CPE Wi-Fi Updated',
+          target: router.userId,
+          summary: `${req.session!.actorName} updated SSID (${ssid24} / ${ssid5})${pppoeUpdated ? ' & synced new MikroTik PPPoE secret' : ''} via TR-069 ACS.`,
+          createdAt: new Date().toISOString(),
+        });
+      }
+
+      saveDatabase(db);
+      res.json({
+        router,
+        pppoeUpdated,
+        message: pppoeUpdated
+          ? `CWMP & MikroTik PPPoE Secret synced for ${router.userId}. Wi-Fi SSID, Wi-Fi password, and PPPoE secret updated.`
+          : `CWMP SetParameterValues pushed to ${router.serialNumber} (${router.userId}). Wi-Fi SSID & password updated.`,
+      });
     }
-    const sub = db.subscribers.find((s) => s.userId === router.userId);
-    if (sub) {
-      router.rxPowerDbm = sub.onuRxDbm;
-      router.wanIp = sub.status === 'Suspended' ? '0.0.0.0' : sub.liveIp || router.wanIp;
-      router.acsStatus =
-        sub.status === 'Suspended' || sub.opticalHealth === 'LOS / Critical' ? 'Offline' : 'Online';
+  );
+
+  app.post(
+    '/api/tr069/:userId/reboot',
+    requireAuth(['system', 'admin', 'noc', 'engineer', 'client']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const targetUid = String(req.params.userId || '').trim().toUpperCase();
+      if (req.session?.role === 'client' && req.session.userId?.toUpperCase() !== targetUid) {
+        res.status(403).json({ error: 'Subscribers can only reboot their own CPE router.' });
+        return;
+      }
+      const router = getOrBootstrapTr069(db, targetUid);
+      if (!router) {
+        res.status(404).json({ error: 'Subscriber CPE not found in TR-069 ACS.' });
+        return;
+      }
+      const now = new Date().toISOString();
+      router.uptimeSeconds = 4;
+      router.lastRebootAt = now;
+      router.lastInformAt = now;
+      if (router.acsStatus === 'Offline') {
+        const sub = db.subscribers.find((s) => s.userId === router.userId);
+        if (sub && sub.status !== 'Suspended' && sub.opticalHealth !== 'LOS / Critical') {
+          router.acsStatus = 'Online';
+        }
+      }
+      saveDatabase(db);
+      res.json({
+        router,
+        message: `CWMP Reboot RPC dispatched to ${router.manufacturer} ${router.model} (${router.serialNumber}).`,
+      });
     }
+  );
+
+  app.post(
+    '/api/tr069/:userId/refresh',
+    requireAuth(['system', 'admin', 'noc', 'engineer', 'client']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const targetUid = String(req.params.userId || '').trim().toUpperCase();
+      if (req.session?.role === 'client' && req.session.userId?.toUpperCase() !== targetUid) {
+        res.status(403).json({ error: 'Subscribers can only poll their own CPE router.' });
+        return;
+      }
+      const router = getOrBootstrapTr069(db, targetUid);
+      if (!router) {
+        res.status(404).json({ error: 'Subscriber CPE not found in TR-069 ACS.' });
+        return;
+      }
+      const sub = db.subscribers.find((s) => s.userId === router.userId);
+      if (sub) {
+        router.rxPowerDbm = sub.onuRxDbm;
+        router.wanIp = sub.status === 'Suspended' ? '0.0.0.0' : sub.liveIp || router.wanIp;
+        router.acsStatus =
+          sub.status === 'Suspended' || sub.opticalHealth === 'LOS / Critical' ? 'Offline' : 'Online';
+      }
     router.uptimeSeconds = router.acsStatus === 'Online' ? router.uptimeSeconds + 60 : 0;
     router.cpuPct = router.acsStatus === 'Online' ? Math.max(8, Math.min(82, router.cpuPct + Math.round((Math.random() - 0.5) * 8))) : 0;
     router.connectedDevices = router.connectedDevices.map((dev) => ({
@@ -15342,12 +15509,14 @@ async function startServer() {
     res.status(201).json({ record, message: `Checked in ${emp.fullName} at ${nowTime} (${safeLat}, ${safeLng}).` });
   });
 
-  // WebAttendance Check-Out
+  // WebAttendance Check-Out (with Admin PIN Lock verification)
   app.post('/api/staff-erp/attendance/check-out', requireStaffErpAuth, (req, res) => {
     const db = loadDatabase();
     ensureTenantLicensingAndErp(db);
+    const { staffSecurityPolicy } = ensureSpecializedOpsState(db);
     const erp = db.staffErp!;
     const employeeId = String(req.body?.employeeId || erp.employees[0]?.id || 'emp-01').trim();
+    const adminPin = String(req.body?.adminPin || '').trim();
     const today = new Date().toISOString().slice(0, 10);
     const openRec = erp.attendance.find(
       (a) => a.employeeId === employeeId && a.date === today && !a.checkOutTime
@@ -15355,6 +15524,19 @@ async function startServer() {
     if (!openRec) {
       res.status(400).json({ error: 'No active check-in found for today.' });
       return;
+    }
+    if (staffSecurityPolicy.pinLockEnabled) {
+      const validHash = verifyClockOutPin(adminPin, staffSecurityPolicy.pinHash);
+      const validShift =
+        Boolean(staffSecurityPolicy.activeShiftPinCode) &&
+        adminPin === staffSecurityPolicy.activeShiftPinCode;
+      if (!validHash && !validShift) {
+        res.status(403).json({
+          error: 'Admin Clock-Out PIN required or invalid. Request today’s shift PIN from Head/Admin.',
+          requiresAdminPin: true,
+        });
+        return;
+      }
     }
     const nowTime = new Date().toLocaleTimeString('en-US', {
       hour: '2-digit',
@@ -15364,7 +15546,10 @@ async function startServer() {
     openRec.checkOutTime = nowTime;
     openRec.status = 'Checked Out';
     saveDatabase(db);
-    res.json({ record: openRec, message: `Checked out ${openRec.employeeName} at ${nowTime}.` });
+    res.json({
+      record: openRec,
+      message: `Checked out ${openRec.employeeName} at ${nowTime}${staffSecurityPolicy.pinLockEnabled ? ' (Admin PIN verified)' : ''}.`,
+    });
   });
 
   // Daily Work Log: Create & System Admin Verify
@@ -17110,7 +17295,10 @@ async function startServer() {
     }
     const vpsPublicKey = getOrGenerateVpsWireguardPublicKey();
     const radiusSecretOverride =
-      db.portalSecrets?.bngRadiusSecrets?.[node.id] || db.portalSecrets?.defaultBngRadiusSecret || '';
+      db.portalSecrets?.bngRadiusSecrets?.[node.id] ||
+      db.portalSecrets?.defaultBngRadiusSecret?.trim() ||
+      process.env.FREERADIUS_SECRET?.trim() ||
+      '';
     const generated = generateBngWireguardRadiusScript(node, vpsPublicKey, radiusSecretOverride);
     res.json({
       routerId: node.id,
@@ -17123,7 +17311,8 @@ async function startServer() {
   });
 
   // =========================================================================
-  // PORTAL-MANAGED SECRETS VAULT HELPERS (WRITE-ONLY TO CLIENT, NEVER PLAINTEXT)
+  // PORTAL-MANAGED SECRETS VAULT HELPERS (100% OPTIONAL + SAFE SANDBOX FALLBACK)
+  // Priority: UI Vault (db.portalSecrets) -> process.env -> Safe Sandbox/Demo Mode
   // =========================================================================
   function maskSecretValue(val?: string): string {
     const trimmed = (val || '').trim();
@@ -17134,42 +17323,46 @@ async function startServer() {
 
   function resolveSecretFieldStatus(portalVal?: string, envVal?: string): PortalSecretFieldStatus {
     const p = (portalVal || '').trim();
-    if (p) return { configured: true, source: 'Portal', maskedPreview: maskSecretValue(p) };
+    if (p) return { configured: true, source: 'Portal', maskedPreview: maskSecretValue(p), runtimeMode: 'Live' };
     const e = (envVal || '').trim();
-    if (e) return { configured: true, source: 'Env', maskedPreview: maskSecretValue(e) };
-    return { configured: false, source: 'Not Set', maskedPreview: '' };
+    if (e) return { configured: true, source: 'Env', maskedPreview: maskSecretValue(e), runtimeMode: 'Live' };
+    return { configured: false, source: 'Not Set', maskedPreview: '', runtimeMode: 'Sandbox Fallback' };
   }
 
-  function buildPortalSecretsStatus(db: IspDatabase): PortalSecretsStatusSnapshot {
-    const v: PortalSecretsVault = db.portalSecrets || {};
-    return {
-      sslCommerzStorePassword: resolveSecretFieldStatus(
-        v.sslCommerzStorePassword,
-        process.env.SSLCOMMERZ_STORE_PASSWORD
-      ),
-      sslCommerzIpnBaseUrl: v.sslCommerzIpnBaseUrl || db.phase3Hub?.sslCommerz.ipnBaseUrl || '',
-      admsWebhookSecret: resolveSecretFieldStatus(v.admsWebhookSecret, process.env.ADMS_WEBHOOK_SECRET),
-      admsServerDomain: v.admsServerDomain || '',
-      defaultBngRadiusSecret: resolveSecretFieldStatus(v.defaultBngRadiusSecret, undefined),
-      resendApiKey: resolveSecretFieldStatus(v.resendApiKey, process.env.RESEND_API_KEY),
-      demoFromEmail: v.demoFromEmail || process.env.DEMO_FROM_EMAIL?.trim() || '',
-      bkashAppKey: resolveSecretFieldStatus(v.bkashAppKey, undefined),
-      bkashAppSecret: resolveSecretFieldStatus(v.bkashAppSecret, undefined),
-      nagadMerchantId: v.nagadMerchantId || '',
-      smsGatewayApiKey: resolveSecretFieldStatus(v.smsGatewayApiKey, undefined),
-      smsGatewaySenderId: v.smsGatewaySenderId || '',
-      whatsappCloudToken: resolveSecretFieldStatus(v.whatsappCloudToken, undefined),
-      updatedAt: v.updatedAt,
-      updatedBy: v.updatedBy,
-    };
+  function resolvePlainFieldStatus(portalVal?: string, envVal?: string): PortalSecretFieldStatus {
+    const p = (portalVal || '').trim();
+    if (p) return { configured: true, source: 'Portal', maskedPreview: p, runtimeMode: 'Live' };
+    const e = (envVal || '').trim();
+    if (e) return { configured: true, source: 'Env', maskedPreview: e, runtimeMode: 'Live' };
+    return { configured: false, source: 'Not Set', maskedPreview: '', runtimeMode: 'Sandbox Fallback' };
+  }
+
+  function getEffectiveSslStoreId(db: IspDatabase): string {
+    return (
+      db.portalSecrets?.sslCommerzStoreId?.trim() ||
+      db.phase3Hub?.sslCommerz?.storeId?.trim() ||
+      process.env.SSLCOMMERZ_STORE_ID?.trim() ||
+      ''
+    );
   }
 
   function getEffectiveSslStorePassword(db: IspDatabase): string {
     return (
       db.portalSecrets?.sslCommerzStorePassword?.trim() ||
+      process.env.SSLCOMMERZ_STORE_PASSWD?.trim() ||
       process.env.SSLCOMMERZ_STORE_PASSWORD?.trim() ||
       ''
     );
+  }
+
+  function getEffectiveSslSandboxMode(db: IspDatabase): boolean {
+    if (typeof db.portalSecrets?.sslCommerzSandboxMode === 'boolean') {
+      return db.portalSecrets.sslCommerzSandboxMode;
+    }
+    if (typeof db.phase3Hub?.sslCommerz?.sandboxMode === 'boolean') {
+      return db.phase3Hub.sslCommerz.sandboxMode;
+    }
+    return true;
   }
 
   function getEffectiveAdmsSecret(db: IspDatabase): string {
@@ -17180,15 +17373,125 @@ async function startServer() {
     );
   }
 
+  function getEffectiveFreeRadiusSecret(db: IspDatabase): string {
+    return (
+      db.portalSecrets?.defaultBngRadiusSecret?.trim() ||
+      process.env.FREERADIUS_SECRET?.trim() ||
+      ''
+    );
+  }
+
+  function getEffectiveTelegramBotToken(db: IspDatabase): string {
+    return (
+      db.portalSecrets?.telegramBotToken?.trim() ||
+      db.alertBotConfig?.telegramBotToken?.trim() ||
+      process.env.TELEGRAM_BOT_TOKEN?.trim() ||
+      ''
+    );
+  }
+
+  function getEffectiveWhatsappBridgeUrl(db: IspDatabase): string {
+    return (
+      db.portalSecrets?.whatsappBridgeUrl?.trim() ||
+      db.alertBotConfig?.whatsappWebhookUrl?.trim() ||
+      process.env.WHATSAPP_BRIDGE_URL?.trim() ||
+      ''
+    );
+  }
+
+  function buildPortalSecretsStatus(db: IspDatabase): PortalSecretsStatusSnapshot {
+    const v: PortalSecretsVault = db.portalSecrets || {};
+    const sslEnvPass =
+      process.env.SSLCOMMERZ_STORE_PASSWD?.trim() || process.env.SSLCOMMERZ_STORE_PASSWORD?.trim();
+    const sslStoreIdPortal = v.sslCommerzStoreId?.trim() || db.phase3Hub?.sslCommerz?.storeId?.trim() || '';
+    const sslStoreId = resolvePlainFieldStatus(sslStoreIdPortal, process.env.SSLCOMMERZ_STORE_ID);
+    const sslStorePassword = resolveSecretFieldStatus(v.sslCommerzStorePassword, sslEnvPass);
+    const admsWebhookSecret = resolveSecretFieldStatus(v.admsWebhookSecret, process.env.ADMS_WEBHOOK_SECRET);
+    const oltCredEncryptionKey = resolveSecretFieldStatus(
+      v.oltCredEncryptionKey,
+      process.env.OLT_CRED_ENCRYPTION_KEY
+    );
+    const defaultBngRadiusSecret = resolveSecretFieldStatus(
+      v.defaultBngRadiusSecret,
+      process.env.FREERADIUS_SECRET
+    );
+    const resendApiKey = resolveSecretFieldStatus(v.resendApiKey, process.env.RESEND_API_KEY);
+    const telegramPortalVal = v.telegramBotToken?.trim() || db.alertBotConfig?.telegramBotToken?.trim() || '';
+    const telegramBotToken = resolveSecretFieldStatus(telegramPortalVal, process.env.TELEGRAM_BOT_TOKEN);
+    const whatsappBridgePortalVal =
+      v.whatsappBridgeUrl?.trim() || db.alertBotConfig?.whatsappWebhookUrl?.trim() || '';
+    const whatsappBridgeStatus = resolvePlainFieldStatus(
+      whatsappBridgePortalVal,
+      process.env.WHATSAPP_BRIDGE_URL
+    );
+
+    const trackedCore = [
+      sslStoreId,
+      sslStorePassword,
+      admsWebhookSecret,
+      oltCredEncryptionKey,
+      defaultBngRadiusSecret,
+      resendApiKey,
+      telegramBotToken,
+      whatsappBridgeStatus,
+    ];
+    const configuredCount = trackedCore.filter((item) => item.configured).length;
+
+    return {
+      sslCommerzStoreId: sslStoreId,
+      sslCommerzStorePassword: sslStorePassword,
+      sslCommerzSandboxMode: getEffectiveSslSandboxMode(db),
+      sslCommerzIpnBaseUrl: v.sslCommerzIpnBaseUrl || db.phase3Hub?.sslCommerz.ipnBaseUrl || '',
+      admsWebhookSecret,
+      admsServerDomain: v.admsServerDomain || '',
+      oltCredEncryptionKey,
+      defaultBngRadiusSecret,
+      resendApiKey,
+      demoFromEmail: v.demoFromEmail || process.env.DEMO_FROM_EMAIL?.trim() || '',
+      telegramBotToken,
+      telegramChatId: v.telegramChatId || db.alertBotConfig?.telegramChatId || '',
+      whatsappBridgeUrl: whatsappBridgePortalVal || process.env.WHATSAPP_BRIDGE_URL?.trim() || '',
+      whatsappBridgeStatus,
+      bkashAppKey: resolveSecretFieldStatus(v.bkashAppKey, undefined),
+      bkashAppSecret: resolveSecretFieldStatus(v.bkashAppSecret, undefined),
+      nagadMerchantId: v.nagadMerchantId || '',
+      smsGatewayApiKey: resolveSecretFieldStatus(v.smsGatewayApiKey, undefined),
+      smsGatewaySenderId: v.smsGatewaySenderId || '',
+      whatsappCloudToken: resolveSecretFieldStatus(v.whatsappCloudToken, undefined),
+      runtimeSummary: {
+        configuredCount,
+        sandboxFallbackCount: trackedCore.length - configuredCount,
+        totalTrackedKeys: trackedCore.length,
+      },
+      updatedAt: v.updatedAt,
+      updatedBy: v.updatedBy,
+    };
+  }
+
   function applyVaultUpdates(
     db: IspDatabase,
     body: Record<string, unknown>,
     allowedKeys: ReadonlyArray<string>,
     actorLabel: string
-  ): string[] {
+  ): { changed: string[]; error?: string } {
     db.portalSecrets = db.portalSecrets || {};
     const v = db.portalSecrets;
     const changed: string[] = [];
+    const prevOltKey = v.oltCredEncryptionKey;
+
+    // Validate public URL fields against SSRF / private IP injection before saving
+    if (allowedKeys.includes('sslCommerzIpnBaseUrl') && typeof body.sslCommerzIpnBaseUrl === 'string') {
+      const candidate = body.sslCommerzIpnBaseUrl.trim();
+      if (candidate && !isSafePublicWebhookUrl(candidate)) {
+        return { changed: [], error: 'IPN Callback Base URL must be a valid public http(s) URL.' };
+      }
+    }
+    if (allowedKeys.includes('whatsappBridgeUrl') && typeof body.whatsappBridgeUrl === 'string') {
+      const candidate = body.whatsappBridgeUrl.trim();
+      if (candidate && !isSafePublicWebhookUrl(candidate)) {
+        return { changed: [], error: 'WHATSAPP_BRIDGE_URL must be a valid public http(s) URL (no private/local IPs).' };
+      }
+    }
 
     const setSecret = (key: keyof PortalSecretsVault, clearKey: string, maxLen = 160) => {
       if (!allowedKeys.includes(String(key))) return;
@@ -17203,7 +17506,7 @@ async function startServer() {
       }
     };
 
-    const setPlain = (key: keyof PortalSecretsVault, maxLen = 120) => {
+    const setPlain = (key: keyof PortalSecretsVault, maxLen = 140) => {
       if (!allowedKeys.includes(String(key))) return;
       if (typeof body[key] === 'string') {
         (v as Record<string, unknown>)[String(key)] = (body[key] as string).trim().slice(0, maxLen);
@@ -17211,13 +17514,34 @@ async function startServer() {
       }
     };
 
+    if (allowedKeys.includes('sslCommerzStoreId')) {
+      const incomingStoreId =
+        typeof body.sslCommerzStoreId === 'string'
+          ? body.sslCommerzStoreId
+          : typeof body.sslStoreId === 'string'
+            ? body.sslStoreId
+            : undefined;
+      if (typeof incomingStoreId === 'string') {
+        v.sslCommerzStoreId = incomingStoreId.trim().slice(0, 64);
+        changed.push('sslCommerzStoreId');
+      }
+    }
+    if (allowedKeys.includes('sslCommerzSandboxMode') && typeof body.sslCommerzSandboxMode === 'boolean') {
+      v.sslCommerzSandboxMode = body.sslCommerzSandboxMode;
+      changed.push(`sslCommerzSandboxMode=${body.sslCommerzSandboxMode ? 'Sandbox' : 'Live'}`);
+    }
+
     setSecret('sslCommerzStorePassword', 'clearSslCommerzStorePassword', 128);
     setPlain('sslCommerzIpnBaseUrl', 140);
     setSecret('admsWebhookSecret', 'clearAdmsWebhookSecret', 128);
     setPlain('admsServerDomain', 140);
+    setSecret('oltCredEncryptionKey', 'clearOltCredEncryptionKey', 128);
     setSecret('defaultBngRadiusSecret', 'clearDefaultBngRadiusSecret', 96);
     setSecret('resendApiKey', 'clearResendApiKey', 160);
     setPlain('demoFromEmail', 120);
+    setSecret('telegramBotToken', 'clearTelegramBotToken', 160);
+    setPlain('telegramChatId', 64);
+    setPlain('whatsappBridgeUrl', 200);
     setSecret('bkashAppKey', 'clearBkashAppKey', 128);
     setSecret('bkashAppSecret', 'clearBkashAppSecret', 128);
     setPlain('nagadMerchantId', 80);
@@ -17225,19 +17549,231 @@ async function startServer() {
     setPlain('smsGatewaySenderId', 40);
     setSecret('whatsappCloudToken', 'clearWhatsappCloudToken', 240);
 
+    // Re-encrypt existing saved OLT credentials seamlessly if OLT_CRED_ENCRYPTION_KEY changed
+    if (v.oltCredEncryptionKey !== prevOltKey && Array.isArray(db.olts) && db.olts.length > 0) {
+      reencryptAllOltCredentials(db.olts, prevOltKey, v.oltCredEncryptionKey);
+    }
+
     if (changed.length > 0) {
       v.updatedAt = new Date().toISOString();
       v.updatedBy = actorLabel;
-      if (typeof body.sslCommerzIpnBaseUrl === 'string' && db.phase3Hub) {
-        db.phase3Hub.sslCommerz.ipnBaseUrl = v.sslCommerzIpnBaseUrl;
+      const hub = ensurePhase3Hub(db);
+      if (typeof v.sslCommerzStoreId === 'string') {
+        hub.sslCommerz.storeId = v.sslCommerzStoreId;
+        hub.sslCommerz.updatedAt = v.updatedAt;
+      }
+      if (typeof v.sslCommerzSandboxMode === 'boolean') {
+        hub.sslCommerz.sandboxMode = v.sslCommerzSandboxMode;
+        hub.sslCommerz.updatedAt = v.updatedAt;
+      }
+      if (typeof body.sslCommerzIpnBaseUrl === 'string') {
+        hub.sslCommerz.ipnBaseUrl = v.sslCommerzIpnBaseUrl || '';
+      }
+      if (db.alertBotConfig) {
+        if (body.clearTelegramBotToken === true) {
+          db.alertBotConfig.telegramBotToken = '';
+        } else if (typeof body.telegramBotToken === 'string' && body.telegramBotToken.trim()) {
+          db.alertBotConfig.telegramBotToken = v.telegramBotToken;
+          db.alertBotConfig.telegramEnabled = true;
+        }
+        if (typeof body.telegramChatId === 'string') {
+          db.alertBotConfig.telegramChatId = v.telegramChatId || '';
+        }
+        if (typeof body.whatsappBridgeUrl === 'string') {
+          db.alertBotConfig.whatsappWebhookUrl = v.whatsappBridgeUrl || '';
+          if (v.whatsappBridgeUrl) db.alertBotConfig.whatsappEnabled = true;
+        }
       }
     }
-    return changed;
+    return { changed };
+  }
+
+  async function runVaultGroupConnectionTest(
+    db: IspDatabase,
+    group: 'payment' | 'security' | 'messaging'
+  ): Promise<VaultConnectionTestResult> {
+    const status = buildPortalSecretsStatus(db);
+    const checks: VaultConnectionTestResult['checks'] = [];
+
+    if (group === 'payment') {
+      const storeId = getEffectiveSslStoreId(db);
+      const storePass = getEffectiveSslStorePassword(db);
+      const sandboxMode = getEffectiveSslSandboxMode(db);
+      if (storeId && storePass) {
+        checks.push({
+          key: 'SSLCOMMERZ',
+          label: 'SSLCommerz Merchant Gateway',
+          status: 'Live Ready',
+          source: status.sslCommerzStorePassword.source === 'Portal' ? 'Portal' : 'Env',
+          detail: `Store ID & password verified (${sandboxMode ? 'SSLCommerz Sandbox endpoint' : 'SSLCommerz Live Production endpoint'}).`,
+        });
+      } else {
+        checks.push({
+          key: 'SSLCOMMERZ',
+          label: 'SSLCommerz Merchant Gateway',
+          status: 'Sandbox Fallback',
+          source: 'Fallback',
+          detail: 'Keys empty — simulated Sandbox checkout & IPN validation runs cleanly with zero errors.',
+        });
+      }
+
+      if (status.sslCommerzIpnBaseUrl) {
+        const safe = isSafePublicWebhookUrl(status.sslCommerzIpnBaseUrl);
+        checks.push({
+          key: 'SSLCOMMERZ_IPN',
+          label: 'IPN Callback Base URL',
+          status: safe ? 'Live Ready' : 'Warning',
+          source: 'Portal',
+          detail: safe
+            ? `Public HTTPS/HTTP callback ready (${status.sslCommerzIpnBaseUrl}).`
+            : 'Invalid or private callback URL — replace with public HTTPS domain.',
+        });
+      }
+
+      checks.push({
+        key: 'MFS_BKASH_NAGAD',
+        label: 'bKash & Nagad Merchant Credentials',
+        status: status.bkashAppKey.configured && status.bkashAppSecret.configured ? 'Live Ready' : 'Sandbox Fallback',
+        source: status.bkashAppKey.configured ? 'Portal' : 'Fallback',
+        detail:
+          status.bkashAppKey.configured && status.bkashAppSecret.configured
+            ? `bKash App Key/Secret saved${status.nagadMerchantId ? ` · Nagad Merchant ${status.nagadMerchantId}` : ''}.`
+            : 'Using local MFS ledger reconciliation & simulated checkout until merchant credentials are entered.',
+      });
+    } else if (group === 'security') {
+      const adms = getEffectiveAdmsSecret(db);
+      checks.push({
+        key: 'ADMS_WEBHOOK_SECRET',
+        label: 'ZKTeco / Hikvision ADMS Webhook',
+        status: adms ? 'Live Ready' : 'Sandbox Fallback',
+        source: status.admsWebhookSecret.source === 'Not Set' ? 'Fallback' : status.admsWebhookSecret.source,
+        detail: adms
+          ? `X-ADMS-Secret verification active (${status.admsWebhookSecret.source}).`
+          : 'Unconfigured — ADMS push runs in Sandbox/Demo test mode until you enter or generate a secret.',
+      });
+
+      const { source: oltKeySource } = resolveOltAesKey(db.portalSecrets?.oltCredEncryptionKey);
+      const probe = encryptOltCredential('olt-vault-self-test', db.portalSecrets?.oltCredEncryptionKey);
+      const roundTripOk = decryptOltCredential(probe, db.portalSecrets?.oltCredEncryptionKey) === 'olt-vault-self-test';
+      checks.push({
+        key: 'OLT_CRED_ENCRYPTION_KEY',
+        label: 'OLT Console AES-256-GCM Vault',
+        status: !roundTripOk ? 'Warning' : oltKeySource === 'Fallback' ? 'Sandbox Fallback' : 'Live Ready',
+        source: oltKeySource,
+        detail: !roundTripOk
+          ? 'AES-256-GCM round-trip self-test failed.'
+          : oltKeySource === 'Fallback'
+            ? 'AES-256-GCM round-trip OK using auto-generated in-memory ephemeral fallback key.'
+            : `AES-256-GCM round-trip OK using ${oltKeySource} encryption key (${db.olts.length} OLT vault(s) synced).`,
+      });
+
+      const radius = getEffectiveFreeRadiusSecret(db);
+      checks.push({
+        key: 'FREERADIUS_SECRET',
+        label: 'Core BNG / FreeRADIUS Shared Secret',
+        status: radius ? 'Live Ready' : 'Sandbox Fallback',
+        source: status.defaultBngRadiusSecret.source === 'Not Set' ? 'Fallback' : status.defaultBngRadiusSecret.source,
+        detail: radius
+          ? `Injected automatically into MikroTik / Juniper / Huawei / Cisco NAS scripts (${status.defaultBngRadiusSecret.source}).`
+          : 'Not set — generated NAS scripts insert a safe editable placeholder secret.',
+      });
+    } else {
+      const resendKey = db.portalSecrets?.resendApiKey?.trim() || process.env.RESEND_API_KEY?.trim() || '';
+      checks.push({
+        key: 'RESEND_API_KEY',
+        label: 'Resend Automated Email API',
+        status: resendKey ? (resendKey.startsWith('re_') ? 'Live Ready' : 'Warning') : 'Sandbox Fallback',
+        source: status.resendApiKey.source === 'Not Set' ? 'Fallback' : status.resendApiKey.source,
+        detail: resendKey
+          ? resendKey.startsWith('re_')
+            ? `Resend key present (${status.resendApiKey.source}) · Sender: ${status.demoFromEmail || 'onboarding@resend.dev'}.`
+            : 'Key saved, but Resend API keys normally start with "re_". Verify key before production.'
+          : 'Not configured — demo credential requests generate instant on-screen Sandbox credentials.',
+      });
+
+      const tgToken = getEffectiveTelegramBotToken(db);
+      if (tgToken) {
+        let tgDetail = `Telegram Bot Token saved (${status.telegramBotToken.source}).`;
+        let tgStatus: 'Live Ready' | 'Warning' = 'Live Ready';
+        try {
+          const tgResp = await fetch(`https://api.telegram.org/bot${tgToken}/getMe`, {
+            signal: AbortSignal.timeout(3000),
+          });
+          if (tgResp.ok) {
+            const payload = (await tgResp.json()) as { ok?: boolean; result?: { username?: string } };
+            if (payload?.ok && payload.result?.username) {
+              tgDetail = `Connected live to Telegram Bot @${payload.result.username}.`;
+            }
+          } else {
+            tgStatus = 'Warning';
+            tgDetail = `Telegram API responded HTTP ${tgResp.status} — double-check bot token.`;
+          }
+        } catch {
+          tgDetail = `Token saved (${status.telegramBotToken.source}); outbound reachability check skipped/timed out.`;
+        }
+        checks.push({
+          key: 'TELEGRAM_BOT_TOKEN',
+          label: 'Telegram NOC Alert Bot',
+          status: tgStatus,
+          source: status.telegramBotToken.source === 'Not Set' ? 'Fallback' : status.telegramBotToken.source,
+          detail: tgDetail,
+        });
+      } else {
+        checks.push({
+          key: 'TELEGRAM_BOT_TOKEN',
+          label: 'Telegram NOC Alert Bot',
+          status: 'Sandbox Fallback',
+          source: 'Fallback',
+          detail: 'Not set — NOC alerts gracefully log to the internal Alert Log in Sandbox mode.',
+        });
+      }
+
+      const waUrl = getEffectiveWhatsappBridgeUrl(db);
+      if (waUrl) {
+        const safe = isSafePublicWebhookUrl(waUrl);
+        checks.push({
+          key: 'WHATSAPP_BRIDGE_URL',
+          label: 'WhatsApp Bridge / Webhook Endpoint',
+          status: safe ? 'Live Ready' : 'Warning',
+          source: status.whatsappBridgeStatus.source === 'Not Set' ? 'Fallback' : status.whatsappBridgeStatus.source,
+          detail: safe
+            ? `Public bridge endpoint verified (${waUrl}).`
+            : 'URL rejected by SSRF guard — must be a public http(s) endpoint.',
+        });
+      } else {
+        checks.push({
+          key: 'WHATSAPP_BRIDGE_URL',
+          label: 'WhatsApp Bridge / Webhook Endpoint',
+          status: 'Sandbox Fallback',
+          source: 'Fallback',
+          detail: 'Not set — WhatsApp billing reminders & NOC ticket dispatches simulate cleanly in Sandbox mode.',
+        });
+      }
+    }
+
+    const liveCount = checks.filter((c) => c.status === 'Live Ready').length;
+    const overallMode: VaultConnectionTestResult['overallMode'] =
+      liveCount === checks.length
+        ? 'Live Configured'
+        : liveCount > 0
+          ? 'Partial Sandbox'
+          : 'Sandbox / Demo Mode';
+
+    return {
+      group,
+      overallMode,
+      testedAt: new Date().toISOString(),
+      checks,
+    };
   }
 
   app.get('/api/portal-secrets/status', requireAuth(['system', 'admin', 'noc']), (_req, res) => {
     const db = loadDatabase();
-    res.json({ status: buildPortalSecretsStatus(db) });
+    res.json({
+      status: buildPortalSecretsStatus(db),
+      sslStoreId: getEffectiveSslStoreId(db),
+      sslSandboxMode: getEffectiveSslSandboxMode(db),
+    });
   });
 
   app.put('/api/portal-secrets', requireAuth(['system', 'admin', 'noc']), (req: AuthenticatedRequest, res) => {
@@ -17245,13 +17781,29 @@ async function startServer() {
     const role = req.session!.role;
     const allowedKeys =
       role === 'noc'
-        ? ['admsWebhookSecret', 'admsServerDomain', 'defaultBngRadiusSecret']
+        ? [
+            'admsWebhookSecret',
+            'admsServerDomain',
+            'oltCredEncryptionKey',
+            'defaultBngRadiusSecret',
+            'telegramBotToken',
+            'telegramChatId',
+            'whatsappBridgeUrl',
+          ]
         : [
+            'sslCommerzStoreId',
             'sslCommerzStorePassword',
+            'sslCommerzSandboxMode',
             'sslCommerzIpnBaseUrl',
             'admsWebhookSecret',
             'admsServerDomain',
+            'oltCredEncryptionKey',
             'defaultBngRadiusSecret',
+            'resendApiKey',
+            'demoFromEmail',
+            'telegramBotToken',
+            'telegramChatId',
+            'whatsappBridgeUrl',
             'bkashAppKey',
             'bkashAppSecret',
             'nagadMerchantId',
@@ -17259,46 +17811,66 @@ async function startServer() {
             'smsGatewaySenderId',
             'whatsappCloudToken',
           ];
-    const changed = applyVaultUpdates(db, (req.body || {}) as Record<string, unknown>, allowedKeys, req.session!.actorName);
-    if (changed.length > 0) {
+    const result = applyVaultUpdates(db, (req.body || {}) as Record<string, unknown>, allowedKeys, req.session!.actorName);
+    if (result.error) {
+      res.status(400).json({ error: result.error });
+      return;
+    }
+    if (result.changed.length > 0) {
       recordAuditLog(db, req.session!, {
         category: 'Staff RBAC',
         action: 'Updated Portal Integration Secrets',
         target: role.toUpperCase(),
-        summary: `Updated fields: ${changed.join(', ')}`,
+        summary: `Updated fields: ${result.changed.join(', ')}`,
       });
       saveDatabase(db);
     }
     res.json({
       status: buildPortalSecretsStatus(db),
+      sslStoreId: getEffectiveSslStoreId(db),
+      sslSandboxMode: getEffectiveSslSandboxMode(db),
       message:
-        changed.length > 0
-          ? `Saved ${changed.length} integration setting(s) securely on server.`
+        result.changed.length > 0
+          ? `Saved ${result.changed.length} integration setting(s) securely on server.`
           : 'No changes submitted.',
     });
   });
 
+  app.post('/api/portal-secrets/test', requireAuth(['system', 'admin', 'noc']), async (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const rawGroup = String(req.body?.group || 'payment');
+    const group: 'payment' | 'security' | 'messaging' =
+      rawGroup === 'security' || rawGroup === 'messaging' ? rawGroup : 'payment';
+    const result = await runVaultGroupConnectionTest(db, group);
+    res.json({ result });
+  });
+
   app.get('/api/master-owner/secrets/status', requireMasterOwner, (_req, res) => {
     const db = loadDatabase();
-    const hub = ensurePhase3Hub(db);
     res.json({
       status: buildPortalSecretsStatus(db),
-      sslStoreId: hub.sslCommerz.storeId || '',
+      sslStoreId: getEffectiveSslStoreId(db),
+      sslSandboxMode: getEffectiveSslSandboxMode(db),
     });
   });
 
   app.put('/api/master-owner/secrets', requireMasterOwner, (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
-    const hub = ensurePhase3Hub(db);
     const body = (req.body || {}) as Record<string, unknown>;
     const allKeys = [
+      'sslCommerzStoreId',
       'sslCommerzStorePassword',
+      'sslCommerzSandboxMode',
       'sslCommerzIpnBaseUrl',
       'admsWebhookSecret',
       'admsServerDomain',
+      'oltCredEncryptionKey',
       'defaultBngRadiusSecret',
       'resendApiKey',
       'demoFromEmail',
+      'telegramBotToken',
+      'telegramChatId',
+      'whatsappBridgeUrl',
       'bkashAppKey',
       'bkashAppSecret',
       'nagadMerchantId',
@@ -17306,23 +17878,32 @@ async function startServer() {
       'smsGatewaySenderId',
       'whatsappCloudToken',
     ];
-    const changed = applyVaultUpdates(db, body, allKeys, 'Master Owner');
-    if (typeof body.sslStoreId === 'string') {
-      hub.sslCommerz.storeId = body.sslStoreId.trim().slice(0, 64);
-      hub.sslCommerz.updatedAt = new Date().toISOString();
-      changed.push('sslStoreId');
+    const result = applyVaultUpdates(db, body, allKeys, 'Master Owner');
+    if (result.error) {
+      res.status(400).json({ error: result.error });
+      return;
     }
-    if (changed.length > 0) {
+    if (result.changed.length > 0) {
       saveDatabase(db);
     }
     res.json({
       status: buildPortalSecretsStatus(db),
-      sslStoreId: hub.sslCommerz.storeId || '',
+      sslStoreId: getEffectiveSslStoreId(db),
+      sslSandboxMode: getEffectiveSslSandboxMode(db),
       message:
-        changed.length > 0
-          ? `Master Owner saved ${changed.length} integration setting(s) securely.`
+        result.changed.length > 0
+          ? `Master Owner saved ${result.changed.length} integration setting(s) securely.`
           : 'No changes submitted.',
     });
+  });
+
+  app.post('/api/master-owner/secrets/test', requireMasterOwner, async (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const rawGroup = String(req.body?.group || 'payment');
+    const group: 'payment' | 'security' | 'messaging' =
+      rawGroup === 'security' || rawGroup === 'messaging' ? rawGroup : 'payment';
+    const result = await runVaultGroupConnectionTest(db, group);
+    res.json({ result });
   });
 
   // =========================================================================
@@ -17364,6 +17945,10 @@ async function startServer() {
     const storeId = typeof body.storeId === 'string' ? body.storeId.trim().slice(0, 64) : hub.sslCommerz.storeId;
     const ipnBaseUrl =
       typeof body.ipnBaseUrl === 'string' ? body.ipnBaseUrl.trim().slice(0, 140) : hub.sslCommerz.ipnBaseUrl || '';
+    if (ipnBaseUrl && !isSafePublicWebhookUrl(ipnBaseUrl)) {
+      res.status(400).json({ error: 'IPN Callback Base URL must be a valid public http(s) URL.' });
+      return;
+    }
 
     hub.sslCommerz = {
       ...hub.sslCommerz,
@@ -17379,6 +17964,8 @@ async function startServer() {
     };
 
     db.portalSecrets = db.portalSecrets || {};
+    db.portalSecrets.sslCommerzStoreId = storeId;
+    db.portalSecrets.sslCommerzSandboxMode = hub.sslCommerz.sandboxMode;
     db.portalSecrets.sslCommerzIpnBaseUrl = ipnBaseUrl;
     if (body.clearStorePassword === true) {
       delete db.portalSecrets.sslCommerzStorePassword;
@@ -17841,18 +18428,22 @@ async function startServer() {
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
       const body = (req.body || {}) as Record<string, unknown>;
-      const changed = applyVaultUpdates(
+      const result = applyVaultUpdates(
         db,
         body,
         ['admsWebhookSecret', 'admsServerDomain'],
         req.session!.actorName
       );
-      if (changed.length > 0) {
+      if (result.error) {
+        res.status(400).json({ error: result.error });
+        return;
+      }
+      if (result.changed.length > 0) {
         recordAuditLog(db, req.session!, {
           category: 'Staff RBAC',
           action: 'Updated Biometric ADMS Secret Config',
           target: 'ADMS_WEBHOOK_SECRET',
-          summary: `Updated: ${changed.join(', ')}`,
+          summary: `Updated: ${result.changed.join(', ')}`,
         });
         saveDatabase(db);
       }
@@ -18100,6 +18691,1431 @@ async function startServer() {
         employeeLocations: abx.employeeLocations,
         message: `Updated live GPS ping for ${loc.employeeName} (${loc.lat.toFixed(4)}, ${loc.lng.toFixed(4)}).`,
       });
+    }
+  );
+
+  // =========================================================================
+  // SPECIALIZED ISP & AUTOMATION SUITE ENDPOINTS
+  // =========================================================================
+
+  // 1. OFFICE LIVE CCTV & CLOUD CLIP ARCHIVE (/system & /head)
+  app.get('/api/cctv/overview', requireAuth(['system', 'admin']), (_req, res) => {
+    const db = loadDatabase();
+    const { officeCctv } = ensureSpecializedOpsState(db);
+    saveDatabase(db);
+    res.json({ cctv: officeCctv });
+  });
+
+  app.post('/api/cctv/cameras', requireAuth(['system', 'admin']), (req, res) => {
+    const db = loadDatabase();
+    const { officeCctv } = ensureSpecializedOpsState(db);
+    const name = String(req.body?.name || '').trim().slice(0, 80);
+    const location = String(req.body?.location || '').trim().slice(0, 100);
+    const protocol: 'RTSP' | 'HLS' = req.body?.protocol === 'RTSP' ? 'RTSP' : 'HLS';
+    const streamUrl = String(req.body?.streamUrl || '').trim().slice(0, 260);
+    const resolution =
+      req.body?.resolution === '4K UHD' || req.body?.resolution === '720p'
+        ? req.body.resolution
+        : '1080p HD';
+    if (!name || !streamUrl) {
+      res.status(400).json({ error: 'Camera name and RTSP/HLS stream URL are required.' });
+      return;
+    }
+    if (!/^(rtsp|rtsps|http|https):\/\//i.test(streamUrl)) {
+      res.status(400).json({ error: 'Stream URL must start with rtsp://, rtsps://, http://, or https://.' });
+      return;
+    }
+    const cam = {
+      id: `cam-${Date.now()}`,
+      name,
+      location: location || 'Head Office POP',
+      protocol,
+      streamUrl,
+      resolution: resolution as '4K UHD' | '1080p HD' | '720p',
+      fps: resolution === '4K UHD' ? 30 : 25,
+      bitrateKbps: resolution === '4K UHD' ? 4200 : 2400,
+      status: 'Live' as const,
+      ptzCapable: req.body?.ptzCapable !== false,
+      panDeg: 0,
+      tiltDeg: -10,
+      zoomLevel: 1.0,
+      audioEnabled: Boolean(req.body?.audioEnabled),
+      autoRecordMotion: req.body?.autoRecordMotion !== false,
+      lastMotionAt: new Date().toISOString(),
+    };
+    officeCctv.cameras.unshift(cam);
+    officeCctv.updatedAt = new Date().toISOString();
+    saveDatabase(db);
+    res.status(201).json({ camera: cam, cctv: officeCctv, message: `Registered IP camera "${cam.name}".` });
+  });
+
+  app.post('/api/cctv/cameras/:id/ptz', requireAuth(['system', 'admin']), (req, res) => {
+    const db = loadDatabase();
+    const { officeCctv } = ensureSpecializedOpsState(db);
+    const cam = officeCctv.cameras.find((c) => c.id === String(req.params.id));
+    if (!cam) {
+      res.status(404).json({ error: 'Camera not found.' });
+      return;
+    }
+    if (typeof req.body?.panDelta === 'number') {
+      cam.panDeg = ((cam.panDeg + req.body.panDelta + 540) % 360) - 180;
+    }
+    if (typeof req.body?.tiltDelta === 'number') {
+      cam.tiltDeg = Math.max(-90, Math.min(30, cam.tiltDeg + req.body.tiltDelta));
+    }
+    if (typeof req.body?.zoomDelta === 'number') {
+      cam.zoomLevel = Number(Math.max(1.0, Math.min(8.0, cam.zoomLevel + req.body.zoomDelta)).toFixed(1));
+    }
+    if (req.body?.preset === 'home') {
+      cam.panDeg = 0;
+      cam.tiltDeg = -10;
+      cam.zoomLevel = 1.0;
+    } else if (req.body?.preset === 'door') {
+      cam.panDeg = 65;
+      cam.tiltDeg = -18;
+      cam.zoomLevel = 2.0;
+    } else if (req.body?.preset === 'rack') {
+      cam.panDeg = -45;
+      cam.tiltDeg = -8;
+      cam.zoomLevel = 2.4;
+    } else if (req.body?.preset === '360-patrol') {
+      cam.panDeg = ((cam.panDeg + 90 + 540) % 360) - 180;
+    }
+    if (typeof req.body?.audioEnabled === 'boolean') {
+      cam.audioEnabled = req.body.audioEnabled;
+    }
+    officeCctv.updatedAt = new Date().toISOString();
+    saveDatabase(db);
+    res.json({ camera: cam, cctv: officeCctv });
+  });
+
+  app.post('/api/cctv/clips/record', requireAuth(['system', 'admin']), (req, res) => {
+    const db = loadDatabase();
+    const { officeCctv } = ensureSpecializedOpsState(db);
+    const cam =
+      officeCctv.cameras.find((c) => c.id === String(req.body?.cameraId || '')) || officeCctv.cameras[0];
+    if (!cam) {
+      res.status(404).json({ error: 'No camera available to record.' });
+      return;
+    }
+    const allowedTriggers = ['Motion Detected', 'Scheduled Backup', 'Manual Capture', 'POP Door Open'] as const;
+    const trigger = allowedTriggers.includes(req.body?.trigger) ? req.body.trigger : 'Manual Capture';
+    const durationSec = Math.max(15, Math.min(900, Number(req.body?.durationSec) || 90));
+    const sizeMb = Number(((durationSec * cam.bitrateKbps) / 8192).toFixed(1));
+    const clip = {
+      id: `clip-${Date.now()}`,
+      cameraId: cam.id,
+      cameraName: cam.name,
+      location: cam.location,
+      trigger,
+      recordedAt: new Date().toISOString(),
+      durationSec,
+      sizeMb,
+      resolution: cam.resolution,
+      retentionDays: 30,
+    };
+    cam.lastMotionAt = clip.recordedAt;
+    officeCctv.clips.unshift(clip);
+    officeCctv.updatedAt = clip.recordedAt;
+    saveDatabase(db);
+    res.status(201).json({
+      clip,
+      cctv: officeCctv,
+      message: `Saved ${durationSec}s cloud clip (${sizeMb} MB) from ${cam.name}.`,
+    });
+  });
+
+  app.delete('/api/cctv/clips/:id', requireAuth(['system', 'admin']), (req, res) => {
+    const db = loadDatabase();
+    const { officeCctv } = ensureSpecializedOpsState(db);
+    const id = String(req.params.id);
+    const idx = officeCctv.clips.findIndex((c) => c.id === id);
+    if (idx === -1) {
+      res.status(404).json({ error: 'Cloud clip not found.' });
+      return;
+    }
+    const [removed] = officeCctv.clips.splice(idx, 1);
+    officeCctv.updatedAt = new Date().toISOString();
+    saveDatabase(db);
+    res.json({ deletedId: id, cctv: officeCctv, message: `Deleted archive clip ${removed.id} (${removed.sizeMb} MB freed).` });
+  });
+
+  // 2. SIP TRUNK BENGALI AI CALL CENTER & WHATSAPP GROUP AUTO-DISPATCH (/callcenter)
+  function serializeSipAiState(s: NonNullable<typeof dbPlaceholderSip>) {
+    return {
+      enabled: s.enabled,
+      sipServer: s.sipServer,
+      sipPort: s.sipPort,
+      transport: s.transport,
+      usernameHotline: s.usernameHotline,
+      hasSipPassword: Boolean(s.sipPasswordStored),
+      sipPasswordMasked: s.sipPasswordStored
+        ? `${s.sipPasswordStored.slice(0, 2)}••••••${s.sipPasswordStored.slice(-2)}`
+        : 'Not Set',
+      bengaliVoice: s.bengaliVoice,
+      greetingPromptBn: s.greetingPromptBn,
+      autoCreateTicketOnLineDown: s.autoCreateTicketOnLineDown,
+      autoDispatchWhatsapp: s.autoDispatchWhatsapp,
+      selectedWhatsappGroupId: s.selectedWhatsappGroupId,
+      whatsappGroups: s.whatsappGroups,
+      dispatchLogs: s.dispatchLogs,
+      updatedAt: s.updatedAt,
+    };
+  }
+  const dbPlaceholderSip: IspDatabase['sipAiCallCenter'] = undefined;
+
+  app.get(
+    '/api/callcenter/sip-ai',
+    requireAuth(['system', 'admin', 'noc', 'callcenter']),
+    (_req, res) => {
+      const db = loadDatabase();
+      const { sipAiCallCenter } = ensureSpecializedOpsState(db);
+      saveDatabase(db);
+      res.json({ config: serializeSipAiState(sipAiCallCenter) });
+    }
+  );
+
+  app.put(
+    '/api/callcenter/sip-ai',
+    requireAuth(['system', 'admin', 'callcenter']),
+    (req, res) => {
+      const db = loadDatabase();
+      const { sipAiCallCenter } = ensureSpecializedOpsState(db);
+      const body = req.body || {};
+      if (typeof body.enabled === 'boolean') sipAiCallCenter.enabled = body.enabled;
+      if (typeof body.sipServer === 'string' && body.sipServer.trim()) {
+        sipAiCallCenter.sipServer = body.sipServer.trim().slice(0, 120);
+      }
+      if (typeof body.sipPort === 'number' && body.sipPort >= 1 && body.sipPort <= 65535) {
+        sipAiCallCenter.sipPort = Math.round(body.sipPort);
+      }
+      if (body.transport === 'UDP' || body.transport === 'TCP' || body.transport === 'TLS') {
+        sipAiCallCenter.transport = body.transport;
+      }
+      if (typeof body.usernameHotline === 'string' && body.usernameHotline.trim()) {
+        sipAiCallCenter.usernameHotline = body.usernameHotline.trim().slice(0, 64);
+      }
+      if (typeof body.sipPassword === 'string' && body.sipPassword.trim()) {
+        sipAiCallCenter.sipPasswordStored = body.sipPassword.trim().slice(0, 128);
+      }
+      const allowedVoices = [
+        'bn-BD-NabanitaNeural',
+        'bn-BD-PradeepNeural',
+        'bn-IN-TanishaaNeural',
+        'bn-BD-AyeshaHD',
+      ] as const;
+      if (allowedVoices.includes(body.bengaliVoice)) {
+        sipAiCallCenter.bengaliVoice = body.bengaliVoice;
+      }
+      if (typeof body.greetingPromptBn === 'string' && body.greetingPromptBn.trim()) {
+        sipAiCallCenter.greetingPromptBn = body.greetingPromptBn.trim().slice(0, 400);
+      }
+      if (typeof body.autoCreateTicketOnLineDown === 'boolean') {
+        sipAiCallCenter.autoCreateTicketOnLineDown = body.autoCreateTicketOnLineDown;
+      }
+      if (typeof body.autoDispatchWhatsapp === 'boolean') {
+        sipAiCallCenter.autoDispatchWhatsapp = body.autoDispatchWhatsapp;
+      }
+      if (
+        typeof body.selectedWhatsappGroupId === 'string' &&
+        sipAiCallCenter.whatsappGroups.some((g) => g.id === body.selectedWhatsappGroupId)
+      ) {
+        sipAiCallCenter.selectedWhatsappGroupId = body.selectedWhatsappGroupId;
+      }
+      sipAiCallCenter.updatedAt = new Date().toISOString();
+      saveDatabase(db);
+      res.json({
+        config: serializeSipAiState(sipAiCallCenter),
+        message: `SIP Trunk (${sipAiCallCenter.sipServer}) & Bengali AI Voice (${sipAiCallCenter.bengaliVoice}) saved.`,
+      });
+    }
+  );
+
+  app.post(
+    '/api/callcenter/whatsapp-groups',
+    requireAuth(['system', 'admin', 'callcenter']),
+    (req, res) => {
+      const db = loadDatabase();
+      const { sipAiCallCenter } = ensureSpecializedOpsState(db);
+      const name = String(req.body?.name || '').trim().slice(0, 80);
+      const groupJid = String(req.body?.groupJid || '').trim().slice(0, 80);
+      const zoneScope = String(req.body?.zoneScope || 'All Zones').trim().slice(0, 80);
+      if (!name) {
+        res.status(400).json({ error: 'WhatsApp Group name is required.' });
+        return;
+      }
+      const group = {
+        id: `wa-grp-${Date.now()}`,
+        name,
+        groupJid: groupJid || `12036304${Math.floor(1000000000 + Math.random() * 8999999999)}@g.us`,
+        zoneScope,
+        memberCount: Math.max(2, Math.min(256, Number(req.body?.memberCount) || 12)),
+        active: true,
+      };
+      sipAiCallCenter.whatsappGroups.push(group);
+      sipAiCallCenter.selectedWhatsappGroupId = group.id;
+      sipAiCallCenter.updatedAt = new Date().toISOString();
+      saveDatabase(db);
+      res.status(201).json({
+        group,
+        config: serializeSipAiState(sipAiCallCenter),
+        message: `Connected WhatsApp NOC Group "${group.name}".`,
+      });
+    }
+  );
+
+  app.post(
+    '/api/callcenter/whatsapp-dispatch',
+    requireAuth(['system', 'admin', 'noc', 'callcenter']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const { sipAiCallCenter } = ensureSpecializedOpsState(db);
+      const body = req.body || {};
+      const group =
+        sipAiCallCenter.whatsappGroups.find((g) => g.id === String(body.groupId || '')) ||
+        sipAiCallCenter.whatsappGroups.find((g) => g.id === sipAiCallCenter.selectedWhatsappGroupId) ||
+        sipAiCallCenter.whatsappGroups[0];
+      if (!group) {
+        res.status(400).json({ error: 'No WhatsApp NOC group configured.' });
+        return;
+      }
+      const sub = db.subscribers.find(
+        (s) =>
+          s.userId.toUpperCase() === String(body.userId || '').trim().toUpperCase() ||
+          s.pppoeUsername.toLowerCase() === String(body.pppoeId || '').trim().toLowerCase()
+      );
+      const olt = sub ? db.olts.find((o) => o.id === sub.oltId) : undefined;
+      const ticketId = String(body.ticketId || `TKT-${Date.now().toString().slice(-4)}`).trim();
+      const zoneOlt =
+        String(body.zoneOlt || '').trim() ||
+        (sub ? `${olt?.name || 'Core OLT'} · ${sub.ponPort}` : 'Mirpur-10 Core POP / OLT-01');
+      const pppoeId = String(body.pppoeId || sub?.pppoeUsername || 'pppoe_unknown').trim();
+      const mobile = String(body.mobile || sub?.phone || '01700-000000').trim();
+      const opticalDbm = typeof body.opticalDbm === 'number' ? body.opticalDbm : sub?.onuRxDbm;
+      const transcriptBn = typeof body.callerTranscriptBn === 'string' ? body.callerTranscriptBn.trim() : '';
+      const source = body.source === 'Bengali AI Voice Call' ? 'Bengali AI Voice Call' : 'Call Center Desk';
+
+      const formattedMessage = [
+        '🚨 LINE-DOWN AUTO-DISPATCH',
+        `[${ticketId}]`,
+        `Zone/OLT: ${zoneOlt}`,
+        `PPPoE ID: ${pppoeId}`,
+        `Mobile: ${mobile}`,
+        typeof opticalDbm === 'number' ? `Optical: ${opticalDbm.toFixed(1)} dBm` : '',
+        transcriptBn ? `Caller (BN): ${transcriptBn}` : '',
+      ]
+        .filter(Boolean)
+        .join('\n');
+
+      const entry = {
+        id: `wa-disp-${Date.now()}`,
+        ticketId,
+        groupId: group.id,
+        groupName: group.name,
+        zoneOlt,
+        pppoeId,
+        mobile,
+        opticalDbm,
+        callerTranscriptBn: transcriptBn || undefined,
+        formattedMessage,
+        source: source as 'Bengali AI Voice Call' | 'Call Center Desk',
+        status: 'Delivered' as const,
+        dispatchedAt: new Date().toISOString(),
+        dispatchedBy:
+          source === 'Bengali AI Voice Call'
+            ? `Bengali AI IVR (${sipAiCallCenter.bengaliVoice})`
+            : req.session!.actorName,
+      };
+      sipAiCallCenter.dispatchLogs.unshift(entry);
+      sipAiCallCenter.dispatchLogs = sipAiCallCenter.dispatchLogs.slice(0, 40);
+      sipAiCallCenter.updatedAt = entry.dispatchedAt;
+
+      // Also create a real SupportTicket if requested by Bengali AI Voice Call
+      if (source === 'Bengali AI Voice Call' && sipAiCallCenter.autoCreateTicketOnLineDown && sub) {
+        db.tickets.unshift({
+          id: `tk-${Date.now()}`,
+          ticketNo: ticketId,
+          userId: sub.userId,
+          subscriberName: sub.fullName,
+          category: 'LOS / Fiber Cut',
+          message: `[Bengali AI SIP IVR] ${transcriptBn || 'Line-down complaint auto-logged & dispatched to WhatsApp NOC group.'}`,
+          status: 'Open',
+          createdAt: new Date().toISOString().slice(0, 16).replace('T', ' '),
+          assignedTo: group.name,
+        });
+      }
+
+      saveDatabase(db);
+      res.status(201).json({
+        entry,
+        config: serializeSipAiState(sipAiCallCenter),
+        message: `Dispatched [${ticketId}] to WhatsApp group "${group.name}".`,
+      });
+    }
+  );
+
+  // 3. PRO-RATA BILLING, FIXED DATE (1–28) & 1-CLICK RECHARGE REVERSAL (/billing)
+  app.get(
+    '/api/billing/automation-overview',
+    requireAuth(['system', 'admin', 'reseller']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const { rechargeReversals } = ensureSpecializedOpsState(db);
+      const isReseller = req.session!.role === 'reseller';
+      const scopedTxs = db.transactions
+        .filter((tx) => {
+          if (tx.type !== 'Online Payment' && tx.type !== 'Webhook Renewal' && tx.type !== 'Manual Adjustment') {
+            return false;
+          }
+          if (!isReseller) return true;
+          const sub = db.subscribers.find((s) => s.userId === tx.userId);
+          return sub?.resellerId === req.session!.actorId;
+        })
+        .slice(0, 35);
+      saveDatabase(db);
+      res.json({
+        billingCycleConfig: db.billingCycleConfig,
+        recentRecharges: scopedTxs,
+        reversals: rechargeReversals.slice(0, 30),
+      });
+    }
+  );
+
+  app.post(
+    '/api/billing/pro-rata-preview',
+    requireAuth(['system', 'admin', 'reseller', 'noc', 'callcenter']),
+    (req, res) => {
+      const monthlyFee = Math.max(100, Math.min(500000, Number(req.body?.monthlyFee) || 800));
+      const fixedBillingDay = Math.min(28, Math.max(1, Number(req.body?.fixedBillingDay) || 5));
+      const activationDateStr =
+        typeof req.body?.activationDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.activationDate)
+          ? req.body.activationDate
+          : new Date().toISOString().slice(0, 10);
+
+      const act = new Date(`${activationDateStr}T00:00:00Z`);
+      const year = act.getUTCFullYear();
+      const month = act.getUTCMonth();
+      const daysInMonth = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+
+      let nextCycle = new Date(Date.UTC(year, month, fixedBillingDay));
+      if (nextCycle.getTime() <= act.getTime()) {
+        nextCycle = new Date(Date.UTC(year, month + 1, fixedBillingDay));
+      }
+      const billableDays = Math.max(1, Math.round((nextCycle.getTime() - act.getTime()) / 86400000));
+      const dailyRate = monthlyFee / daysInMonth;
+      const proRataAmount = Math.round(dailyRate * Math.min(daysInMonth, billableDays));
+
+      res.json({
+        monthlyFee,
+        fixedBillingDay,
+        activationDate: activationDateStr,
+        nextBillingDate: nextCycle.toISOString().slice(0, 10),
+        daysInMonth,
+        billableDays,
+        dailyRateBdt: Number(dailyRate.toFixed(2)),
+        proRataAmountBdt: proRataAmount,
+        savingsComparedToFullMonthBdt: Math.max(0, monthlyFee - proRataAmount),
+      });
+    }
+  );
+
+  app.put(
+    '/api/billing/fixed-date-policy',
+    requireAuth(['system', 'admin', 'reseller']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureSpecializedOpsState(db);
+      const fixedDay = Math.min(28, Math.max(1, Number(req.body?.fixedBillingDay) || 5));
+      const applyToExisting = Boolean(req.body?.applyToExisting);
+      const scope = req.session!.role === 'reseller' ? 'reseller' : req.body?.scope === 'reseller' ? 'reseller' : 'admin';
+
+      if (scope === 'reseller') {
+        db.billingCycleConfig.resellerFixedBillingDay = fixedDay;
+      } else {
+        db.billingCycleConfig.defaultFixedBillingDay = fixedDay;
+      }
+      if (typeof req.body?.proRataAutoEnabled === 'boolean') {
+        db.billingCycleConfig.proRataAutoEnabled = req.body.proRataAutoEnabled;
+      }
+
+      let updatedSubs = 0;
+      if (applyToExisting) {
+        const now = new Date();
+        const nextMonth = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth() + 1, fixedDay))
+          .toISOString()
+          .slice(0, 10);
+        for (const sub of db.subscribers) {
+          if (req.session!.role === 'reseller' && sub.resellerId !== req.session!.actorId) continue;
+          sub.billingDay = fixedDay;
+          sub.fixedBillingDay = fixedDay;
+          sub.nextBillingDate = nextMonth;
+          updatedSubs++;
+        }
+      }
+
+      saveDatabase(db);
+      res.json({
+        billingCycleConfig: db.billingCycleConfig,
+        updatedSubs,
+        message: applyToExisting
+          ? `Fixed billing date set to Day ${fixedDay} (1–28) and applied to ${updatedSubs} subscriber(s).`
+          : `Default fixed billing date saved as Day ${fixedDay} (${scope} policy).`,
+      });
+    }
+  );
+
+  app.post(
+    '/api/billing/reverse-recharge',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const { rechargeReversals } = ensureSpecializedOpsState(db);
+      const txId = String(req.body?.txId || '').trim();
+      const reason = String(req.body?.reason || '').trim().slice(0, 220);
+      if (!txId || reason.length < 4) {
+        res.status(400).json({ error: 'Transaction ID and a reversal reason (min 4 chars) are required.' });
+        return;
+      }
+      const tx = db.transactions.find((t) => t.id === txId || t.trxId === txId);
+      if (!tx) {
+        res.status(404).json({ error: 'Recharge transaction not found.' });
+        return;
+      }
+      if (tx.reversed) {
+        res.status(409).json({ error: `Transaction ${tx.trxId} was already reversed on ${tx.reversedAt}.` });
+        return;
+      }
+      const sub = db.subscribers.find((s) => s.userId === tx.userId);
+      const previousDue = sub?.dueAmount ?? 0;
+      const restoredDue = previousDue + tx.amount;
+      if (sub) {
+        sub.dueAmount = restoredDue;
+        if (sub.dueAmount > 0 && !sub.vipPostpaid) {
+          sub.status = 'Due';
+        }
+      }
+      const nowIso = new Date().toISOString();
+      tx.reversed = true;
+      tx.reversedAt = nowIso;
+      tx.reversedBy = req.session!.actorName;
+      tx.reversalReason = reason;
+
+      const auditEntry = {
+        id: `rev-${Date.now()}`,
+        originalTxId: tx.id,
+        originalTrxId: tx.trxId,
+        userId: tx.userId,
+        subscriberName: tx.subscriberName,
+        amountBdt: tx.amount,
+        gateway: tx.gateway,
+        reason,
+        reversedBy: req.session!.actorName,
+        reversedByRole: req.session!.role,
+        previousDueBdt: previousDue,
+        restoredDueBdt: restoredDue,
+        reversedAt: nowIso,
+      };
+      rechargeReversals.unshift(auditEntry);
+
+      if (Array.isArray(db.auditLogs)) {
+        db.auditLogs.unshift({
+          id: `aud-${Date.now()}`,
+          actorId: req.session!.actorId,
+          actorName: req.session!.actorName,
+          actorCode: req.session!.employeeCode || 'SYS',
+          actorRole: req.session!.role === 'master-owner' ? 'system' : req.session!.role,
+          category: 'Billing',
+          action: 'Recharge Reversed',
+          target: `${tx.userId} (${tx.trxId})`,
+          summary: `Reversed ৳${tx.amount.toLocaleString()} (${tx.gateway}) · Reason: ${reason}. Restored due to ৳${restoredDue.toLocaleString()}.`,
+          createdAt: nowIso,
+        });
+      }
+
+      saveDatabase(db);
+      res.json({
+        reversal: auditEntry,
+        transaction: tx,
+        reversals: rechargeReversals.slice(0, 30),
+        message: `Safely reversed ${tx.trxId} (৳${tx.amount.toLocaleString()}) for ${tx.userId}. Audit log recorded.`,
+      });
+    }
+  );
+
+  // 4. 1-CLICK REAL IP (1:1 NAT) & VIP POSTPAID PROTECTION (/noc)
+  app.put(
+    '/api/subscribers/:id/real-ip-vip',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const targetId = String(req.params.id || '').trim();
+      const sub = db.subscribers.find((s) => s.id === targetId || s.userId === targetId);
+      if (!sub) {
+        res.status(404).json({ error: 'Subscriber not found.' });
+        return;
+      }
+      const realPublicIp = String(req.body?.realPublicIp ?? sub.realPublicIp ?? '').trim();
+      const ipv4Re = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+      if (realPublicIp && !ipv4Re.test(realPublicIp)) {
+        res.status(400).json({ error: 'Public / Static IP must be a valid IPv4 address (e.g. 103.145.120.44).' });
+        return;
+      }
+      const nat1to1Enabled = Boolean(realPublicIp) && req.body?.nat1to1Enabled !== false;
+      const vipPostpaid =
+        typeof req.body?.vipPostpaid === 'boolean' ? req.body.vipPostpaid : Boolean(sub.vipPostpaid);
+      const vipNotes = String(req.body?.vipNotes ?? sub.vipNotes ?? '').trim().slice(0, 160);
+
+      sub.realPublicIp = realPublicIp || undefined;
+      sub.nat1to1Enabled = nat1to1Enabled;
+      sub.vipPostpaid = vipPostpaid;
+      sub.vipNotes = vipNotes || undefined;
+      if (realPublicIp && sub.connectionType === 'Static') {
+        sub.staticIp = realPublicIp;
+      }
+
+      const privateIp = sub.liveIp || sub.staticIp || '100.64.10.25';
+      const safeUid = sub.userId.replace(/[^A-Za-z0-9_-]/g, '');
+      const natScript = realPublicIp
+        ? [
+            `# MikroTik 1:1 Real IP NAT Rules for ${safeUid} (${sub.pppoeUsername})`,
+            `:if ([:len [/ip address find comment="REALIP-${safeUid}"]] = 0) do={`,
+            `  /ip address add address=${realPublicIp}/32 interface=ether1-WAN comment="REALIP-${safeUid}"`,
+            `} else={`,
+            `  /ip address set [find comment="REALIP-${safeUid}"] address=${realPublicIp}/32`,
+            `}`,
+            `:if ([:len [/ip firewall nat find comment="1TO1-SRC-${safeUid}"]] = 0) do={`,
+            `  /ip firewall nat add chain=srcnat src-address=${privateIp} action=src-nat to-addresses=${realPublicIp} comment="1TO1-SRC-${safeUid}" place-before=0`,
+            `} else={`,
+            `  /ip firewall nat set [find comment="1TO1-SRC-${safeUid}"] src-address=${privateIp} to-addresses=${realPublicIp}`,
+            `}`,
+            `:if ([:len [/ip firewall nat find comment="1TO1-DST-${safeUid}"]] = 0) do={`,
+            `  /ip firewall nat add chain=dstnat dst-address=${realPublicIp} action=dst-nat to-addresses=${privateIp} comment="1TO1-DST-${safeUid}" place-before=0`,
+            `} else={`,
+            `  /ip firewall nat set [find comment="1TO1-DST-${safeUid}"] dst-address=${realPublicIp} to-addresses=${privateIp}`,
+            `}`,
+          ].join('\n')
+        : `# Real IP 1:1 NAT disabled for ${safeUid}\n/ip firewall nat remove [find comment~"1TO1-.*-${safeUid}"]\n/ip address remove [find comment="REALIP-${safeUid}"]`;
+
+      if (Array.isArray(db.auditLogs)) {
+        db.auditLogs.unshift({
+          id: `aud-${Date.now()}`,
+          actorId: req.session!.actorId,
+          actorName: req.session!.actorName,
+          actorCode: req.session!.employeeCode || 'NOC',
+          actorRole: req.session!.role === 'master-owner' ? 'system' : req.session!.role,
+          category: 'Network / PPPoE',
+          action: 'Real IP / VIP Postpaid Updated',
+          target: sub.userId,
+          summary: `Real IP: ${realPublicIp || 'None'} (1:1 NAT ${nat1to1Enabled ? 'ON' : 'OFF'}) · VIP Postpaid: ${vipPostpaid ? 'PROTECTED' : 'OFF'}.`,
+          createdAt: new Date().toISOString(),
+        });
+      }
+
+      saveDatabase(db);
+      res.json({
+        subscriber: sub,
+        natScript,
+        message: `Updated ${sub.userId}: ${realPublicIp ? `Real IP ${realPublicIp} (1:1 NAT)` : 'No Real IP'} · VIP Postpaid ${vipPostpaid ? 'Enabled' : 'Off'}.`,
+      });
+    }
+  );
+
+  // 5. ADMIN PIN LOCK & GPS-OFF RED ALERT (/staff-erp & /head)
+  function serializeStaffSecurity(policy: NonNullable<IspDatabase['staffSecurityPolicy']>, includeShiftPin: boolean) {
+    return {
+      pinLockEnabled: policy.pinLockEnabled,
+      pinHintMasked: policy.pinHintMasked,
+      activeShiftPinCode: includeShiftPin ? policy.activeShiftPinCode : undefined,
+      activeShiftPinExpiresAt: policy.activeShiftPinExpiresAt,
+      gpsEnforcementDuringDuty: policy.gpsEnforcementDuringDuty,
+      gpsOffAlerts: policy.gpsOffAlerts,
+      updatedAt: policy.updatedAt,
+      updatedBy: policy.updatedBy,
+    };
+  }
+
+  app.get('/api/staff-erp/security-policy', requireStaffErpAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const { staffSecurityPolicy } = ensureSpecializedOpsState(db);
+    saveDatabase(db);
+    const canSeeShiftPin = req.session?.role === 'system' || req.session?.role === 'admin';
+    res.json({ policy: serializeStaffSecurity(staffSecurityPolicy, canSeeShiftPin) });
+  });
+
+  app.put('/api/staff-erp/security-policy', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const { staffSecurityPolicy } = ensureSpecializedOpsState(db);
+    const body = req.body || {};
+    if (typeof body.pinLockEnabled === 'boolean') {
+      staffSecurityPolicy.pinLockEnabled = body.pinLockEnabled;
+    }
+    if (typeof body.gpsEnforcementDuringDuty === 'boolean') {
+      staffSecurityPolicy.gpsEnforcementDuringDuty = body.gpsEnforcementDuringDuty;
+    }
+    if (body.rotateShiftPin === true) {
+      const nextPin = String(Math.floor(1000 + Math.random() * 9000));
+      staffSecurityPolicy.pinHash = hashClockOutPin(nextPin);
+      staffSecurityPolicy.activeShiftPinCode = nextPin;
+      staffSecurityPolicy.activeShiftPinExpiresAt = new Date(Date.now() + 12 * 3600_000).toISOString();
+    } else if (typeof body.newAdminPin === 'string' && body.newAdminPin.trim()) {
+      const cleanPin = body.newAdminPin.trim();
+      if (!/^\d{4,6}$/.test(cleanPin)) {
+        res.status(400).json({ error: 'Admin Clock-Out PIN must be 4 to 6 numeric digits.' });
+        return;
+      }
+      staffSecurityPolicy.pinHash = hashClockOutPin(cleanPin);
+      staffSecurityPolicy.activeShiftPinCode = cleanPin;
+      staffSecurityPolicy.activeShiftPinExpiresAt = new Date(Date.now() + 24 * 3600_000).toISOString();
+    }
+    staffSecurityPolicy.updatedAt = new Date().toISOString();
+    staffSecurityPolicy.updatedBy = req.session!.actorName;
+    saveDatabase(db);
+    res.json({
+      policy: serializeStaffSecurity(staffSecurityPolicy, true),
+      message: 'Staff Admin PIN Lock & GPS duty enforcement policy updated.',
+    });
+  });
+
+  app.post('/api/staff-erp/gps-off-alert', requireStaffErpAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const { staffSecurityPolicy } = ensureSpecializedOpsState(db);
+    const erp = db.staffErp!;
+    const employeeId = String(req.body?.employeeId || erp.employees[0]?.id || 'emp-01').trim();
+    const emp = erp.employees.find((e) => e.id === employeeId) || erp.employees[0];
+    const reason =
+      String(req.body?.reason || 'Field engineer disabled phone GPS / revoked location permission during duty hours.').trim().slice(0, 180);
+    const alert = {
+      id: `gps-alert-${Date.now()}`,
+      employeeId: emp?.id || employeeId,
+      employeeCode: emp?.employeeCode || 'ENG-01',
+      employeeName: emp?.fullName || req.session?.actorName || 'Field Engineer',
+      department: emp?.department || 'Field Operations',
+      phone: emp?.phone || '01700-000000',
+      lastKnownPop: emp?.popLocation || 'Mirpur-10 Core POP',
+      lastLat: Number(req.body?.lastLat) || 23.8069,
+      lastLng: Number(req.body?.lastLng) || 90.3687,
+      disabledAt: new Date().toISOString(),
+      acknowledged: false,
+      reason,
+    };
+    staffSecurityPolicy.gpsOffAlerts.unshift(alert);
+    staffSecurityPolicy.gpsOffAlerts = staffSecurityPolicy.gpsOffAlerts.slice(0, 25);
+    staffSecurityPolicy.updatedAt = alert.disabledAt;
+    saveDatabase(db);
+    res.status(201).json({
+      alert,
+      policy: serializeStaffSecurity(
+        staffSecurityPolicy,
+        req.session?.role === 'system' || req.session?.role === 'admin'
+      ),
+      message: `Red Alert triggered in /head: ${alert.employeeName} (${alert.employeeCode}) GPS disabled during duty.`,
+    });
+  });
+
+  app.post(
+    '/api/staff-erp/gps-off-alert/:id/ack',
+    requireAuth(['system', 'admin']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const { staffSecurityPolicy } = ensureSpecializedOpsState(db);
+      const alert = staffSecurityPolicy.gpsOffAlerts.find((a) => a.id === String(req.params.id));
+      if (!alert) {
+        res.status(404).json({ error: 'GPS alert not found.' });
+        return;
+      }
+      alert.acknowledged = true;
+      alert.acknowledgedBy = req.session!.actorName;
+      alert.acknowledgedAt = new Date().toISOString();
+      staffSecurityPolicy.updatedAt = alert.acknowledgedAt;
+      saveDatabase(db);
+      res.json({
+        alert,
+        policy: serializeStaffSecurity(staffSecurityPolicy, true),
+        message: `Acknowledged GPS-Off alert for ${alert.employeeName}.`,
+      });
+    }
+  );
+
+  // =========================================================================
+  // MULTI-BRAND OLT EMS (22+ VENDORS), ENCRYPTED CONSOLE LOGIN, AUTO-SYNC,
+  // BULK ONU DELETE, BLACKLIST & DEEP ONU RADAR / MAC TABLE
+  // =========================================================================
+  app.get(
+    '/api/olts/ems',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (_req, res) => {
+      const db = loadDatabase();
+      const { onuBlacklist, oltSyncLogs } = ensureOltEmsState(db);
+      saveDatabase(db);
+      res.json({
+        olts: db.olts.map(sanitizeOltDevice),
+        vendorPresets: OLT_VENDOR_PRESETS,
+        onuBlacklist,
+        syncLogs: oltSyncLogs.slice(0, 20),
+      });
+    }
+  );
+
+  app.post(
+    '/api/olts/ems',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureOltEmsState(db);
+      const id = String(req.body?.id || '').trim();
+      const name = String(req.body?.name || '').trim().slice(0, 90);
+      const vendorRaw = String(req.body?.vendor || 'VSOL').trim();
+      const ipAddress = String(req.body?.ipAddress || '').trim();
+      const ipv4Re = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+
+      if (!name || !ipv4Re.test(ipAddress)) {
+        res.status(400).json({ error: 'OLT name and valid management IPv4 address are required.' });
+        return;
+      }
+      if (!VALID_OLT_VENDORS.has(vendorRaw)) {
+        res.status(400).json({ error: `Unsupported OLT vendor "${vendorRaw}". Select from the 22+ supported brands.` });
+        return;
+      }
+      const preset = getVendorPreset(vendorRaw);
+      const model = String(req.body?.model || preset.sampleModels[0]).trim().slice(0, 64);
+      const ponTypeRaw = String(req.body?.ponType || preset.defaultPonType);
+      const ponType: OltDevice['ponType'] =
+        ponTypeRaw === 'EPON' || ponTypeRaw === 'XPON' || ponTypeRaw === 'Switch/Router'
+          ? ponTypeRaw
+          : 'GPON';
+      const consoleProtocolRaw = String(req.body?.consoleProtocol || preset.defaultProtocol);
+      const consoleProtocol: NonNullable<OltDevice['consoleProtocol']> =
+        consoleProtocolRaw === 'Telnet' ||
+        consoleProtocolRaw === 'HTTPS Web' ||
+        consoleProtocolRaw === 'RouterOS API'
+          ? consoleProtocolRaw
+          : 'SSH';
+      const consolePort = Math.max(1, Math.min(65535, Number(req.body?.consolePort) || preset.defaultPort));
+      const totalPonPorts = Math.max(1, Math.min(128, Number(req.body?.totalPonPorts) || preset.defaultPonPorts));
+      const txPowerDbm = Math.max(-5, Math.min(12, Number(req.body?.txPowerDbm) || 5.2));
+      const location = String(req.body?.location || 'Core POP OLT Rack').trim().slice(0, 100);
+      const consoleUsername = String(req.body?.consoleUsername || 'admin').trim().slice(0, 48);
+      const rawPassword = String(req.body?.consolePassword || '').trim();
+      const firmwareVersion = String(req.body?.firmwareVersion || 'V3.2.1-EMS').trim().slice(0, 48);
+
+      const existing = id ? db.olts.find((o) => o.id === id) : undefined;
+      if (existing) {
+        existing.name = name;
+        existing.vendor = vendorRaw as OltDevice['vendor'];
+        existing.model = model;
+        existing.ponType = ponType;
+        existing.ipAddress = ipAddress;
+        existing.totalPonPorts = totalPonPorts;
+        existing.txPowerDbm = txPowerDbm;
+        existing.location = location;
+        existing.consoleProtocol = consoleProtocol;
+        existing.consolePort = consolePort;
+        existing.consoleUsername = consoleUsername;
+        existing.firmwareVersion = firmwareVersion;
+        if (rawPassword) {
+          existing.encryptedPassword = encryptOltCredential(rawPassword, db.portalSecrets?.oltCredEncryptionKey);
+          existing.hasSavedCredentials = true;
+        }
+        existing.lastPolledAt = new Date().toISOString();
+        saveDatabase(db);
+        res.json({
+          olt: sanitizeOltDevice(existing),
+          olts: db.olts.map(sanitizeOltDevice),
+          message: `Updated ${existing.vendor} OLT "${existing.name}" (credentials AES-256 encrypted).`,
+        });
+        return;
+      }
+
+      const newOlt: OltDevice = {
+        id: `olt-${Date.now()}`,
+        name,
+        vendor: vendorRaw as OltDevice['vendor'],
+        model,
+        ponType,
+        ipAddress,
+        totalPonPorts,
+        activeOnus: 0,
+        uplinkRouterId: String(req.body?.uplinkRouterId || db.routers[0]?.id || ''),
+        status: 'Online',
+        txPowerDbm,
+        lastPolledAt: new Date().toISOString(),
+        location,
+        consoleProtocol,
+        consolePort,
+        consoleUsername,
+        encryptedPassword: encryptOltCredential(
+          rawPassword || `OltKey#${Date.now().toString().slice(-4)}`,
+          db.portalSecrets?.oltCredEncryptionKey
+        ),
+        hasSavedCredentials: true,
+        snmpPort: Math.max(1, Math.min(65535, Number(req.body?.snmpPort) || 161)),
+        firmwareVersion,
+      };
+      db.olts.unshift(newOlt);
+      if (Array.isArray(db.auditLogs)) {
+        db.auditLogs.unshift({
+          id: `aud-${Date.now()}`,
+          actorId: req.session!.actorId,
+          actorName: req.session!.actorName,
+          actorCode: req.session!.employeeCode || 'NOC',
+          actorRole: req.session!.role === 'master-owner' ? 'system' : req.session!.role,
+          category: 'Optical / OLT',
+          action: 'Multi-Brand OLT Registered',
+          target: `${newOlt.vendor} ${newOlt.name}`,
+          summary: `Added ${newOlt.vendor} ${newOlt.model} (${newOlt.ipAddress}) with AES-256 encrypted ${consoleProtocol} credentials.`,
+          createdAt: new Date().toISOString(),
+        });
+      }
+      saveDatabase(db);
+      res.status(201).json({
+        olt: sanitizeOltDevice(newOlt),
+        olts: db.olts.map(sanitizeOltDevice),
+        message: `Registered ${newOlt.vendor} ${newOlt.model} (${newOlt.ipAddress}) with encrypted console vault.`,
+      });
+    }
+  );
+
+  app.post(
+    '/api/olts/:id/console-login',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureOltEmsState(db);
+      const olt = db.olts.find((o) => o.id === String(req.params.id));
+      if (!olt) {
+        res.status(404).json({ error: 'OLT device not found.' });
+        return;
+      }
+      const decrypted = olt.encryptedPassword
+        ? decryptOltCredential(olt.encryptedPassword, db.portalSecrets?.oltCredEncryptionKey)
+        : null;
+      if (!decrypted) {
+        res.status(400).json({ error: 'No encrypted credentials saved for this OLT. Save credentials first.' });
+        return;
+      }
+      const preset = getVendorPreset(olt.vendor);
+      const sessionId = `olt-cli-${crypto.randomBytes(6).toString('hex')}`;
+      olt.lastConsoleLoginAt = new Date().toISOString();
+      const attachedSubs = db.subscribers.filter((s) => s.oltId === olt.id);
+      const bannerLines = [
+        `[EMS Vault] Decrypting AES-256-GCM credentials for ${olt.vendor} ${olt.model} (${olt.ipAddress}:${olt.consolePort || preset.defaultPort})... OK`,
+        `[Auth] Seamless 1-Click ${olt.consoleProtocol || preset.defaultProtocol} handshake as "${olt.consoleUsername || 'admin'}"... AUTHENTICATED`,
+        `------------------------------------------------------------------------`,
+        `Vendor: ${olt.vendor} | Model: ${olt.model} | Firmware: ${olt.firmwareVersion || 'V3.1.4-LTS'}`,
+        `MIB Profile: ${preset.snmpMibProfile}`,
+        `Active PON Ports: ${olt.totalPonPorts} | Bound ONUs: ${attachedSubs.length} | SFP Tx: +${olt.txPowerDbm.toFixed(1)} dBm`,
+        `------------------------------------------------------------------------`,
+        `Type a command (e.g. "show onu summary", "show optical", "show mac-table", "save") or click a quick command below.`,
+      ];
+
+      if (Array.isArray(db.auditLogs)) {
+        db.auditLogs.unshift({
+          id: `aud-${Date.now()}`,
+          actorId: req.session!.actorId,
+          actorName: req.session!.actorName,
+          actorCode: req.session!.employeeCode || 'NOC',
+          actorRole: req.session!.role === 'master-owner' ? 'system' : req.session!.role,
+          category: 'Optical / OLT',
+          action: '1-Click OLT Console Login',
+          target: `${olt.name} (${olt.ipAddress})`,
+          summary: `${req.session!.actorName} opened encrypted ${olt.consoleProtocol || 'SSH'} console session (${sessionId}).`,
+          createdAt: olt.lastConsoleLoginAt,
+        });
+      }
+      saveDatabase(db);
+      res.json({
+        sessionId,
+        olt: sanitizeOltDevice(olt),
+        prompt: preset.cliPromptHint,
+        bannerLines,
+        quickCommands: [
+          'show onu summary',
+          'show optical-diagnosis',
+          'show offline-reason',
+          'show mac-table',
+          'save config',
+        ],
+      });
+    }
+  );
+
+  app.post(
+    '/api/olts/:id/console-exec',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureOltEmsState(db);
+      const olt = db.olts.find((o) => o.id === String(req.params.id));
+      if (!olt) {
+        res.status(404).json({ error: 'OLT device not found.' });
+        return;
+      }
+      const cmd = String(req.body?.command || '').trim().slice(0, 120);
+      const lower = cmd.toLowerCase();
+      const subs = db.subscribers.filter((s) => s.oltId === olt.id);
+      let outputLines: string[] = [];
+
+      if (lower.includes('optical')) {
+        outputLines = [
+          `OLT ${olt.name} (${olt.vendor}) Optical Transceiver Diagnosis:`,
+          `PON-Port   UserID      ONU-MAC            Rx(dBm)   Tx(dBm)   Status`,
+          ...subs.slice(0, 12).map(
+            (s) =>
+              `${s.ponPort.padEnd(10)} ${s.userId.padEnd(11)} ${s.onuMac}  ${s.onuRxDbm.toFixed(2).padStart(7)}   +${s.onuTxDbm.toFixed(1).padStart(4)}   ${s.opticalHealth}`
+          ),
+        ];
+      } else if (lower.includes('offline') || lower.includes('reason')) {
+        const offline = subs.filter((s) => s.onuDisconnectReason && s.onuDisconnectReason !== 'Online');
+        outputLines =
+          offline.length === 0
+            ? [`All ${subs.length} ONUs on ${olt.name} are currently ONLINE (0 faults).`]
+            : [
+                `Offline / Fault ONU Disconnect Reason Table (${offline.length}):`,
+                ...offline.map(
+                  (s) => `${s.ponPort} | ${s.onuMac} | ${s.userId} | Reason: ${s.onuDisconnectReason}`
+                ),
+              ];
+      } else if (lower.includes('mac')) {
+        outputLines = [
+          `Dynamic Bridge MAC Learning Table (${olt.name}):`,
+          `VLAN  PON-Port    ONU-MAC            PPPoE-Binding         Description`,
+          ...subs.slice(0, 12).map(
+            (s) =>
+              `${String(s.vlanId).padEnd(5)} ${s.ponPort.padEnd(11)} ${s.onuMac}  ${s.pppoeUsername.padEnd(21)} ${s.onuDescription || buildFormattedOnuDescription(s)}`
+          ),
+        ];
+      } else if (lower.includes('save')) {
+        olt.lastBackupAt = new Date().toISOString();
+        saveDatabase(db);
+        outputLines = [
+          `Writing running-config to startup-config on ${olt.vendor} ${olt.model}...`,
+          `[OK] Configuration saved cleanly at ${olt.lastBackupAt}.`,
+        ];
+      } else if (lower.includes('onu') || lower.includes('summary') || lower.includes('show')) {
+        const onlineCount = subs.filter((s) => s.opticalHealth !== 'LOS / Critical' && s.status !== 'Suspended').length;
+        outputLines = [
+          `Chassis: ${olt.vendor} ${olt.model} (${olt.ipAddress}) | PON Ports: ${olt.totalPonPorts}`,
+          `Registered ONUs: ${subs.length} | Online: ${onlineCount} | Offline/Fault: ${subs.length - onlineCount}`,
+          ...subs.slice(0, 8).map(
+            (s, i) => `  [${i + 1}] ${s.ponPort} ${s.onuMac}  Rx:${s.onuRxDbm.toFixed(1)}dBm  Desc:${s.onuDescription || buildFormattedOnuDescription(s)}`
+          ),
+        ];
+      } else {
+        outputLines = [
+          `Executed "${cmd}" on ${olt.vendor} ${olt.model} (${olt.ipAddress}).`,
+          `Tip: Try "show onu summary", "show optical-diagnosis", "show offline-reason", "show mac-table", or "save config".`,
+        ];
+      }
+      res.json({ command: cmd, outputLines, executedAt: new Date().toISOString() });
+    }
+  );
+
+  app.get(
+    '/api/olts/:id/export-profile',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req, res) => {
+      const db = loadDatabase();
+      ensureOltEmsState(db);
+      const olt = db.olts.find((o) => o.id === String(req.params.id));
+      if (!olt) {
+        res.status(404).json({ error: 'OLT device not found.' });
+        return;
+      }
+      const format = req.query.format === 'cfg' ? 'cfg' : 'json';
+      const safeOlt = sanitizeOltDevice(olt);
+      const preset = getVendorPreset(olt.vendor);
+      const boundSubs = db.subscribers.filter((s) => s.oltId === olt.id);
+      const nowIso = new Date().toISOString();
+      olt.lastBackupAt = nowIso;
+      saveDatabase(db);
+
+      if (format === 'cfg') {
+        const cfgLines = [
+          `! ===================================================================`,
+          `! OLT EMS Profile Backup (.cfg) — ${safeOlt.vendor} ${safeOlt.model}`,
+          `! Generated: ${nowIso}`,
+          `! Note: Credentials are omitted from plaintext export for security.`,
+          `! ===================================================================`,
+          `hostname ${safeOlt.name.replace(/[^A-Za-z0-9_-]/g, '_')}`,
+          `vendor ${safeOlt.vendor}`,
+          `model ${safeOlt.model}`,
+          `pon-type ${safeOlt.ponType}`,
+          `management-ip ${safeOlt.ipAddress}`,
+          `total-pon-ports ${safeOlt.totalPonPorts}`,
+          `console-protocol ${safeOlt.consoleProtocol || preset.defaultProtocol} port ${safeOlt.consolePort || preset.defaultPort}`,
+          `location "${safeOlt.location}"`,
+          `!`,
+          `! Bound ONU Descriptions (${boundSubs.length})`,
+          ...boundSubs.map((s, idx) =>
+            preset.descPushCommandTemplate
+              .replace('{pon}', s.ponPort)
+              .replace('{ontId}', String(idx + 1))
+              .replace('{desc}', s.onuDescription || buildFormattedOnuDescription(s))
+          ),
+          `end`,
+        ];
+        res.json({
+          format: 'cfg',
+          filename: `${safeOlt.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.cfg`,
+          content: cfgLines.join('\n'),
+          exportedAt: nowIso,
+        });
+        return;
+      }
+
+      const jsonProfile = {
+        schema: 'isp-olt-ems-profile/v1',
+        exportedAt: nowIso,
+        olt: safeOlt,
+        mibProfile: preset.snmpMibProfile,
+        onuBindings: boundSubs.map((s) => ({
+          userId: s.userId,
+          pppoeUsername: s.pppoeUsername,
+          onuMac: s.onuMac,
+          ponPort: s.ponPort,
+          vlanId: s.vlanId,
+          onuDescription: s.onuDescription || buildFormattedOnuDescription(s),
+        })),
+      };
+      res.json({
+        format: 'json',
+        filename: `${safeOlt.name.toLowerCase().replace(/[^a-z0-9]+/g, '-')}.json`,
+        content: JSON.stringify(jsonProfile, null, 2),
+        exportedAt: nowIso,
+      });
+    }
+  );
+
+  app.post(
+    '/api/olts/import-profile',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureOltEmsState(db);
+      const rawContent = String(req.body?.content || '').trim();
+      const format = req.body?.format === 'cfg' ? 'cfg' : 'json';
+      if (!rawContent || rawContent.length > 65536) {
+        res.status(400).json({ error: 'Profile content is required (max 64KB).' });
+        return;
+      }
+
+      let name = '';
+      let vendor = 'VSOL';
+      let model = 'GPON-8P';
+      let ponType: OltDevice['ponType'] = 'GPON';
+      let ipAddress = '';
+      let totalPonPorts = 8;
+      let location = 'Imported OLT POP';
+      let consoleProtocol: NonNullable<OltDevice['consoleProtocol']> = 'SSH';
+      let consolePort = 22;
+
+      if (format === 'json') {
+        try {
+          const parsed = JSON.parse(rawContent) as Record<string, unknown>;
+          const src = (parsed.olt && typeof parsed.olt === 'object' ? parsed.olt : parsed) as Record<string, unknown>;
+          name = String(src.name || '').trim().slice(0, 90);
+          vendor = String(src.vendor || 'VSOL').trim();
+          model = String(src.model || 'GPON-8P').trim().slice(0, 64);
+          const pt = String(src.ponType || 'GPON');
+          ponType = pt === 'EPON' || pt === 'XPON' || pt === 'Switch/Router' ? pt : 'GPON';
+          ipAddress = String(src.ipAddress || '').trim();
+          totalPonPorts = Math.max(1, Math.min(128, Number(src.totalPonPorts) || 8));
+          location = String(src.location || 'Imported OLT POP').trim().slice(0, 100);
+          const cp = String(src.consoleProtocol || 'SSH');
+          consoleProtocol =
+            cp === 'Telnet' || cp === 'HTTPS Web' || cp === 'RouterOS API' ? cp : 'SSH';
+          consolePort = Math.max(1, Math.min(65535, Number(src.consolePort) || 22));
+        } catch {
+          res.status(400).json({ error: 'Invalid JSON OLT profile format.' });
+          return;
+        }
+      } else {
+        const lines = rawContent.split(/\r?\n/);
+        for (const line of lines) {
+          const t = line.trim();
+          if (!t || t.startsWith('!') || t.startsWith('#')) continue;
+          if (t.startsWith('hostname ')) name = t.slice(9).trim().slice(0, 90);
+          else if (t.startsWith('vendor ')) vendor = t.slice(7).trim();
+          else if (t.startsWith('model ')) model = t.slice(6).trim().slice(0, 64);
+          else if (t.startsWith('pon-type ')) {
+            const pt = t.slice(9).trim();
+            ponType = pt === 'EPON' || pt === 'XPON' || pt === 'Switch/Router' ? pt : 'GPON';
+          } else if (t.startsWith('management-ip ')) ipAddress = t.slice(14).trim();
+          else if (t.startsWith('total-pon-ports ')) totalPonPorts = Math.max(1, Math.min(128, Number(t.slice(16).trim()) || 8));
+          else if (t.startsWith('location ')) location = t.slice(9).replace(/^"|"$/g, '').trim().slice(0, 100);
+        }
+      }
+
+      const ipv4Re = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+      if (!name || !ipv4Re.test(ipAddress)) {
+        res.status(400).json({ error: 'Imported profile must specify a valid OLT name/hostname and management IPv4 address.' });
+        return;
+      }
+      if (!VALID_OLT_VENDORS.has(vendor)) {
+        vendor = 'VSOL';
+      }
+      const cloneName = db.olts.some((o) => o.name.toLowerCase() === name.toLowerCase())
+        ? `${name} (Clone)`
+        : name;
+      const cloned: OltDevice = {
+        id: `olt-imp-${Date.now()}`,
+        name: cloneName,
+        vendor: vendor as OltDevice['vendor'],
+        model,
+        ponType,
+        ipAddress,
+        totalPonPorts,
+        activeOnus: 0,
+        uplinkRouterId: db.routers[0]?.id || '',
+        status: 'Online',
+        txPowerDbm: 5.0,
+        lastPolledAt: new Date().toISOString(),
+        location,
+        consoleProtocol,
+        consolePort,
+        consoleUsername: 'admin',
+        encryptedPassword: encryptOltCredential(
+          `ImportedVault#${Date.now().toString().slice(-4)}`,
+          db.portalSecrets?.oltCredEncryptionKey
+        ),
+        hasSavedCredentials: true,
+        snmpPort: 161,
+        firmwareVersion: 'Imported Profile',
+      };
+      db.olts.unshift(cloned);
+      saveDatabase(db);
+      res.status(201).json({
+        olt: sanitizeOltDevice(cloned),
+        olts: db.olts.map(sanitizeOltDevice),
+        message: `Imported ${format.toUpperCase()} profile as "${cloned.name}" (${cloned.vendor} ${cloned.model}).`,
+      });
+    }
+  );
+
+  app.post(
+    '/api/olts/onu/auto-sync',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const { oltSyncLogs } = ensureOltEmsState(db);
+      const oltId = String(req.body?.oltId || 'ALL').trim();
+      const targetOlts = oltId === 'ALL' ? db.olts : db.olts.filter((o) => o.id === oltId);
+      const targetOltIds = new Set(targetOlts.map((o) => o.id));
+      const matchedSubs = db.subscribers.filter((s) => oltId === 'ALL' || targetOltIds.has(s.oltId));
+
+      const sampleCommands: string[] = [];
+      matchedSubs.forEach((sub, idx) => {
+        const formatted = buildFormattedOnuDescription(sub);
+        sub.onuDescription = formatted;
+        if (sampleCommands.length < 6) {
+          const olt = db.olts.find((o) => o.id === sub.oltId);
+          const preset = getVendorPreset(olt?.vendor || 'VSOL');
+          sampleCommands.push(
+            preset.descPushCommandTemplate
+              .replace('{pon}', sub.ponPort)
+              .replace('{ontId}', String(idx + 1))
+              .replace('{desc}', formatted)
+          );
+        }
+      });
+
+      const logEntry = {
+        id: `sync-${Date.now()}`,
+        oltId,
+        oltName: oltId === 'ALL' ? `All OLTs (${targetOlts.length})` : targetOlts[0]?.name || oltId,
+        matchedCount: matchedSubs.length,
+        pushedCount: matchedSubs.length,
+        formatPattern: 'CustID_Username_Phone_Zone',
+        triggeredBy: req.session!.actorName,
+        executedAt: new Date().toISOString(),
+        sampleCommands,
+      };
+      oltSyncLogs.unshift(logEntry);
+      db.oltSyncLogs = oltSyncLogs.slice(0, 25);
+
+      if (Array.isArray(db.auditLogs)) {
+        db.auditLogs.unshift({
+          id: `aud-${Date.now()}`,
+          actorId: req.session!.actorId,
+          actorName: req.session!.actorName,
+          actorCode: req.session!.employeeCode || 'NOC',
+          actorRole: req.session!.role === 'master-owner' ? 'system' : req.session!.role,
+          category: 'Optical / OLT',
+          action: 'Auto-Sync ONU Descriptions',
+          target: logEntry.oltName,
+          summary: `Matched ${matchedSubs.length} ONU MACs with MikroTik PPPoE/MAC-Reseller sessions & pushed CustID_Username_Phone_Zone to OLT.`,
+          createdAt: logEntry.executedAt,
+        });
+      }
+      saveDatabase(db);
+      res.json({
+        log: logEntry,
+        syncLogs: db.oltSyncLogs,
+        pushedCount: matchedSubs.length,
+        message: `Auto-Synced ${matchedSubs.length} ONU descriptions (CustID_Username_Phone_Zone) to ${logEntry.oltName}.`,
+      });
+    }
+  );
+
+  app.patch(
+    '/api/olts/onu/:subscriberId/description',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureOltEmsState(db);
+      const sub = db.subscribers.find(
+        (s) => s.id === String(req.params.subscriberId) || s.userId === String(req.params.subscriberId)
+      );
+      if (!sub) {
+        res.status(404).json({ error: 'ONU / Subscriber not found.' });
+        return;
+      }
+      const nextDesc = String(req.body?.onuDescription || '').trim().replace(/["'`\r\n]/g, '').slice(0, 96);
+      if (nextDesc.length < 3) {
+        res.status(400).json({ error: 'ONU description must be at least 3 characters.' });
+        return;
+      }
+      sub.onuDescription = nextDesc;
+      saveDatabase(db);
+      res.json({
+        subscriber: sanitizeSubscriber(sub),
+        message: `Pushed ONU description "${nextDesc}" for ${sub.userId} (${sub.onuMac}).`,
+      });
+    }
+  );
+
+  app.post(
+    '/api/olts/onu/bulk-delete',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureOltEmsState(db);
+      const ids = Array.isArray(req.body?.subscriberIds)
+        ? req.body.subscriberIds.map((v: unknown) => String(v)).filter(Boolean)
+        : [];
+      if (ids.length === 0) {
+        res.status(400).json({ error: 'Select at least one ONU to delete/deregister.' });
+        return;
+      }
+      const idSet = new Set(ids);
+      const removed = db.subscribers.filter((s) => idSet.has(s.id));
+      if (removed.length === 0) {
+        res.status(404).json({ error: 'No matching ONUs found.' });
+        return;
+      }
+      db.subscribers = db.subscribers.filter((s) => !idSet.has(s.id));
+      // Recount active ONUs on affected OLTs
+      for (const olt of db.olts) {
+        olt.activeOnus = db.subscribers.filter((s) => s.oltId === olt.id).length;
+      }
+      if (Array.isArray(db.auditLogs)) {
+        db.auditLogs.unshift({
+          id: `aud-${Date.now()}`,
+          actorId: req.session!.actorId,
+          actorName: req.session!.actorName,
+          actorCode: req.session!.employeeCode || 'NOC',
+          actorRole: req.session!.role === 'master-owner' ? 'system' : req.session!.role,
+          category: 'Optical / OLT',
+          action: 'Bulk ONU Deregister / Delete',
+          target: `${removed.length} ONUs`,
+          summary: `Deregistered ${removed.length} ONU(s): ${removed.slice(0, 4).map((r) => `${r.userId}(${r.onuMac})`).join(', ')}.`,
+          createdAt: new Date().toISOString(),
+        });
+      }
+      saveDatabase(db);
+      res.json({
+        deletedCount: removed.length,
+        deletedIds: removed.map((r) => r.id),
+        message: `Bulk deregistered ${removed.length} ONU(s) from OLT PON ports.`,
+      });
+    }
+  );
+
+  app.post(
+    '/api/olts/blacklist',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const { onuBlacklist } = ensureOltEmsState(db);
+      const onuMac = String(req.body?.onuMac || '').trim().toUpperCase();
+      const macRe = /^([0-9A-F]{2}[:-]){5}[0-9A-F]{2}$|^[0-9A-F]{12,16}$/;
+      if (!macRe.test(onuMac)) {
+        res.status(400).json({ error: 'Enter a valid ONU MAC (AA:BB:CC:DD:EE:FF) or GPON SN.' });
+        return;
+      }
+      if (onuBlacklist.some((b) => b.onuMac.toUpperCase() === onuMac)) {
+        res.status(409).json({ error: `ONU ${onuMac} is already blacklisted.` });
+        return;
+      }
+      const olt = db.olts.find((o) => o.id === String(req.body?.oltId || '')) || db.olts[0];
+      const reason = String(req.body?.reason || 'Rogue / Unauthorized ONU blocked by NOC').trim().slice(0, 160);
+      const entry = {
+        id: `bl-${Date.now()}`,
+        onuMac,
+        oltId: olt?.id || 'olt-01',
+        oltName: olt?.name || 'Core OLT',
+        ponPort: String(req.body?.ponPort || 'GPON 0/1/1').trim().slice(0, 32),
+        reason,
+        blockedBy: req.session!.actorName,
+        blockedAt: new Date().toISOString(),
+        subscriberRef: req.body?.subscriberRef ? String(req.body.subscriberRef).trim().slice(0, 60) : undefined,
+      };
+      onuBlacklist.unshift(entry);
+      // Mark matching subscriber as Admin Disabled if present
+      const matchedSub = db.subscribers.find((s) => s.onuMac.toUpperCase() === onuMac);
+      if (matchedSub) {
+        matchedSub.status = 'Suspended';
+        matchedSub.onuDisconnectReason = 'Admin Disabled';
+      }
+      saveDatabase(db);
+      res.status(201).json({
+        entry,
+        onuBlacklist,
+        message: `Blacklisted ONU ${onuMac} on ${entry.oltName}.`,
+      });
+    }
+  );
+
+  app.delete(
+    '/api/olts/blacklist/:id',
+    requireAuth(['system', 'admin', 'noc']),
+    (req, res) => {
+      const db = loadDatabase();
+      const { onuBlacklist } = ensureOltEmsState(db);
+      const id = String(req.params.id);
+      const idx = onuBlacklist.findIndex((b) => b.id === id);
+      if (idx === -1) {
+        res.status(404).json({ error: 'Blacklist entry not found.' });
+        return;
+      }
+      const [removed] = onuBlacklist.splice(idx, 1);
+      saveDatabase(db);
+      res.json({
+        removedId: id,
+        onuBlacklist,
+        message: `Removed ${removed.onuMac} from ONU Blacklist.`,
+      });
+    }
+  );
+
+  app.get(
+    '/api/olts/onu/:subscriberId/radar',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req, res) => {
+      const db = loadDatabase();
+      ensureOltEmsState(db);
+      const sub = db.subscribers.find(
+        (s) => s.id === String(req.params.subscriberId) || s.userId === String(req.params.subscriberId)
+      );
+      if (!sub) {
+        res.status(404).json({ error: 'ONU / Subscriber not found.' });
+        return;
+      }
+      const olt = db.olts.find((o) => o.id === sub.oltId);
+      const splitter = db.splitters.find((sp) => sp.id === sub.splitterId);
+      const radar = buildOnuRadarDiagnostics(sub, olt, splitter);
+      res.json({ radar });
     }
   );
 

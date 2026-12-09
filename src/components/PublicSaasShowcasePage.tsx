@@ -235,6 +235,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
     'National ISP Pro': true,
     'NTTN Carrier Unlimited': true,
   });
+  const [licenseCadence, setLicenseCadence] = useState<'Monthly' | 'Annual' | 'Lifetime'>('Monthly');
 
   // Interactive "Request Demo Credentials (Auto-Email Reply)" Modal + Inline Form state
   const [demoModalOpen, setDemoModalOpen] = useState(false);
@@ -877,14 +878,46 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
 
       {/* Section 3: Core ISP Plans (+ ABX Toggle), Super Bundles & Modular Services */}
       <section id="modular-services" className="scroll-mt-24 mx-auto max-w-7xl px-4 py-16 sm:px-6 space-y-10">
-        <div className="max-w-3xl space-y-2">
-          <p className="text-xs font-medium text-amber-300">Transparent Carrier Pricing &amp; Super Bundles</p>
-          <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-            3 Core ISP Plans with Optional ABX Biometric &amp; CBAS ERP Add-On
-          </h2>
-          <p className="text-sm text-slate-400">
-            Toggle <strong className="text-slate-200">+ Add ABX ERP &amp; Biometric Attendance</strong> on any plan to bundle ZKTeco/Hikvision ADMS fingerprint sync, mobile GPS WebAttendance, Employee GPS Map, and strict CBAS <span className="font-mono text-amber-200">System Admin → Accounts → DGM</span> approvals.
-          </p>
+        <div className="flex flex-wrap items-end justify-between gap-4">
+          <div className="max-w-3xl space-y-2">
+            <p className="text-xs font-medium text-amber-300">Transparent Carrier Pricing &amp; Super Bundles</p>
+            <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+              3 Core ISP Plans with Optional ABX Biometric &amp; CBAS ERP Add-On
+            </h2>
+            <p className="text-sm text-slate-400">
+              Toggle <strong className="text-slate-200">+ Add ABX ERP &amp; Biometric Attendance</strong> on any plan or switch between <strong className="text-slate-200">Monthly</strong>, <strong className="text-slate-200">Annual</strong>, and <strong className="text-amber-300">One-Time Lifetime License</strong> buyout.
+            </p>
+          </div>
+
+          {/* Monthly | Annual | One-Time Lifetime License Toggle */}
+          <div
+            className="inline-flex items-center gap-1 rounded-xl border border-slate-800 bg-[#080d18] p-1"
+            role="group"
+            aria-label="License billing cadence"
+          >
+            {(
+              [
+                { key: 'Monthly', label: 'Monthly' },
+                { key: 'Annual', label: 'Annual (Save 17%)' },
+                { key: 'Lifetime', label: 'One-Time Lifetime License' },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.key}
+                type="button"
+                onClick={() => setLicenseCadence(opt.key)}
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                  licenseCadence === opt.key
+                    ? opt.key === 'Lifetime'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'bg-slate-800 text-white'
+                    : 'text-slate-400 hover:text-slate-100'
+                }`}
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
         </div>
 
         {/* 3 Core ISP Plans with Interactive + Add ABX ERP & Biometric Attendance Toggle */}
@@ -892,6 +925,20 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
           {ENTERPRISE_TIERS.map((tier) => {
             const abxEnabled = abxAddOnByPlan[tier.plan];
             const totalMonthly = tier.monthlyBdt + (abxEnabled ? tier.abxAddonBdt : 0);
+            const annualBilledTotal = Math.round(totalMonthly * 10);
+            const lifetimeOneTime = Math.round(totalMonthly * 24);
+            const displayPrice =
+              licenseCadence === 'Lifetime'
+                ? lifetimeOneTime
+                : licenseCadence === 'Annual'
+                  ? annualBilledTotal
+                  : totalMonthly;
+            const displayUnit =
+              licenseCadence === 'Lifetime'
+                ? 'one-time lifetime'
+                : licenseCadence === 'Annual'
+                  ? '/ year (2 months free)'
+                  : '/ month';
             return (
               <div
                 key={tier.plan}
@@ -919,16 +966,24 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                   <div className="border-y border-slate-800/80 py-4">
                     <div className="flex items-baseline gap-1.5">
                       <span className="font-mono text-3xl font-bold tabular-nums text-white">
-                        {formatBdt(totalMonthly)}
+                        {formatBdt(displayPrice)}
                       </span>
-                      <span className="text-xs text-slate-400">/ month</span>
+                      <span className="text-xs text-slate-400">{displayUnit}</span>
                     </div>
                     <div className="mt-1 font-mono text-[11px] text-slate-400">
-                      Base OSS/BSS {formatBdt(tier.monthlyBdt)}
-                      {abxEnabled ? (
-                        <span className="text-emerald-400"> + ABX ERP {formatBdt(tier.abxAddonBdt)}</span>
+                      {licenseCadence === 'Lifetime' ? (
+                        <span className="text-amber-300">
+                          Perpetual self-hosted / dedicated server license · Zero monthly SaaS renewal
+                        </span>
                       ) : (
-                        <span> · Optional ABX ERP +{formatBdt(tier.abxAddonBdt)}/mo</span>
+                        <>
+                          Base OSS/BSS {formatBdt(tier.monthlyBdt)}
+                          {abxEnabled ? (
+                            <span className="text-emerald-400"> + ABX ERP {formatBdt(tier.abxAddonBdt)}</span>
+                          ) : (
+                            <span> · Optional ABX ERP +{formatBdt(tier.abxAddonBdt)}/mo</span>
+                          )}
+                        </>
                       )}
                     </div>
 
@@ -994,7 +1049,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                   onClick={() =>
                     openDemoModalWithService(
                       abxEnabled ? 'Full Enterprise OSS/BSS + ERP Suite' : 'Full Enterprise OSS/BSS Suite',
-                      `Selected Plan: ${tier.plan} (${formatBdt(totalMonthly)}/mo)${
+                      `Selected Plan: ${tier.plan} — ${licenseCadence} (${formatBdt(displayPrice)} ${displayUnit})${
                         abxEnabled ? ' + ABX ERP & Biometric Attendance Option' : ' (Core OSS/BSS only)'
                       }`
                     )

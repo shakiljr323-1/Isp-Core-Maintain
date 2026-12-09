@@ -27,6 +27,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { ispApi } from '../api/client';
+import { FieldOpticalCalculatorsSuite } from './FieldOpticalCalculatorsSuite';
 import {
   ChurnRiskRecord,
   IigUpstreamLink,
@@ -1076,7 +1077,9 @@ export const FreeAdvancedSuiteHub: React.FC<FreeAdvancedSuiteHubProps> = ({
 
       {/* TAB 4: FIELD ENGINEER FREE OPTICAL TOOLKIT */}
       {activeTab === 'optical-toolkit' && (
-        <div className="grid gap-5 lg:grid-cols-12">
+        <div className="space-y-5">
+          <FieldOpticalCalculatorsSuite />
+          <div className="grid gap-5 lg:grid-cols-12">
           {/* Optical Power Budget Calculator */}
           <div className="noc-card rounded-xl border border-slate-800 bg-[#0b1220] p-5 lg:col-span-6 space-y-4">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
@@ -1253,6 +1256,7 @@ export const FreeAdvancedSuiteHub: React.FC<FreeAdvancedSuiteHubProps> = ({
                 </div>
               ))}
             </div>
+          </div>
           </div>
         </div>
       )}

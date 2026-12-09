@@ -18,7 +18,7 @@ import {
   Users,
   Wifi,
 } from 'lucide-react';
-import { AuthSession, ispApi, MasterOwnerSession } from './api/client';
+import { AuthSession, ispApi, MasterOwnerSession, specializedOpsApi } from './api/client';
 import { AiNocAssistantWidget } from './components/AiNocAssistantWidget';
 import { BalanceTransferModal } from './components/BalanceTransferModal';
 import { BillAdjustModal } from './components/BillAdjustModal';
@@ -45,13 +45,16 @@ import { NationalBackboneConsole } from './components/NationalBackboneConsole';
 import { NationalMultiPopHub } from './components/NationalMultiPopHub';
 import { NetflowTrafficPanel } from './components/NetflowTrafficPanel';
 import { RevenueOmnichannelHub } from './components/RevenueOmnichannelHub';
+import { OfficeCctvArchiveModule } from './components/OfficeCctvArchiveModule';
 import { OltOnuMonitor } from './components/OltOnuMonitor';
 import { PaymentModal } from './components/PaymentModal';
 import { PopPowerPredictiveModule } from './components/PopPowerPredictiveModule';
+import { PopZoneSummaryMatrix } from './components/PopZoneSummaryMatrix';
 import { PortalLoginGate } from './components/PortalLoginGate';
 import { PortalSecretsVaultPanel } from './components/PortalSecretsVaultPanel';
 import { PowerOperationsSuite } from './components/PowerOperationsSuite';
 import { PppoeManager } from './components/PppoeManager';
+import { SipCallCenterAiPanel } from './components/SipCallCenterAiPanel';
 import { PublicNetworkStatusPage } from './components/PublicNetworkStatusPage';
 import { PublicSaasShowcasePage } from './components/PublicSaasShowcasePage';
 import { CompanyServicePresentation } from './components/CompanyServicePresentation';
@@ -64,8 +67,10 @@ import { ResellerStaffPortal } from './components/ResellerStaffPortal';
 import { StaffErpPortal } from './components/StaffErpPortal';
 import { MikrotikRouterPoolManager } from './components/MikrotikRouterPoolManager';
 import { MultiRouterHealthGrid } from './components/MultiRouterHealthGrid';
+import { SubscriberDirectoryModule } from './components/SubscriberDirectoryModule';
 import { SubscriberModal } from './components/SubscriberModal';
 import { SystemSettingsPanel } from './components/SystemSettingsPanel';
+import type { SubscriberDirectoryDrilldown } from './utils/popSubscriberMetrics';
 import { ConnectionMixChart, OpticalLaserChart, RevenueCollectionChart } from './components/TelemetryCharts';
 import { TenantSuspendedLockScreen } from './components/TenantSuspendedLockScreen';
 import { ThreeTopologyVisualizer } from './components/ThreeTopologyVisualizer';
@@ -92,12 +97,14 @@ import {
   PackagePlan,
   PortalRole,
   PublicPortalMeta,
+  StaffGpsOffAlert,
   StaffPermission,
   Subscriber,
   TenantBrandPublic,
   WorkspaceData,
 } from './types';
 import {
+  isBillingPortalPath,
   isInterviewPath,
   isLoginRootPath,
   isMasterOwnerPath,
@@ -172,18 +179,21 @@ export default function App() {
     !initialHasDemoParam && isPublicShowcasePath(initialPathname)
   );
   const initialSecretRoute = isSecretSettingsPath(initialPathname);
+  const initialBillingRoute = isBillingPortalPath(initialPathname);
   const initialRole: PortalRole =
     typeof window !== 'undefined'
       ? initialSecretRoute
         ? 'admin'
-        : parsePortalFromPath(initialPathname)
+        : initialBillingRoute
+          ? 'system'
+          : parsePortalFromPath(initialPathname)
       : 'system';
   const initialQueryUserId =
     typeof window !== 'undefined' ? parseUserIdFromSearch(window.location.search) : null;
 
   const [activeRole, setActiveRole] = useState<PortalRole>(initialRole);
   const [activeNav, setActiveNav] = useState<EnterpriseNavKey>(() =>
-    defaultNavForRole(initialRole, initialSecretRoute)
+    initialBillingRoute ? 'billing-cycle' : defaultNavForRole(initialRole, initialSecretRoute)
   );
   const [previewUserId, setPreviewUserId] = useState<string>(initialQueryUserId || 'FC-1001');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -232,6 +242,8 @@ export default function App() {
   const [slaModalOpen, setSlaModalOpen] = useState(false);
   const [slaClientKey, setSlaClientKey] = useState<string | null>(null);
   const [hardwareSubTab, setHardwareSubTab] = useState<'integration' | 'router-pool'>('integration');
+  const [gpsOffAlerts, setGpsOffAlerts] = useState<StaffGpsOffAlert[]>([]);
+  const [directoryDrilldown, setDirectoryDrilldown] = useState<SubscriberDirectoryDrilldown | null>(null);
 
   const showNotice = useCallback((msg: string) => {
     setNotice(msg);
@@ -242,6 +254,29 @@ export default function App() {
     const t = setTimeout(() => setNotice(null), 5500);
     return () => clearTimeout(t);
   }, [notice]);
+
+  const loadGpsOffAlerts = useCallback(async () => {
+    const tok = session?.token;
+    if (!tok || (activeRole !== 'system' && activeRole !== 'admin')) {
+      setGpsOffAlerts([]);
+      return;
+    }
+    try {
+      const res = await specializedOpsApi.getStaffSecurityPolicy(tok);
+      setGpsOffAlerts(res.policy.gpsOffAlerts.filter((a) => !a.acknowledged));
+    } catch {
+      // Ignore transient errors
+    }
+  }, [session?.token, activeRole]);
+
+  useEffect(() => {
+    void loadGpsOffAlerts();
+    if (!session?.token || (activeRole !== 'system' && activeRole !== 'admin')) return;
+    const timer = window.setInterval(() => {
+      void loadGpsOffAlerts();
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [loadGpsOffAlerts, session?.token, activeRole]);
 
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
@@ -411,7 +446,8 @@ export default function App() {
       }
 
       const isSecret = isSecretSettingsPath(pathname, secretAdminPath);
-      const requestedRole = isSecret ? 'admin' : parsePortalFromPath(pathname);
+      const isBillingPath = isBillingPortalPath(pathname);
+      const requestedRole = isSecret ? 'admin' : isBillingPath ? 'system' : parsePortalFromPath(pathname);
 
       // 2. Restricted single-portal roles -> block manual URL navigation to any other portal
       if (!isSuperAdmin) {
@@ -438,8 +474,11 @@ export default function App() {
         }
         if (requestedRole !== activeRole) {
           void handleSwitchPortal(requestedRole);
+          if (isBillingPath) setActiveNav('billing-cycle');
         } else if (isSecret) {
           setActiveNav('hardware-settings');
+        } else if (isBillingPath) {
+          setActiveNav('billing-cycle');
         }
       }
     };
@@ -1636,6 +1675,68 @@ export default function App() {
       );
     }
 
+    if (activeNav === 'office-cctv') {
+      return (
+        <OfficeCctvArchiveModule
+          token={authToken}
+          onNotify={showNotice}
+        />
+      );
+    }
+
+    if (activeNav === 'sip-callcenter-ai') {
+      return (
+        <SipCallCenterAiPanel
+          token={authToken}
+          subscribers={subscribers}
+          onNotify={showNotice}
+          onRefresh={handleRefresh}
+        />
+      );
+    }
+
+    if (activeNav === 'pop-zone-matrix') {
+      return (
+        <PopZoneSummaryMatrix
+          companyName={activeTenantBrand?.companyName || ispProfile?.companyName || 'FiberCore OS'}
+          subscribers={subscribers}
+          popStations={popStations}
+          routers={routers}
+          olts={olts}
+          staff={staff}
+          sessionLogs={effectiveData?.radiusSessions || []}
+          billingCycle={effectiveData?.billingCycleConfig}
+          onDrillDown={(drilldown) => {
+            setDirectoryDrilldown(drilldown);
+            setActiveNav('subscriber-directory');
+          }}
+          onOpenDirectory={() => {
+            setDirectoryDrilldown(null);
+            setActiveNav('subscriber-directory');
+          }}
+          onNotify={showNotice}
+        />
+      );
+    }
+
+    if (activeNav === 'subscriber-directory') {
+      return (
+        <SubscriberDirectoryModule
+          token={authToken || null}
+          companyName={activeTenantBrand?.companyName || ispProfile?.companyName || 'FiberCore OS'}
+          subscribers={subscribers}
+          popStations={popStations}
+          packages={packages}
+          sessionLogs={effectiveData?.radiusSessions || []}
+          initialDrilldown={directoryDrilldown}
+          onClearDrilldown={() => setDirectoryDrilldown(null)}
+          onBackToPopMatrix={() => setActiveNav('pop-zone-matrix')}
+          onNotify={showNotice}
+          onRefresh={handleRefresh}
+        />
+      );
+    }
+
     if (activeNav === 'finance-erp') {
       return (
         <IspFinanceErpModule
@@ -2168,7 +2269,12 @@ export default function App() {
             olts={olts}
             splitters={splitters}
             subscribers={subscribers}
+            token={authToken || undefined}
             canRebootOnu={hasPerm('reboot_onu')}
+            canManageOlt={activeRole === 'system' || activeRole === 'admin' || activeRole === 'noc'}
+            onRefresh={handleRefresh}
+            onNotify={showNotice}
+            onRequireAuth={() => handleOpenAuth(activeRole)}
             onPollOlt={async (oltId: string) => {
               if (!authToken) {
                 showNotice('Sign in as NOC / Engineer / Master to trigger live OLT SNMP polling.');
@@ -2223,6 +2329,7 @@ export default function App() {
           routers={routers}
           subscribers={subscribers}
           packages={packages}
+          token={authToken}
           canCreateUser={hasPerm('create_customer')}
           canToggleStatus={hasPerm('toggle_pppoe')}
           onCreateUser={() => {
@@ -2273,6 +2380,8 @@ export default function App() {
             handleRefresh();
           }}
           onOpenTr069={(sub: Subscriber) => setTr069UserId(sub.userId)}
+          onNotify={showNotice}
+          onRefresh={handleRefresh}
         />
       );
     }
@@ -2927,6 +3036,66 @@ export default function App() {
             <div className="mb-4 flex items-center gap-2 font-mono text-xs text-cyan-300">
               <HardDrive className="h-3.5 w-3.5 animate-pulse" />
               <span>Synchronizing live NOC workspace...</span>
+            </div>
+          )}
+
+          {(activeRole === 'system' || activeRole === 'admin') && gpsOffAlerts.length > 0 && (
+            <div
+              role="alert"
+              className="no-print mb-5 rounded-xl border border-rose-500/60 bg-rose-950/60 p-4 text-xs text-rose-100"
+            >
+              <div className="flex flex-wrap items-center justify-between gap-2 border-b border-rose-500/30 pb-2.5">
+                <div className="flex items-center gap-2 font-bold text-rose-200">
+                  <AlertTriangle className="h-4 w-4 shrink-0 text-rose-400" />
+                  <span>
+                    FIELD ENGINEER GPS-OFF RED ALERT ({gpsOffAlerts.length} Active During Duty Hours)
+                  </span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveNav('staff-erp')}
+                  className="font-mono text-[11px] font-semibold text-rose-200 underline hover:text-white whitespace-nowrap"
+                >
+                  Open Staff ERP
+                </button>
+              </div>
+              <div className="mt-2.5 space-y-2">
+                {gpsOffAlerts.slice(0, 3).map((al) => (
+                  <div
+                    key={al.id}
+                    className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-rose-500/30 bg-[#1a0910] px-3 py-2"
+                  >
+                    <div>
+                      <span className="font-bold text-white">{al.employeeName}</span>{' '}
+                      <span className="font-mono text-[11px] text-rose-300">
+                        ({al.employeeCode} · {al.phone})
+                      </span>
+                      <span className="mx-2 text-rose-500">·</span>
+                      <span className="text-rose-200">{al.reason}</span>
+                      <div className="mt-0.5 font-mono text-[10px] text-rose-300/80 tabular-nums">
+                        Last POP: {al.lastKnownPop} ({al.lastLat}, {al.lastLng}) · Detected{' '}
+                        {new Date(al.disabledAt).toLocaleTimeString()}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        if (!authToken) return;
+                        try {
+                          const res = await specializedOpsApi.acknowledgeGpsOffAlert(authToken, al.id);
+                          setGpsOffAlerts(res.policy.gpsOffAlerts.filter((a) => !a.acknowledged));
+                          showNotice(res.message);
+                        } catch (err) {
+                          showNotice(err instanceof Error ? err.message : 'Unable to acknowledge alert');
+                        }
+                      }}
+                      className="rounded-md border border-rose-400/50 bg-rose-600 px-2.5 py-1 text-[11px] font-bold text-white hover:bg-rose-500 whitespace-nowrap"
+                    >
+                      Acknowledge
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
 

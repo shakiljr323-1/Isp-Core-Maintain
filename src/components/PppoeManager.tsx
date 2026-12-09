@@ -13,15 +13,20 @@ import {
 import {
   Activity,
   ArrowUpDown,
+  Copy,
   Cpu,
+  Globe,
   Power,
   Radar,
   Router as RouterIcon,
+  Save,
   Search,
+  ShieldCheck,
   UserPlus,
   Wifi,
   X,
 } from 'lucide-react';
+import { specializedOpsApi } from '../api/client';
 import { ConnectionType, MikrotikRouter, PackagePlan, Subscriber } from '../types';
 
 Chart.register(
@@ -39,6 +44,7 @@ interface PppoeManagerProps {
   routers: MikrotikRouter[];
   subscribers: Subscriber[];
   packages: PackagePlan[];
+  token?: string;
   canCreateUser?: boolean;
   canToggleStatus?: boolean;
   onCreateUser: () => void;
@@ -47,12 +53,15 @@ interface PppoeManagerProps {
   onChangePackage: (sub: Subscriber, pkg: PackagePlan) => Promise<void> | void;
   onSyncRouter: (routerId: string) => Promise<void> | void;
   onOpenTr069?: (sub: Subscriber) => void;
+  onNotify?: (msg: string) => void;
+  onRefresh?: () => void;
 }
 
 export const PppoeManager: React.FC<PppoeManagerProps> = ({
   routers,
   subscribers,
   packages,
+  token = '',
   canCreateUser = true,
   canToggleStatus = true,
   onCreateUser,
@@ -61,6 +70,8 @@ export const PppoeManager: React.FC<PppoeManagerProps> = ({
   onChangePackage,
   onSyncRouter,
   onOpenTr069,
+  onNotify,
+  onRefresh,
 }) => {
   const [typeFilter, setTypeFilter] = useState<'All' | ConnectionType>('All');
   const [search, setSearch] = useState('');
@@ -69,6 +80,16 @@ export const PppoeManager: React.FC<PppoeManagerProps> = ({
   const [torchSub, setTorchSub] = useState<Subscriber | null>(null);
   const [pkgPickerSub, setPkgPickerSub] = useState<Subscriber | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+
+  // 1-Click Real IP (1:1 NAT) & VIP Postpaid modal state
+  const [realIpSub, setRealIpSub] = useState<Subscriber | null>(null);
+  const [realPublicIpInput, setRealPublicIpInput] = useState('');
+  const [natEnabledInput, setNatEnabledInput] = useState(true);
+  const [vipPostpaidInput, setVipPostpaidInput] = useState(false);
+  const [vipNotesInput, setVipNotesInput] = useState('');
+  const [generatedNatScript, setGeneratedNatScript] = useState('');
+  const [savingRealIp, setSavingRealIp] = useState(false);
+  const [realIpError, setRealIpError] = useState('');
 
   const torchCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const torchChartRef = useRef<Chart<'line'> | null>(null);
@@ -215,6 +236,67 @@ export const PppoeManager: React.FC<PppoeManagerProps> = ({
     }
   }
 
+  function buildClientPreviewNatScript(sub: Subscriber, pubIp: string, enabled: boolean): string {
+    const cleanIp = pubIp.trim();
+    if (!enabled || !cleanIp) {
+      return `# Remove 1:1 Real IP NAT for ${sub.userId}\n/ip firewall nat remove [find comment~"REALIP:${sub.userId}"]`;
+    }
+    const localIp = sub.liveIp || '100.64.10.25';
+    const tag = `REALIP:${sub.userId}`;
+    return [
+      `# Idempotent MikroTik 1:1 Real IP NAT (${sub.userId} / ${sub.pppoeUsername})`,
+      `/ip firewall nat remove [find comment="${tag}-DST"]`,
+      `/ip firewall nat remove [find comment="${tag}-SRC"]`,
+      `/ip firewall nat add chain=dstnat dst-address=${cleanIp} action=netmap to-addresses=${localIp} comment="${tag}-DST" place-before=0`,
+      `/ip firewall nat add chain=srcnat src-address=${localIp} action=netmap to-addresses=${cleanIp} comment="${tag}-SRC" place-before=0`,
+    ].join('\n');
+  }
+
+  function openRealIpModal(sub: Subscriber) {
+    const initialIp = sub.realPublicIp || sub.staticIp || '';
+    const initialNat = Boolean(sub.nat1to1Enabled || initialIp);
+    setRealIpSub(sub);
+    setRealPublicIpInput(initialIp);
+    setNatEnabledInput(initialNat);
+    setVipPostpaidInput(Boolean(sub.vipPostpaid));
+    setVipNotesInput(sub.vipNotes || '');
+    setRealIpError('');
+    setGeneratedNatScript(buildClientPreviewNatScript(sub, initialIp, initialNat));
+  }
+
+  async function handleSaveRealIpVip(e: React.FormEvent) {
+    e.preventDefault();
+    if (!realIpSub) return;
+    setRealIpError('');
+    const ipTrim = realPublicIpInput.trim();
+    if (natEnabledInput && ipTrim && !/^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(ipTrim)) {
+      setRealIpError('Enter a valid IPv4 Public / Static IP (e.g. 103.145.121.45).');
+      return;
+    }
+    if (!token) {
+      setGeneratedNatScript(buildClientPreviewNatScript(realIpSub, ipTrim, natEnabledInput));
+      onNotify?.(`Preview updated for ${realIpSub.userId} — sign in to persist Real IP & VIP settings.`);
+      return;
+    }
+    setSavingRealIp(true);
+    try {
+      const res = await specializedOpsApi.updateRealIpVip(token, realIpSub.id, {
+        realPublicIp: ipTrim,
+        nat1to1Enabled: natEnabledInput && Boolean(ipTrim),
+        vipPostpaid: vipPostpaidInput,
+        vipNotes: vipNotesInput.trim(),
+      });
+      setGeneratedNatScript(res.natScript || buildClientPreviewNatScript(res.subscriber, ipTrim, natEnabledInput));
+      setRealIpSub(res.subscriber);
+      onNotify?.(res.message);
+      onRefresh?.();
+    } catch (err) {
+      setRealIpError(err instanceof Error ? err.message : 'Failed to update Real IP / VIP settings');
+    } finally {
+      setSavingRealIp(false);
+    }
+  }
+
   return (
     <div className="space-y-5">
       {/* Connected VLAN & MAC Auto-Mapping Detector */}
@@ -319,7 +401,15 @@ export const PppoeManager: React.FC<PppoeManagerProps> = ({
                 return (
                   <tr key={sub.id} className="hover:bg-slate-800/35">
                     <td className="py-3 pr-3">
-                      <div className="font-semibold text-slate-100">{sub.fullName}</div>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="font-semibold text-slate-100">{sub.fullName}</span>
+                        {sub.vipPostpaid && (
+                          <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold text-amber-300">
+                            <ShieldCheck className="h-3 w-3 text-amber-400" />
+                            <span>VIP Postpaid</span>
+                          </span>
+                        )}
+                      </div>
                       <div className="font-mono text-[11px] text-cyan-400">
                         {sub.userId} · {sub.pppoeUsername}
                       </div>
@@ -339,7 +429,12 @@ export const PppoeManager: React.FC<PppoeManagerProps> = ({
                       <div className="font-mono text-[11px] text-slate-400">{sub.uptime}</div>
                     </td>
                     <td className="py-3 pr-3 font-mono">
-                      <div className="text-slate-200">{sub.staticIp || sub.liveIp}</div>
+                      <div className="text-slate-200">{sub.realPublicIp || sub.staticIp || sub.liveIp}</div>
+                      {sub.realPublicIp && sub.nat1to1Enabled && (
+                        <div className="text-[10px] font-semibold text-emerald-400">
+                          1:1 NAT → {sub.liveIp}
+                        </div>
+                      )}
                       <div className="text-[11px] text-slate-500">
                         VLAN {sub.vlanId} · {sub.onuMac}
                       </div>
@@ -364,15 +459,28 @@ export const PppoeManager: React.FC<PppoeManagerProps> = ({
                           <Activity className="h-3 w-3" />
                           <span>Torch</span>
                         </button>
+                        <button
+                          type="button"
+                          onClick={() => openRealIpModal(sub)}
+                          title="1-Click Real IP (1:1 NAT) & VIP Postpaid Protection"
+                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold whitespace-nowrap ${
+                            sub.vipPostpaid || sub.realPublicIp
+                              ? 'border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
+                              : 'border-slate-700 bg-slate-800 text-slate-200 hover:border-amber-500/40'
+                          }`}
+                        >
+                          <Globe className="h-3 w-3" />
+                          <span>Real IP / VIP</span>
+                        </button>
                         {onOpenTr069 && (
                           <button
                             type="button"
                             onClick={() => onOpenTr069(sub)}
-                            title="Remote Customer Wi-Fi Router (TR-069 ACS)"
+                            title="1-Click Wi-Fi & PPPoE Password Changer (TR-069 ACS)"
                             className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20 whitespace-nowrap"
                           >
                             <Wifi className="h-3 w-3" />
-                            <span>TR-069</span>
+                            <span>Wi-Fi / PPPoE</span>
                           </button>
                         )}
                         <button
@@ -516,6 +624,136 @@ export const PppoeManager: React.FC<PppoeManagerProps> = ({
                 </button>
               ))}
             </div>
+          </div>
+        </div>
+      )}
+      {/* 1-Click Real IP (1:1 NAT) & VIP Postpaid Modal */}
+      {realIpSub && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4">
+          <div className="noc-card max-h-[92vh] w-full max-w-2xl overflow-y-auto rounded-xl p-6 space-y-5">
+            <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2.5">
+                <Globe className="h-5 w-5 text-amber-400" />
+                <div>
+                  <h4 className="font-display text-sm font-bold text-slate-100">
+                    1-Click Real IP (1:1 NAT) &amp; VIP Postpaid Protection
+                  </h4>
+                  <div className="font-mono text-[11px] text-slate-400">
+                    {realIpSub.userId} · {realIpSub.fullName} · PPPoE {realIpSub.pppoeUsername} · Local {realIpSub.liveIp}
+                  </div>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setRealIpSub(null)}
+                className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveRealIpVip} className="space-y-4">
+              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+                <div>
+                  <label className="block text-xs font-semibold text-slate-300">
+                    Public / Static Real IP (IPv4)
+                  </label>
+                  <input
+                    type="text"
+                    value={realPublicIpInput}
+                    onChange={(e) => {
+                      setRealPublicIpInput(e.target.value);
+                      setGeneratedNatScript(
+                        buildClientPreviewNatScript(realIpSub, e.target.value, natEnabledInput)
+                      );
+                    }}
+                    placeholder="e.g. 103.145.121.45"
+                    className="mt-1 w-full rounded-lg border border-slate-700 bg-[#090d16] px-3 py-2 font-mono text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                  />
+                </div>
+                <div className="flex flex-col justify-end">
+                  <label className="flex items-center justify-between rounded-lg border border-slate-800 bg-[#090f1d] px-3.5 py-2 text-xs text-slate-200 cursor-pointer">
+                    <span>Enable MikroTik 1:1 NAT</span>
+                    <input
+                      type="checkbox"
+                      checked={natEnabledInput}
+                      onChange={(e) => {
+                        setNatEnabledInput(e.target.checked);
+                        setGeneratedNatScript(
+                          buildClientPreviewNatScript(realIpSub, realPublicIpInput, e.target.checked)
+                        );
+                      }}
+                      className="h-4 w-4 accent-cyan-500"
+                    />
+                  </label>
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-amber-500/30 bg-amber-950/15 p-4 space-y-3">
+                <label className="flex items-center justify-between text-xs font-bold text-amber-200 cursor-pointer">
+                  <span className="flex items-center gap-2">
+                    <ShieldCheck className="h-4 w-4 text-amber-400" />
+                    <span>VIP Postpaid Protection (Exempt from Auto-Disconnect on Expiry)</span>
+                  </span>
+                  <input
+                    type="checkbox"
+                    checked={vipPostpaidInput}
+                    onChange={(e) => setVipPostpaidInput(e.target.checked)}
+                    className="h-4 w-4 accent-amber-500"
+                  />
+                </label>
+                <input
+                  type="text"
+                  value={vipNotesInput}
+                  onChange={(e) => setVipNotesInput(e.target.value)}
+                  placeholder="Corporate SLA note (e.g. Bank Branch / Hospital Dedicated Postpaid)"
+                  className="w-full rounded-lg border border-slate-700 bg-[#090d16] px-3 py-2 text-xs text-slate-100 focus:border-amber-500 focus:outline-none"
+                />
+              </div>
+
+              {/* Generated Idempotent MikroTik 1:1 NAT Script */}
+              <div className="space-y-2">
+                <div className="flex items-center justify-between">
+                  <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-cyan-400">
+                    Auto-Generated MikroTik 1:1 NAT Rules
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard.writeText(generatedNatScript);
+                      onNotify?.('Copied MikroTik 1:1 NAT rules to clipboard.');
+                    }}
+                    className="inline-flex items-center gap-1 rounded border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/20"
+                  >
+                    <Copy className="h-3 w-3" />
+                    <span>Copy NAT Script</span>
+                  </button>
+                </div>
+                <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-[#060a13] p-3 font-mono text-[11px] leading-relaxed text-emerald-300">
+                  {generatedNatScript}
+                </pre>
+              </div>
+
+              {realIpError && <p className="text-xs font-medium text-rose-400">{realIpError}</p>}
+
+              <div className="flex justify-end gap-2 border-t border-slate-800 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setRealIpSub(null)}
+                  className="rounded-lg border border-slate-700 px-3.5 py-2 text-xs font-semibold text-slate-300 hover:bg-slate-800"
+                >
+                  Close
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingRealIp}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-600 px-4 py-2 text-xs font-bold text-white hover:bg-cyan-500 whitespace-nowrap"
+                >
+                  <Save className="h-3.5 w-3.5" />
+                  <span>{savingRealIp ? 'Applying...' : 'Save Real IP & VIP Policy'}</span>
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}

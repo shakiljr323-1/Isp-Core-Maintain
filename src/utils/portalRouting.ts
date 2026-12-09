@@ -100,6 +100,11 @@ export function isStaffErpPath(pathname: string): boolean {
   return clean === '/staff-erp' || clean === '/erp';
 }
 
+export function isBillingPortalPath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/billing' || clean === '/billing-cycle';
+}
+
 export function parsePortalFromPath(pathname: string): PortalRole {
   const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
   if (clean === '/' || clean === '/head' || clean === '/head-ops') {

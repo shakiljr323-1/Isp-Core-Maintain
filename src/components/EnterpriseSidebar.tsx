@@ -37,6 +37,7 @@ import {
   Network,
   Package,
   Phone,
+  PhoneCall,
   PlusCircle,
   PowerOff,
   Presentation,
@@ -62,6 +63,7 @@ import {
   UserMinus,
   UserPlus,
   Users,
+  Video,
   Wallet,
   Wifi,
   Wrench,
@@ -155,7 +157,11 @@ export type EnterpriseNavKey =
   | 'marketing-analytics'
   | 'telco-advanced-suite'
   | 'express-migration'
-  | 'portal-secrets';
+  | 'portal-secrets'
+  | 'office-cctv'
+  | 'sip-callcenter-ai'
+  | 'pop-zone-matrix'
+  | 'subscriber-directory';
 
 interface NavItem {
   key: EnterpriseNavKey;
@@ -179,6 +185,8 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
     title: 'TOP / NOC OVERVIEW',
     items: [
       { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['system', 'admin', 'noc', 'engineer', 'reseller'] },
+      { key: 'pop-zone-matrix', label: 'POP & Zone Summary Matrix', icon: Layers, roles: ['system', 'admin', 'noc'] },
+      { key: 'subscriber-directory', label: 'Subscriber & Client Directory', icon: Users, roles: ['system', 'admin', 'noc'] },
       { key: 'express-migration', label: 'Express ISP Migration Wizard', icon: GitCompare, roles: ['system', 'admin'] },
       { key: 'multi-pop-hub', label: 'National Multi-POP Hub', icon: Globe, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'free-advanced-suite', label: 'Free Pro NOC & Toolkit', icon: Sparkles, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'marketing'] },
@@ -190,6 +198,8 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
       { key: 'network-status', label: 'Live POP Status & Notices', icon: Activity, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller', 'marketing'] },
       { key: 'pending-installs', label: 'Pending Marketing Installs', icon: Wrench, roles: ['engineer', 'noc', 'system', 'admin'] },
       { key: 'callcenter-desk', label: 'Call Center Desk', icon: Headphones, roles: ['callcenter'] },
+      { key: 'sip-callcenter-ai', label: 'SIP Bengali AI & WA Dispatch', icon: PhoneCall, roles: ['system', 'admin', 'callcenter'] },
+      { key: 'office-cctv', label: 'Office Live CCTV & Archive', icon: Video, roles: ['system', 'admin'] },
       { key: 'topology', label: '3D Network & Fiber Map', icon: Network, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'optical', label: 'OLT & ONU Optical Monitor', icon: Radio, roles: ['system', 'admin', 'noc', 'engineer'], requiredPermission: 'view_olt_dbm' },
       { key: 'onu-discovery', label: 'Auto ONU Discovery', icon: Cpu, roles: ['system', 'admin', 'noc', 'engineer'], requiredPermission: 'view_olt_dbm' },
