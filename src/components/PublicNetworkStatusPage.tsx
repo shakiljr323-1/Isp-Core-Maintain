@@ -423,7 +423,7 @@ export const PublicNetworkStatusPage: React.FC<PublicNetworkStatusPageProps> = (
 
   if (standalone) {
     return (
-      <div className="min-h-screen bg-[#050a14] px-4 py-8 text-slate-100 lg:px-8">
+      <div className="portal-glass-3d-canvas min-h-screen px-4 py-8 text-slate-100 lg:px-8">
         <div className="mx-auto max-w-6xl">{body}</div>
       </div>
     );

@@ -79,7 +79,7 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
   }
 
   return (
-    <header className="no-print sticky top-0 z-30 border-b border-slate-800/80 bg-[#090d16]/95 backdrop-blur">
+    <header className="glass-neu-topbar no-print sticky top-0 z-30">
       {activeTenant?.licenseStatus === 'Grace Period' && (
         <div className="flex items-center justify-between gap-3 border-b border-amber-500/35 bg-amber-950/50 px-4 py-1.5 text-xs text-amber-200">
           <div className="flex min-w-0 items-center gap-2">
@@ -128,7 +128,7 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
           <button
             type="button"
             onClick={onOpenMenu}
-            className="inline-flex items-center justify-center rounded-lg border border-slate-800 bg-[#0d1526] p-2 text-slate-300 hover:text-white lg:hidden"
+            className="glass-neu-btn inline-flex items-center justify-center rounded-xl p-2 text-slate-300 hover:text-white lg:hidden"
             aria-label="Open menu"
           >
             <Menu className="h-4 w-4" />
@@ -162,7 +162,7 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
         <div className="flex flex-wrap items-center gap-2">
           {showPortalSwitcher && (
             <div
-              className="flex items-center rounded-lg border border-slate-800 bg-[#0d1526] p-0.5"
+              className="glass-neu-dock flex items-center gap-0.5 rounded-xl p-1"
               role="navigation"
               aria-label="Portal Switcher"
             >
@@ -175,11 +175,11 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
                     onClick={() => onSwitchPortal(item.role)}
                     style={
                       active
-                        ? { backgroundColor: `${brandColor}24`, color: brandColor }
+                        ? { borderColor: `${brandColor}66`, color: brandColor }
                         : undefined
                     }
-                    className={`rounded-md px-2.5 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 ${
-                      active ? '' : 'text-slate-400 hover:text-slate-100'
+                    className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold transition-all duration-150 whitespace-nowrap shrink-0 ${
+                      active ? 'glass-neu-key-active' : 'text-slate-400 hover:text-slate-100'
                     }`}
                   >
                     <span>{item.label}</span>
@@ -201,14 +201,14 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
             onSelectPop && (
               lockedPopName ? (
                 <div
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-950/35 px-2.5 py-1.5 font-mono text-[11px] font-semibold text-amber-200 whitespace-nowrap shrink-0"
+                  className="glass-neu-dock inline-flex items-center gap-1.5 rounded-xl border-amber-500/40 px-2.5 py-1.5 font-mono text-[11px] font-semibold text-amber-200 whitespace-nowrap shrink-0"
                   title="POP-Locked RBAC: Hardware access restricted to assigned POP"
                 >
                   <Lock className="h-3.5 w-3.5 text-amber-400" />
                   <span className="max-w-[190px] truncate">{lockedPopName}</span>
                 </div>
               ) : (
-                <label className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/35 bg-[#0d1526] px-2.5 py-1 text-xs text-slate-200 shrink-0">
+                <label className="glass-neu-dock inline-flex items-center gap-1.5 rounded-xl border-cyan-500/35 px-2.5 py-1.5 text-xs text-slate-200 shrink-0">
                   {selectedPopId === 'ALL' ? (
                     <Globe className="h-3.5 w-3.5 shrink-0 text-cyan-400" />
                   ) : (
@@ -218,7 +218,7 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
                     aria-label="Global POP Filter"
                     value={selectedPopId}
                     onChange={(e) => onSelectPop(e.target.value)}
-                    className="max-w-[200px] bg-transparent font-mono text-[11px] font-semibold text-slate-100 focus:outline-none"
+                    className="max-w-[200px] bg-transparent font-mono text-[11px] font-semibold text-slate-100 shadow-none focus:outline-none"
                   >
                     <option value="ALL" className="bg-[#0d1526] text-slate-100">
                       All POPs (National · {popStations.length})
@@ -237,12 +237,12 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
             <button
               type="button"
               onClick={onOpenQuickSearch}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0d1526] px-2.5 py-1.5 text-xs font-medium text-slate-300 hover:border-cyan-500/50 hover:text-cyan-300 whitespace-nowrap shrink-0"
+              className="glass-neu-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-cyan-200 whitespace-nowrap shrink-0"
               title="Global Quick Search (Ctrl+K)"
             >
               <Search className="h-3.5 w-3.5 text-cyan-400" />
               <span className="hidden sm:inline">Search</span>
-              <span className="font-mono text-[10px] text-slate-500">Ctrl+K</span>
+              <span className="font-mono text-[10px] text-slate-400">Ctrl+K</span>
             </button>
           )}
 
@@ -254,7 +254,7 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
             <button
               type="button"
               onClick={onOpenPayBill}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-[#E2136E] px-3 py-1.5 text-xs font-bold text-white hover:opacity-95 whitespace-nowrap shrink-0"
+              className="glass-neu-cta inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-br from-[#f01b79] to-[#c40f5d] px-3.5 py-1.5 text-xs font-bold text-white whitespace-nowrap shrink-0"
             >
               <CreditCard className="h-3.5 w-3.5" />
               <span>Pay Bill (bKash / Nagad)</span>
@@ -266,16 +266,14 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
               <span className="hidden items-center gap-1.5 font-mono text-xs text-emerald-400 md:inline-flex whitespace-nowrap shrink-0">
                 <ShieldCheck className="h-3.5 w-3.5" />
                 {session.employeeCode && (
-                  <span className="rounded bg-emerald-500/15 px-1.5 py-0.5 text-[10px] font-bold text-emerald-300">
-                    {session.employeeCode}
-                  </span>
+                  <span className="font-bold text-emerald-300">{session.employeeCode} ·</span>
                 )}
                 <span>{session.actorName}</span>
               </span>
               <button
                 type="button"
                 onClick={onLogout}
-                className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:border-rose-500/40 hover:text-rose-300 whitespace-nowrap shrink-0"
+                className="glass-neu-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-rose-500/45 hover:text-rose-300 whitespace-nowrap shrink-0"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 <span>Logout</span>
@@ -285,7 +283,7 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
             <button
               type="button"
               onClick={onOpenAuth}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20 whitespace-nowrap shrink-0"
+              className="glass-neu-btn inline-flex items-center gap-1.5 rounded-xl border-cyan-500/40 px-3 py-1.5 text-xs font-semibold text-cyan-300 whitespace-nowrap shrink-0"
             >
               <Lock className="h-3.5 w-3.5" />
               <span>{previewMode ? 'Sign In' : 'Portal Login'}</span>

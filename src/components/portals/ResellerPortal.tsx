@@ -4,6 +4,7 @@ import {
   AlertTriangle,
   Building2,
   CheckCircle2,
+  Cpu,
   CreditCard,
   FileScan,
   HardHat,
@@ -24,6 +25,7 @@ import {
 } from 'lucide-react';
 import { ispApi } from '../../api/client';
 import type { EnterpriseNavKey } from '../EnterpriseSidebar';
+import { ResellerZtpAutoOnuPanel } from '../carrier-grade/ResellerZtpAutoOnuPanel';
 import {
   BillingTransaction,
   PackagePlan,
@@ -44,9 +46,10 @@ interface ResellerPortalProps {
   onOpenAuth: () => void;
 }
 
-type ResellerTab = 'subscribers' | 'provision' | 'linemen' | 'escalations' | 'wallet-sms';
+type ResellerTab = 'subscribers' | 'auto-onu-ztp' | 'provision' | 'linemen' | 'escalations' | 'wallet-sms';
 
 function resolveTabFromNav(nav: EnterpriseNavKey): ResellerTab {
+  if (nav === 'onu-discovery') return 'auto-onu-ztp';
   if (nav === 'add-customer') return 'provision';
   if (nav === 'ticket-create' || nav === 'tickets-all' || nav === 'tickets-my') return 'escalations';
   if (nav === 'sms-send' || nav === 'sms-report' || nav === 'reseller-payments') return 'wallet-sms';
@@ -844,6 +847,7 @@ export const ResellerPortal: React.FC<ResellerPortalProps> = ({
             {(
               [
                 { id: 'subscribers' as ResellerTab, label: `Subscribers & Bulk Renew (${zoneSubs.length})`, icon: Users },
+                { id: 'auto-onu-ztp' as ResellerTab, label: `Auto ONU ZTP (${(data.discoveredOnus || []).length})`, icon: Cpu },
                 { id: 'provision' as ResellerTab, label: '1-Click Customer & ONU Provisioning', icon: UserPlus },
                 { id: 'linemen' as ResellerTab, label: `Local Linemen (${linemen.length})`, icon: HardHat },
                 { id: 'escalations' as ResellerTab, label: `Fiber Escalations (${tickets.length})`, icon: ShieldAlert },
@@ -1146,6 +1150,17 @@ export const ResellerPortal: React.FC<ResellerPortalProps> = ({
         )}
 
         {/* TAB 2: 1-CLICK CUSTOMER & ONU PROVISIONING */}
+        {/* TAB: ZERO-TOUCH AUTO ONU PROVISIONING (RESELLER / SUB-RESELLER / MAC EXCLUSIVE) */}
+        {activeTab === 'auto-onu-ztp' && (
+          <ResellerZtpAutoOnuPanel
+            token={token}
+            onRefreshWorkspace={onRefresh}
+            onNotify={onNotify}
+            onOpenAuth={onOpenAuth}
+          />
+        )}
+
+        {/* TAB 2: 1-CLICK PROVISIONING WITH NID OCR */}
         {activeTab === 'provision' && (
           <form onSubmit={handleProvisionSubscriber} className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             <div className="space-y-4 lg:col-span-8">

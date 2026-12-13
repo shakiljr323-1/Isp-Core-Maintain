@@ -1,5 +1,5 @@
 import crypto from 'crypto';
-import {
+import type {
   IspDatabase,
   OltAutoSyncLogEntry,
   OltDevice,
@@ -12,7 +12,7 @@ import {
   OnuRadarPayload,
   OpticalSplitter,
   Subscriber,
-} from './types';
+} from './types.ts';
 
 // --- 22+ MULTI-BRAND OLT VENDOR PRESET REGISTRY ---
 export const OLT_VENDOR_PRESETS: OltVendorPreset[] = [

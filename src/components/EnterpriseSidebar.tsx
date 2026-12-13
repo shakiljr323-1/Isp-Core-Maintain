@@ -89,6 +89,12 @@ export type EnterpriseNavKey =
   | 'corporate-tunnels'
   | 'wholesale-isp'
   | 'btrc-ipdr'
+  | 'nat-log-server'
+  | 'firewall-ddos-manager'
+  | 'powerdns-rpz'
+  | 'libreqos-qoe'
+  | 'radius-coa-manager'
+  | 'capacity-forecaster'
   | 'pop-power-predictive'
   | 'finance-erp'
   | 'staff-erp'
@@ -202,7 +208,7 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
       { key: 'office-cctv', label: 'Office Live CCTV & Archive', icon: Video, roles: ['system', 'admin'] },
       { key: 'topology', label: '3D Network & Fiber Map', icon: Network, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'optical', label: 'OLT & ONU Optical Monitor', icon: Radio, roles: ['system', 'admin', 'noc', 'engineer'], requiredPermission: 'view_olt_dbm' },
-      { key: 'onu-discovery', label: 'Auto ONU Discovery', icon: Cpu, roles: ['system', 'admin', 'noc', 'engineer'], requiredPermission: 'view_olt_dbm' },
+      { key: 'onu-discovery', label: 'Auto ONU ZTP (Reseller / MAC)', icon: Cpu, roles: ['reseller'] },
       { key: 'login-msg', label: 'Login Msg', icon: Bell, roles: ['system'] },
       { key: 'company-presentation', label: 'Company Services & Pitch Deck', icon: Presentation, roles: ['system'] },
       { key: 'online-users', label: 'Online Users (All)', icon: Wifi, roles: ['system', 'admin', 'noc', 'engineer'] },
@@ -220,6 +226,12 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
       { key: 'corporate-tunnels', label: 'Corporate Data Tunnels', icon: Building2, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'wholesale-isp', label: 'Wholesale & Partner ISPs', icon: Share2, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'btrc-ipdr', label: 'BTRC Compliance & IPDR', icon: ShieldCheck, roles: ['system', 'admin', 'noc'] },
+      { key: 'nat-log-server', label: 'NAT Log Server & IP Tracer', icon: FileSearch, roles: ['system', 'admin', 'noc'] },
+      { key: 'firewall-ddos-manager', label: 'Firewall & DDoS Manager', icon: ShieldAlert, roles: ['system', 'admin', 'noc'] },
+      { key: 'powerdns-rpz', label: 'PowerDNS + RPZ Manager', icon: Globe, roles: ['system', 'admin', 'noc'] },
+      { key: 'libreqos-qoe', label: 'LibreQoS & Bufferbloat QoE', icon: Activity, roles: ['system', 'admin', 'noc'] },
+      { key: 'radius-coa-manager', label: 'RADIUS CoA & Walled-Garden', icon: Zap, roles: ['system', 'admin', 'noc'] },
+      { key: 'capacity-forecaster', label: 'Predictive Capacity Forecaster', icon: TrendingUp, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'pop-power-predictive', label: 'POP Power & Predictive dBm', icon: BatteryCharging, roles: ['system', 'admin', 'noc', 'engineer'], requiredPermission: 'view_olt_dbm' },
     ],
   },
@@ -439,20 +451,20 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
                   : 'Client Selfcare';
 
   const content = (
-    <div className="flex h-full flex-col bg-[#080d18] border-r border-slate-800/80">
+    <div className="glass-neu-sidebar flex h-full flex-col">
       {/* Brand header */}
-      <div className="flex items-center justify-between gap-2 border-b border-slate-800/80 px-3.5 py-3.5">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-700/40 px-3.5 py-3.5">
         {!collapsed && (
           <div className="flex min-w-0 items-center gap-2.5">
             {brandLogoUrl ? (
               <img
                 src={brandLogoUrl}
                 alt={companyName}
-                className="h-8 w-8 shrink-0 rounded-lg border border-slate-700 object-cover"
+                className="glass-neu-emblem h-8 w-8 shrink-0 rounded-xl border border-slate-600/60 object-cover"
               />
             ) : (
               <div
-                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg font-mono text-xs font-bold text-white"
+                className="glass-neu-emblem flex h-8 w-8 shrink-0 items-center justify-center rounded-xl font-mono text-xs font-bold text-white"
                 style={{ backgroundColor: brandColor }}
               >
                 {monogram}
@@ -475,14 +487,14 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
           type="button"
           onClick={() => setCollapsed((v) => !v)}
           title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
-          className="hidden rounded-lg border border-slate-800 bg-[#0d1526] p-1.5 text-slate-400 hover:text-slate-100 lg:inline-flex"
+          className="glass-neu-btn hidden rounded-xl p-1.5 text-slate-300 hover:text-cyan-200 lg:inline-flex"
         >
           {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
         </button>
         <button
           type="button"
           onClick={onCloseMobile}
-          className="rounded-lg border border-slate-800 bg-[#0d1526] p-1.5 text-slate-400 hover:text-slate-100 lg:hidden"
+          className="glass-neu-btn rounded-xl p-1.5 text-slate-300 hover:text-cyan-200 lg:hidden"
         >
           <X className="h-4 w-4" />
         </button>
@@ -493,11 +505,11 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
         {visibleGroups.map((group) => (
           <div key={group.id}>
             {!collapsed && (
-              <div className="mb-1.5 px-2.5 text-[10px] font-bold tracking-widest text-slate-500">
+              <div className="mb-1.5 px-2.5 text-[10px] font-bold tracking-widest text-slate-400/80">
                 {group.title}
               </div>
             )}
-            <div className="space-y-0.5">
+            <div className="space-y-1">
               {group.items.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeNav === item.key;
@@ -522,15 +534,15 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
                     style={
                       isActive
                         ? {
-                            backgroundColor: `${brandColor}20`,
+                            borderColor: `${brandColor}66`,
                             color: brandColor,
                           }
                         : undefined
                     }
-                    className={`flex w-full items-center justify-between gap-2 rounded-lg px-2.5 py-2 text-left text-xs font-medium transition-colors ${
+                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-all duration-150 ${
                       isActive
-                        ? 'font-semibold'
-                        : 'text-slate-400 hover:bg-slate-800/60 hover:text-slate-100'
+                        ? 'glass-neu-key-active font-semibold'
+                        : 'border border-transparent text-slate-400 hover:border-slate-700/50 hover:bg-slate-800/45 hover:text-slate-100'
                     }`}
                   >
                     <span className="flex min-w-0 items-center gap-2.5">
@@ -554,16 +566,17 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
 
       {/* Bottom Identity Footer */}
       {!collapsed && (
-        <div className="border-t border-slate-800/80 px-3.5 py-3 text-[11px] text-slate-400">
-          <div className="flex items-center gap-1.5">
+        <div className="border-t border-slate-700/40 px-3.5 py-3 text-[11px] text-slate-400">
+          <div className="glass-neu-dock flex items-center gap-1.5 rounded-xl px-2.5 py-2">
             {employeeCode && (
-              <span className="rounded bg-cyan-500/15 px-1.5 py-0.5 font-mono text-[10px] font-bold text-cyan-300">
+              <span className="font-mono text-[10px] font-bold text-cyan-300">
                 {employeeCode}
               </span>
             )}
+            {employeeCode && <span className="text-slate-600">·</span>}
             <span className="truncate font-semibold text-slate-200">{actorName}</span>
           </div>
-          <div className="mt-0.5 truncate font-mono text-[10px] text-slate-500">
+          <div className="mt-1.5 truncate px-1 font-mono text-[10px] text-slate-500">
             {brandDomain || '4GB-8GB Self-Hosted Node'}
           </div>
         </div>
@@ -586,7 +599,7 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
       {mobileOpen && (
         <div className="no-print fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-950/80"
+            className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm"
             onClick={onCloseMobile}
             aria-hidden="true"
           />

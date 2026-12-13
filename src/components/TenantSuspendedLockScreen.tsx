@@ -8,8 +8,8 @@ interface TenantSuspendedLockScreenProps {
 
 export const TenantSuspendedLockScreen: React.FC<TenantSuspendedLockScreenProps> = ({ tenant }) => {
   return (
-    <div className="flex min-h-screen flex-col items-center justify-center bg-[#070b14] px-4 py-12 text-slate-100">
-      <div className="w-full max-w-lg rounded-2xl border border-rose-500/30 bg-[#0d1424] p-8 shadow-2xl">
+    <div className="portal-glass-3d-canvas flex min-h-screen flex-col items-center justify-center px-4 py-12 text-slate-100">
+      <div className="noc-card w-full max-w-lg rounded-2xl border-rose-500/35 p-8">
         {/* Tenant White-Label Header */}
         <div className="mb-6 flex items-center justify-between border-b border-slate-800 pb-5">
           <div className="flex items-center gap-3">

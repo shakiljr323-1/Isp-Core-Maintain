@@ -1,6 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
+  Check,
+  Copy,
   Cpu,
   Eye,
   EyeOff,
@@ -8,10 +11,12 @@ import {
   Laptop,
   Power,
   RefreshCw,
+  RotateCcw,
   Router,
   Save,
   ShieldCheck,
   Smartphone,
+  Terminal,
   Tv,
   Wifi,
   WifiOff,
@@ -19,6 +24,45 @@ import {
 } from 'lucide-react';
 import { ispApi } from '../api/client';
 import { Subscriber, Tr069RouterState } from '../types';
+
+const GENIEACS_DOCKER_COMPOSE = `version: "3.9"
+services:
+  mongo:
+    image: mongo:7
+    restart: unless-stopped
+    volumes:
+      - genieacs_mongo:/data/db
+
+  genieacs:
+    image: drumsergio/genieacs:1.2.13
+    restart: unless-stopped
+    depends_on:
+      - mongo
+    environment:
+      GENIEACS_MONGODB_CONNECTION_URL: mongodb://mongo:27017/genieacs
+      GENIEACS_CWMP_INTERFACE: 0.0.0.0
+      GENIEACS_CWMP_PORT: 7547
+      GENIEACS_NBI_INTERFACE: 0.0.0.0
+      GENIEACS_NBI_PORT: 7557
+      GENIEACS_UI_INTERFACE: 0.0.0.0
+      GENIEACS_UI_PORT: 3000
+    ports:
+      - "7547:7547"   # CWMP ACS URL -> http://acs.yourdomain.com:7547
+      - "127.0.0.1:7557:7557" # NBI REST API -> expose via Cloudflare Tunnel
+      - "127.0.0.1:3005:3000" # GenieACS Admin UI
+
+volumes:
+  genieacs_mongo:`;
+
+const GENIEACS_TUNNEL_CMD = `# 1. Start Self-Hosted GenieACS Stack
+docker compose up -d
+
+# 2. Expose NBI API securely to this Portal via Cloudflare Tunnel (No Public IP needed)
+cloudflared tunnel --url http://127.0.0.1:7557
+
+# 3. Configure Customer ONU / Router TR-069 CWMP Settings:
+#    ACS URL:      http://acs.yourdomain.com:7547
+#    Periodic Inform Interval: 300 seconds`;
 
 interface Tr069RouterModalProps {
   open: boolean;
@@ -50,15 +94,21 @@ export const Tr069RouterModal: React.FC<Tr069RouterModalProps> = ({
   onUpdated,
 }) => {
   const [router, setRouter] = useState<Tr069RouterState | null>(initialRouter || null);
+  const [modalTab, setModalTab] = useState<'cpe' | 'genieacs-setup'>('cpe');
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [rebooting, setRebooting] = useState(false);
+  const [resetting, setResetting] = useState(false);
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [showPass, setShowPass] = useState(false);
+  const [copiedBlock, setCopiedBlock] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   const [ssid24, setSsid24] = useState('');
   const [ssid5, setSsid5] = useState('');
+  const [channel24, setChannel24] = useState('Auto');
+  const [channel5, setChannel5] = useState('Auto');
   const [wifiPassword, setWifiPassword] = useState('');
   const [pppoeSecret, setPppoeSecret] = useState('');
   const [wifiEnabled, setWifiEnabled] = useState(true);
@@ -67,6 +117,8 @@ export const Tr069RouterModal: React.FC<Tr069RouterModalProps> = ({
     setRouter(r);
     setSsid24(r.ssid24);
     setSsid5(r.ssid5);
+    setChannel24(r.channel24 || 'Auto');
+    setChannel5(r.channel5 || 'Auto');
     setWifiPassword(r.wifiPassword);
     setWifiEnabled(r.wifiEnabled);
   };
@@ -115,6 +167,8 @@ export const Tr069RouterModal: React.FC<Tr069RouterModalProps> = ({
       const res = await ispApi.updateTr069Wifi(token, userId, {
         ssid24: ssid24.trim(),
         ssid5: ssid5.trim(),
+        channel24,
+        channel5,
         wifiPassword: wifiPassword.trim(),
         wifiEnabled,
         ...(pppoeSecret.trim() ? { pppoeSecret: pppoeSecret.trim() } : {}),
@@ -146,6 +200,36 @@ export const Tr069RouterModal: React.FC<Tr069RouterModalProps> = ({
       setNotice({ type: 'err', text: err instanceof Error ? err.message : 'Failed to reboot CPE.' });
     } finally {
       setRebooting(false);
+    }
+  };
+
+  const handleFactoryReset = async () => {
+    if (!token) {
+      onRequireAuth?.();
+      return;
+    }
+    setConfirmResetOpen(false);
+    setResetting(true);
+    setNotice(null);
+    try {
+      const res = await ispApi.factoryResetTr069Router(token, userId);
+      hydrateForm(res.router);
+      setNotice({ type: 'ok', text: res.message });
+      onUpdated?.();
+    } catch (err) {
+      setNotice({ type: 'err', text: err instanceof Error ? err.message : 'Failed to factory reset CPE.' });
+    } finally {
+      setResetting(false);
+    }
+  };
+
+  const copySnippet = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedBlock(id);
+      window.setTimeout(() => setCopiedBlock((prev) => (prev === id ? null : prev)), 1800);
+    } catch {
+      // Ignore clipboard restriction
     }
   };
 
@@ -225,10 +309,19 @@ export const Tr069RouterModal: React.FC<Tr069RouterModalProps> = ({
               type="button"
               onClick={handleReboot}
               disabled={rebooting || loading}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/25 disabled:opacity-50 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-1.5 text-xs font-medium text-amber-200 hover:bg-amber-500/25 disabled:opacity-50 whitespace-nowrap"
             >
               <Power className="h-3.5 w-3.5" />
-              {rebooting ? 'Rebooting...' : 'Reboot Router'}
+              {rebooting ? 'Rebooting...' : 'Reboot'}
+            </button>
+            <button
+              type="button"
+              onClick={() => setConfirmResetOpen(true)}
+              disabled={resetting || loading}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/15 px-3 py-1.5 text-xs font-medium text-rose-200 hover:bg-rose-500/25 disabled:opacity-50 whitespace-nowrap"
+            >
+              <RotateCcw className="h-3.5 w-3.5" />
+              {resetting ? 'Resetting...' : 'Factory Reset'}
             </button>
             <button
               type="button"
@@ -241,8 +334,83 @@ export const Tr069RouterModal: React.FC<Tr069RouterModalProps> = ({
           </div>
         </div>
 
+        {/* Modal Sub-Tabs: Live CPE Controller vs GenieACS Docker Bridge Setup */}
+        <div className="flex items-center gap-1.5 border-b border-slate-800 bg-[#090f1d] px-5 py-2.5">
+          <button
+            type="button"
+            onClick={() => setModalTab('cpe')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              modalTab === 'cpe'
+                ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/35'
+                : 'text-slate-400 hover:text-white border border-transparent'
+            }`}
+          >
+            <Router className="h-3.5 w-3.5" />
+            <span>CPE Wi-Fi &amp; Diagnostics</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setModalTab('genieacs-setup')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+              modalTab === 'genieacs-setup'
+                ? 'bg-cyan-500/20 text-cyan-200 border border-cyan-500/35'
+                : 'text-slate-400 hover:text-white border border-transparent'
+            }`}
+          >
+            <Terminal className="h-3.5 w-3.5" />
+            <span>Self-Hosted GenieACS Bridge Setup</span>
+          </button>
+        </div>
+
         {/* Body */}
         <div className="flex-1 overflow-y-auto p-5 space-y-5">
+          {modalTab === 'genieacs-setup' ? (
+            <div className="space-y-4">
+              <div className="rounded-xl border border-slate-800 bg-[#0d1526] p-4 space-y-2">
+                <h4 className="text-sm font-semibold text-white">
+                  Self-Hosted GenieACS (TR-069 / CWMP) + Cloudflare Tunnel Guide
+                </h4>
+                <p className="text-xs text-slate-400">
+                  Deploy GenieACS on any local Linux server to manage customer ONU/Wi-Fi routers behind CGNAT without needing a public IP per subscriber. Point your CPE ACS URL to <code className="font-mono text-cyan-300">http://acs.yourdomain.com:7547</code>.
+                </p>
+              </div>
+
+              <div className="rounded-xl border border-slate-800 bg-[#0d1526] overflow-hidden">
+                <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
+                  <span className="font-mono text-xs font-semibold text-cyan-200">docker-compose.yml (GenieACS + MongoDB)</span>
+                  <button
+                    type="button"
+                    onClick={() => void copySnippet('compose', GENIEACS_DOCKER_COMPOSE)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-cyan-400 hover:text-cyan-200 cursor-pointer"
+                  >
+                    {copiedBlock === 'compose' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                    <span>{copiedBlock === 'compose' ? 'Copied' : 'Copy YAML'}</span>
+                  </button>
+                </div>
+                <pre className="overflow-x-auto bg-[#060a14] p-4 font-mono text-[11px] text-slate-200">
+                  {GENIEACS_DOCKER_COMPOSE}
+                </pre>
+              </div>
+
+              <div className="rounded-xl border border-slate-800 bg-[#0d1526] overflow-hidden">
+                <div className="flex items-center justify-between border-b border-slate-800 px-4 py-2.5">
+                  <span className="font-mono text-xs font-semibold text-amber-200">Cloudflare Tunnel &amp; ACS URL Template</span>
+                  <button
+                    type="button"
+                    onClick={() => void copySnippet('tunnel', GENIEACS_TUNNEL_CMD)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-2.5 py-1 text-[11px] font-medium text-slate-200 hover:border-amber-400 hover:text-amber-200 cursor-pointer"
+                  >
+                    {copiedBlock === 'tunnel' ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                    <span>{copiedBlock === 'tunnel' ? 'Copied' : 'Copy Commands'}</span>
+                  </button>
+                </div>
+                <pre className="overflow-x-auto bg-[#060a14] p-4 font-mono text-[11px] text-emerald-300">
+                  {GENIEACS_TUNNEL_CMD}
+                </pre>
+              </div>
+            </div>
+          ) : (
+            <>
           {notice && (
             <div
               className={`rounded-lg border px-3.5 py-2.5 text-xs ${
@@ -424,6 +592,40 @@ export const Tr069RouterModal: React.FC<Tr069RouterModalProps> = ({
                   </div>
                 </div>
 
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                  <div>
+                    <label className="block text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                      2.4 GHz Wi-Fi Channel
+                    </label>
+                    <select
+                      value={channel24}
+                      onChange={(e) => setChannel24(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-cyan-500 focus:outline-none"
+                    >
+                      <option value="Auto">Auto (Least Congested)</option>
+                      <option value="Ch 1">Ch 1 (2412 MHz)</option>
+                      <option value="Ch 6">Ch 6 (2437 MHz)</option>
+                      <option value="Ch 11">Ch 11 (2462 MHz)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium uppercase tracking-wider text-slate-400">
+                      5 GHz Wi-Fi Channel
+                    </label>
+                    <select
+                      value={channel5}
+                      onChange={(e) => setChannel5(e.target.value)}
+                      className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 font-mono text-xs text-white focus:border-cyan-500 focus:outline-none"
+                    >
+                      <option value="Auto">Auto (DFS Safe)</option>
+                      <option value="Ch 36">Ch 36 (5180 MHz)</option>
+                      <option value="Ch 44">Ch 44 (5220 MHz)</option>
+                      <option value="Ch 149">Ch 149 (5745 MHz)</option>
+                      <option value="Ch 157">Ch 157 (5785 MHz)</option>
+                    </select>
+                  </div>
+                </div>
+
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <span className="font-mono text-[11px] text-slate-500">
                     Last ACS Inform: {new Date(router.lastInformAt).toLocaleString()}
@@ -529,8 +731,46 @@ export const Tr069RouterModal: React.FC<Tr069RouterModalProps> = ({
               Unable to locate TR-069 CPE record for {userId}.
             </div>
           )}
+            </>
+          )}
         </div>
       </div>
+
+      {/* Factory Reset Confirmation Modal */}
+      {confirmResetOpen && (
+        <div className="fixed inset-0 z-[1400] flex items-center justify-center bg-slate-950/85 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-md rounded-2xl border border-slate-800 bg-[#0b1222] p-6 space-y-4 shadow-2xl">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl border border-rose-500/40 bg-rose-500/10 text-rose-400">
+                <AlertTriangle className="h-5 w-5" />
+              </div>
+              <div className="space-y-1">
+                <h4 className="text-base font-bold text-white">Confirm Remote Factory Reset?</h4>
+                <p className="text-xs leading-relaxed text-slate-400">
+                  This sends a CWMP <code className="font-mono text-rose-300">FactoryReset</code> RPC to{' '}
+                  <span className="font-semibold text-white">{router?.serialNumber || userId}</span>. Custom Wi-Fi SSIDs, passwords, and port forwards will revert to factory defaults and all clients will disconnect briefly.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center justify-end gap-2.5">
+              <button
+                type="button"
+                onClick={() => setConfirmResetOpen(false)}
+                className="rounded-lg border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-300 hover:text-white cursor-pointer"
+              >
+                Cancel
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleFactoryReset()}
+                className="rounded-lg bg-rose-500 px-4 py-2 text-xs font-bold text-white hover:bg-rose-400 cursor-pointer"
+              >
+                Confirm Factory Reset
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

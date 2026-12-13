@@ -57,8 +57,9 @@
 
   body {
     font-family: var(--font-sans);
-    background-color: #090d16;
+    background-color: #070b14;
     color: #e2e8f0;
+    overflow-x: hidden;
   }
 
   h1, h2, h3, h4, .font-display {
@@ -70,15 +71,278 @@
   }
 }
 
-.noc-card {
-  background: linear-gradient(180deg, rgba(16, 24, 40, 0.92) 0%, rgba(11, 17, 30, 0.94) 100%);
-  border: 1px solid rgba(51, 65, 85, 0.6);
-  box-shadow: 0 12px 32px -12px rgba(2, 6, 23, 0.75);
+/* ============================================================================
+   ALL-PORTAL GLASSY NEOMORPHISM 3D DESIGN SYSTEM (GPU-Composited & Fast Load)
+   ============================================================================ */
+.portal-glass-3d-canvas {
+  position: relative;
+  background-color: #070b14;
+  background-image:
+    radial-gradient(640px circle at 12% -4%, rgba(34, 211, 238, 0.12), transparent 62%),
+    radial-gradient(560px circle at 88% 4%, rgba(59, 130, 246, 0.11), transparent 60%),
+    radial-gradient(720px circle at 50% 104%, rgba(14, 116, 144, 0.1), transparent 64%),
+    linear-gradient(160deg, #090f1e 0%, #060a14 52%, #080e1c 100%);
+  background-attachment: scroll;
 }
 
+/* Sculpted 3D Frosted Glass + Soft Neumorphism Card (upgrades every portal module) */
+.noc-card {
+  background: linear-gradient(
+    145deg,
+    rgba(23, 35, 60, 0.72) 0%,
+    rgba(12, 19, 36, 0.68) 55%,
+    rgba(8, 13, 25, 0.8) 100%
+  );
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  border: 1px solid rgba(148, 163, 184, 0.18);
+  box-shadow:
+    12px 14px 28px -8px rgba(2, 6, 23, 0.86),
+    -6px -6px 16px rgba(56, 94, 150, 0.11),
+    0 2px 6px rgba(2, 6, 23, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 1px 0 0 rgba(255, 255, 255, 0.06),
+    inset 0 -1px 0 rgba(2, 6, 23, 0.6);
+  transition: transform 170ms cubic-bezier(0.16, 1, 0.3, 1), border-color 170ms ease;
+}
+
+.noc-card:hover {
+  border-color: rgba(56, 189, 248, 0.28);
+}
+
+/* Layered 3D Glassy Neomorphic Sub-Panel */
 .noc-panel {
-  background: rgba(13, 19, 34, 0.92);
-  border: 1px solid rgba(51, 65, 85, 0.6);
+  background: linear-gradient(
+    150deg,
+    rgba(18, 28, 49, 0.68) 0%,
+    rgba(9, 15, 29, 0.78) 100%
+  );
+  backdrop-filter: blur(10px) saturate(125%);
+  -webkit-backdrop-filter: blur(10px) saturate(125%);
+  border: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow:
+    7px 9px 20px -6px rgba(2, 6, 23, 0.78),
+    -4px -4px 12px rgba(48, 79, 128, 0.1),
+    inset 0 1px 0 rgba(255, 255, 255, 0.11),
+    inset 0 -1px 0 rgba(2, 6, 23, 0.55);
+}
+
+/* Tactile 3D Raised Glass KPI / Feature Tile */
+.glass-neu-3d-tile {
+  background: linear-gradient(
+    145deg,
+    rgba(26, 40, 68, 0.76) 0%,
+    rgba(13, 21, 40, 0.72) 58%,
+    rgba(9, 15, 29, 0.84) 100%
+  );
+  backdrop-filter: blur(12px) saturate(140%);
+  -webkit-backdrop-filter: blur(12px) saturate(140%);
+  border: 1px solid rgba(148, 163, 184, 0.2);
+  box-shadow:
+    10px 12px 24px -6px rgba(2, 6, 23, 0.85),
+    -5px -5px 14px rgba(56, 98, 156, 0.13),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 1px 0 0 rgba(255, 255, 255, 0.08),
+    inset 0 -1px 0 rgba(2, 6, 23, 0.65);
+  transition: transform 170ms cubic-bezier(0.16, 1, 0.3, 1), border-color 170ms ease;
+}
+
+.glass-neu-3d-tile:hover {
+  transform: translateY(-2px);
+  border-color: rgba(34, 211, 238, 0.38);
+}
+
+/* 3D Frosted Glass Sidebar Slab */
+.glass-neu-sidebar {
+  background: linear-gradient(
+    180deg,
+    rgba(13, 21, 38, 0.84) 0%,
+    rgba(8, 13, 25, 0.9) 55%,
+    rgba(7, 11, 22, 0.94) 100%
+  );
+  backdrop-filter: blur(14px) saturate(140%);
+  -webkit-backdrop-filter: blur(14px) saturate(140%);
+  border-right: 1px solid rgba(148, 163, 184, 0.16);
+  box-shadow:
+    12px 0 32px -12px rgba(2, 6, 23, 0.85),
+    inset -1px 0 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Floating 3D Glass Topbar */
+.glass-neu-topbar {
+  background: linear-gradient(
+    180deg,
+    rgba(14, 22, 40, 0.84) 0%,
+    rgba(9, 14, 27, 0.8) 100%
+  );
+  backdrop-filter: blur(14px) saturate(145%);
+  -webkit-backdrop-filter: blur(14px) saturate(145%);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.17);
+  box-shadow:
+    0 12px 28px -14px rgba(2, 6, 23, 0.85),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+
+/* Carved Concave 3D Neumorphic Dock (for Portal Switcher / Tab Bars) */
+.glass-neu-dock {
+  background: rgba(6, 10, 20, 0.78);
+  border: 1px solid rgba(148, 163, 184, 0.14);
+  box-shadow:
+    inset 4px 4px 10px rgba(2, 6, 23, 0.92),
+    inset -3px -3px 8px rgba(56, 88, 136, 0.16),
+    0 1px 0 rgba(255, 255, 255, 0.06);
+}
+
+/* Extruded 3D Glass Keycap (Active Nav / Active Portal Switcher Item) */
+.glass-neu-key-active {
+  background: linear-gradient(
+    145deg,
+    rgba(30, 48, 82, 0.88) 0%,
+    rgba(16, 28, 52, 0.84) 100%
+  );
+  border: 1px solid rgba(56, 189, 248, 0.36);
+  box-shadow:
+    4px 5px 12px rgba(2, 6, 23, 0.72),
+    -2px -2px 7px rgba(56, 110, 175, 0.16),
+    inset 0 1px 0 rgba(255, 255, 255, 0.2),
+    inset 0 -1px 0 rgba(2, 6, 23, 0.55);
+}
+
+/* Sculpted 3D Tactile Glass Button */
+.glass-neu-btn {
+  background: linear-gradient(
+    145deg,
+    rgba(28, 42, 70, 0.78) 0%,
+    rgba(14, 22, 40, 0.86) 100%
+  );
+  border: 1px solid rgba(148, 163, 184, 0.22);
+  box-shadow:
+    5px 6px 14px -2px rgba(2, 6, 23, 0.78),
+    -3px -3px 8px rgba(56, 94, 150, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16),
+    inset 0 -1px 0 rgba(2, 6, 23, 0.6);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), border-color 140ms ease, color 140ms ease;
+}
+
+.glass-neu-btn:hover:not(:disabled) {
+  border-color: rgba(34, 211, 238, 0.45);
+  transform: translateY(-1px);
+}
+
+.glass-neu-btn:active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow:
+    inset 3px 3px 8px rgba(2, 6, 23, 0.88),
+    inset -2px -2px 6px rgba(56, 88, 136, 0.18);
+}
+
+/* 3D Glossy Accent CTA Button */
+.glass-neu-cta {
+  box-shadow:
+    6px 8px 18px -4px rgba(2, 6, 23, 0.82),
+    -2px -2px 8px rgba(255, 255, 255, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.32),
+    inset 0 -2px 4px rgba(2, 6, 23, 0.35);
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease;
+}
+
+.glass-neu-cta:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+.glass-neu-cta:active:not(:disabled) {
+  transform: translateY(1px);
+}
+
+/* 3D Sculpted Brand Icon Cube */
+.glass-neu-emblem {
+  box-shadow:
+    5px 6px 14px rgba(2, 6, 23, 0.78),
+    -3px -3px 8px rgba(255, 255, 255, 0.08),
+    inset 0 1px 1px rgba(255, 255, 255, 0.35),
+    inset 0 -2px 4px rgba(2, 6, 23, 0.35);
+}
+
+/* Carved 3D Neumorphic Inputs across all dark portals */
+.portal-glass-3d-canvas input:not(.neu-gold-input):not(.neu-gold-otp):not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+.portal-glass-3d-canvas select:not(.neu-gold-input),
+.portal-glass-3d-canvas textarea:not(.neu-gold-input) {
+  box-shadow:
+    inset 3px 3px 8px rgba(2, 6, 23, 0.75),
+    inset -2px -2px 6px rgba(56, 88, 136, 0.12),
+    0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+.portal-glass-3d-canvas input:not(.neu-gold-input):not(.neu-gold-otp):not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+.portal-glass-3d-canvas select:not(.neu-gold-input):focus,
+.portal-glass-3d-canvas textarea:not(.neu-gold-input):focus {
+  box-shadow:
+    inset 3px 3px 7px rgba(2, 6, 23, 0.8),
+    0 0 0 2px rgba(34, 211, 238, 0.25);
+}
+
+/* Unified All-Portal 3D Glassy Neomorphic Cards (Call Center, Master Owner, Staff ERP, Showcase & NOC) */
+.portal-glass-3d-canvas :is(.bg-\[\#0d1424\], .bg-\[\#0d1526\], .bg-\[\#0b1220\], .bg-\[\#0c111e\], .bg-\[\#0b101d\]):is(.rounded-xl, .rounded-2xl) {
+  background: linear-gradient(
+    145deg,
+    rgba(23, 35, 60, 0.72) 0%,
+    rgba(12, 19, 36, 0.68) 55%,
+    rgba(8, 13, 25, 0.8) 100%
+  );
+  backdrop-filter: blur(11px) saturate(132%);
+  -webkit-backdrop-filter: blur(11px) saturate(132%);
+  border-color: rgba(148, 163, 184, 0.2);
+  box-shadow:
+    10px 12px 26px -8px rgba(2, 6, 23, 0.86),
+    -5px -5px 14px rgba(56, 94, 150, 0.11),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 1px 0 0 rgba(255, 255, 255, 0.06),
+    inset 0 -1px 0 rgba(2, 6, 23, 0.6);
+}
+
+/* Recessed 3D Neumorphic Wells for Nested Metrics & Row Panels */
+.portal-glass-3d-canvas :is(.bg-\[\#070c17\], .bg-\[\#070b14\], .bg-\[\#090e1a\], .bg-\[\#080d18\]):is(.rounded-lg, .rounded-xl):not(input):not(select):not(textarea) {
+  background: rgba(8, 13, 26, 0.72);
+  border-color: rgba(148, 163, 184, 0.14);
+  box-shadow:
+    inset 3px 3px 8px rgba(2, 6, 23, 0.82),
+    inset -2px -2px 6px rgba(56, 88, 136, 0.12),
+    0 1px 0 rgba(255, 255, 255, 0.05);
+}
+
+/* Fast-Load Compositor Shimmer for Lazy Portal Skeletons */
+@keyframes glassSkeletonShimmer {
+  0% {
+    transform: translateX(-100%);
+  }
+  100% {
+    transform: translateX(100%);
+  }
+}
+
+.glass-neu-shimmer {
+  position: relative;
+  overflow: hidden;
+  background: rgba(18, 28, 49, 0.64);
+  border: 1px solid rgba(148, 163, 184, 0.12);
+  box-shadow:
+    inset 2px 2px 6px rgba(2, 6, 23, 0.65),
+    inset -1px -1px 4px rgba(56, 88, 136, 0.12);
+}
+
+.glass-neu-shimmer::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(148, 163, 184, 0.1) 50%,
+    transparent 100%
+  );
+  animation: glassSkeletonShimmer 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform;
 }
 
 /* Custom dark NOC scrollbar */
@@ -87,14 +351,14 @@
   height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #090d16;
+  background: #070b14;
 }
 ::-webkit-scrollbar-thumb {
-  background: #1e293b;
+  background: rgba(51, 65, 85, 0.72);
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #334155;
+  background: rgba(56, 189, 248, 0.45);
 }
 
 /* ============================================================================
@@ -102,27 +366,31 @@
    ============================================================================ */
 .neu-obsidian-canvas {
   background:
-    radial-gradient(circle at 12% 0%, rgba(34, 211, 238, 0.08), transparent 36%),
-    radial-gradient(circle at 88% 8%, rgba(56, 189, 248, 0.06), transparent 34%),
-    linear-gradient(165deg, #0b1120 0%, #070b14 55%, #090e1a 100%);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+    radial-gradient(circle at 12% 0%, rgba(34, 211, 238, 0.1), transparent 38%),
+    radial-gradient(circle at 88% 8%, rgba(56, 189, 248, 0.08), transparent 36%),
+    linear-gradient(165deg, rgba(16, 25, 46, 0.86) 0%, rgba(8, 13, 25, 0.9) 55%, rgba(10, 16, 30, 0.92) 100%);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  border: 1px solid rgba(148, 163, 184, 0.18);
   box-shadow:
-    14px 14px 32px rgba(2, 6, 23, 0.85),
-    -8px -8px 22px rgba(30, 41, 59, 0.24),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    14px 16px 34px rgba(2, 6, 23, 0.88),
+    -8px -8px 22px rgba(48, 82, 132, 0.18),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .neu-obsidian-frame {
-  background: linear-gradient(160deg, rgba(16, 24, 42, 0.86) 0%, rgba(9, 14, 26, 0.92) 100%);
-  border: 1px solid rgba(148, 163, 184, 0.14);
+  background: linear-gradient(155deg, rgba(22, 34, 58, 0.78) 0%, rgba(10, 16, 30, 0.86) 100%);
+  backdrop-filter: blur(12px) saturate(130%);
+  -webkit-backdrop-filter: blur(12px) saturate(130%);
+  border: 1px solid rgba(148, 163, 184, 0.18);
   box-shadow:
-    10px 10px 24px rgba(2, 6, 23, 0.78),
-    -6px -6px 16px rgba(30, 41, 59, 0.2),
-    inset 0 1px 0 rgba(255, 255, 255, 0.05);
+    10px 12px 26px rgba(2, 6, 23, 0.82),
+    -6px -6px 16px rgba(48, 82, 132, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.12);
 }
 
 .neu-obsidian-well {
-  background: #060a14;
+  background: rgba(6, 10, 20, 0.88);
   border: 1px solid rgba(51, 65, 85, 0.65);
   box-shadow:
     inset 4px 4px 10px rgba(2, 6, 23, 0.9),
@@ -139,56 +407,111 @@
 }
 
 .glass-noc-card {
-  background: linear-gradient(145deg, rgba(18, 28, 48, 0.62) 0%, rgba(10, 16, 30, 0.56) 100%);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid rgba(148, 163, 184, 0.16);
+  background: linear-gradient(145deg, rgba(24, 38, 66, 0.68) 0%, rgba(11, 18, 34, 0.64) 100%);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  border: 1px solid rgba(148, 163, 184, 0.2);
   box-shadow:
-    8px 8px 20px rgba(2, 6, 23, 0.62),
-    -4px -4px 12px rgba(30, 41, 59, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.07);
+    10px 12px 24px rgba(2, 6, 23, 0.72),
+    -5px -5px 14px rgba(52, 86, 138, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14),
+    inset 0 -1px 0 rgba(2, 6, 23, 0.55);
   transition: transform 160ms cubic-bezier(0.16, 1, 0.3, 1), border-color 160ms ease;
 }
 
 .glass-noc-card:hover {
-  border-color: rgba(56, 189, 248, 0.32);
+  border-color: rgba(56, 189, 248, 0.36);
 }
 
 .glass-noc-thead {
-  background: rgba(9, 14, 26, 0.86);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  background: rgba(9, 14, 26, 0.88);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border-bottom: 1px solid rgba(148, 163, 184, 0.2);
 }
 
 .glass-noc-btn {
-  background: linear-gradient(145deg, rgba(24, 36, 60, 0.72) 0%, rgba(13, 20, 36, 0.85) 100%);
-  border: 1px solid rgba(148, 163, 184, 0.18);
+  background: linear-gradient(145deg, rgba(28, 42, 70, 0.78) 0%, rgba(13, 20, 36, 0.88) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.22);
   box-shadow:
-    4px 4px 10px rgba(2, 6, 23, 0.65),
-    -2px -2px 6px rgba(51, 65, 85, 0.18),
-    inset 0 1px 0 rgba(255, 255, 255, 0.06);
+    5px 6px 14px rgba(2, 6, 23, 0.72),
+    -3px -3px 8px rgba(56, 94, 150, 0.15),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
   transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1), border-color 150ms ease, color 150ms ease;
 }
 
 .glass-noc-btn:hover:not(:disabled) {
-  border-color: rgba(34, 211, 238, 0.42);
+  border-color: rgba(34, 211, 238, 0.45);
   transform: translateY(-1px);
 }
 
 .glass-noc-btn:active:not(:disabled) {
-  transform: translateY(0);
+  transform: translateY(1px);
   box-shadow:
-    inset 3px 3px 8px rgba(2, 6, 23, 0.85),
+    inset 3px 3px 8px rgba(2, 6, 23, 0.88),
     inset -2px -2px 6px rgba(51, 65, 85, 0.2);
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .noc-card,
+  .glass-neu-3d-tile,
+  .glass-neu-btn,
+  .glass-neu-cta,
   .glass-noc-card,
-  .glass-noc-btn {
+  .glass-noc-btn,
+  .glass-neu-shimmer::after,
+  .orbital-node-float,
+  .orbital-star-twinkle,
+  .orbital-volumetric-rays {
     transition: none;
+    animation: none !important;
     transform: none !important;
   }
+}
+
+/* ============================================================================
+   3D Orbital Service Motion Showcase — Compositor-Only Ambient Keyframes
+   ============================================================================ */
+@keyframes orbitalLevitate {
+  0%, 100% {
+    transform: translateY(0px);
+  }
+  50% {
+    transform: translateY(-7px);
+  }
+}
+
+@keyframes orbitalTwinkle {
+  0%, 100% {
+    opacity: 0.22;
+  }
+  50% {
+    opacity: 0.92;
+  }
+}
+
+@keyframes orbitalRaysSpin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+.orbital-node-float {
+  animation: orbitalLevitate 4.8s ease-in-out infinite;
+  will-change: transform;
+}
+
+.orbital-star-twinkle {
+  animation: orbitalTwinkle 5.5s ease-in-out infinite;
+  will-change: opacity;
+}
+
+.orbital-volumetric-rays {
+  animation: orbitalRaysSpin 56s linear infinite;
+  will-change: transform;
 }
 
 /* ============================================================================

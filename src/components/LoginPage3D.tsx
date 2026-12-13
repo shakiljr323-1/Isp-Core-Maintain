@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { Suspense, useState } from 'react';
 import {
   AlertTriangle,
   Eye,
@@ -13,8 +13,11 @@ import {
   UserCheck,
 } from 'lucide-react';
 import { LoginBanner, TenantBrandPublic } from '../types';
-import { LoginTopology3D } from './LoginTopology3D';
 import { CarvedOtpInput, SoftGoldSplitCard } from './SoftGoldSplitCard';
+
+const LoginTopology3D = React.lazy(() =>
+  import('./LoginTopology3D').then((m) => ({ default: m.LoginTopology3D }))
+);
 
 interface LoginPage3DProps {
   needsMasterSetup: boolean;
@@ -114,9 +117,11 @@ export const LoginPage3D: React.FC<LoginPage3DProps> = ({
   }
 
   return (
-    <div className="relative flex min-h-screen w-full flex-col justify-between overflow-hidden bg-[#050a14] text-slate-100">
-      {/* Interactive 3D Optical Network Background */}
-      <LoginTopology3D />
+    <div className="portal-glass-3d-canvas relative flex min-h-screen w-full flex-col justify-between overflow-hidden text-slate-100">
+      {/* Interactive 3D Optical Network Background (Loaded asynchronously so Login Form paints instantly) */}
+      <Suspense fallback={null}>
+        <LoginTopology3D />
+      </Suspense>
 
       {/* Top HUD Bar */}
       <header className="relative z-10 flex items-center justify-between px-5 py-4 lg:px-8">

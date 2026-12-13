@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  BookOpen,
   Building2,
   Check,
   CheckCircle2,
@@ -40,6 +41,7 @@ import { SingleResellerSalesDesk } from './SingleResellerSalesDesk';
 import { DemoLeadsDesk } from './DemoLeadsDesk';
 import { ExpressMigrationWizard } from './ExpressMigrationWizard';
 import { MasterTenantLicensingBuilder } from './MasterTenantLicensingBuilder';
+import { MasterOwnerTutorialGuide } from './MasterOwnerTutorialGuide';
 import { PortalSecretsVaultPanel } from './PortalSecretsVaultPanel';
 import { SoftGoldSplitCard } from './SoftGoldSplitCard';
 import {
@@ -75,7 +77,8 @@ type OwnerTab =
   | 'whitelabel'
   | 'presentation'
   | 'growth-control'
-  | 'secrets-vault';
+  | 'secrets-vault'
+  | 'tutorial';
 
 const PLAN_PRESETS: Record<SaasPlan, { monthlyFeeBdt: number; maxOnuLimit: number; badge: string }> = {
   Starter: { monthlyFeeBdt: 18000, maxOnuLimit: 1000, badge: 'Up to 1,000 ONUs' },
@@ -647,7 +650,7 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
   // --- DEDICATED MASTER OWNER AUTH GATE ---
   if (!session) {
     return (
-      <div className="flex min-h-screen flex-col items-center justify-center bg-[#060912] px-4 py-12 text-slate-100">
+      <div className="portal-glass-3d-canvas flex min-h-screen flex-col items-center justify-center px-4 py-12 text-slate-100">
         <div className="w-full max-w-4xl">
           <SoftGoldSplitCard
             crestIcon={<Shield className="h-5 w-5" />}
@@ -747,12 +750,12 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
   }
 
   return (
-    <div className="min-h-screen bg-[#060912] text-slate-100">
+    <div className="portal-glass-3d-canvas min-h-screen text-slate-100">
       {/* Executive Vendor Header */}
-      <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#0b101d]/95 backdrop-blur">
+      <header className="glass-neu-topbar sticky top-0 z-30">
         <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-4 px-4 py-3.5 lg:px-6">
           <div className="flex items-center gap-3">
-            <div className="flex h-9 w-9 items-center justify-center rounded-lg border border-amber-500/35 bg-amber-500/10 text-amber-400">
+            <div className="glass-neu-emblem flex h-9 w-9 items-center justify-center rounded-xl border border-amber-500/40 bg-amber-500/15 text-amber-300">
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
@@ -795,6 +798,19 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
 
             <button
               type="button"
+              onClick={() => setActiveTab('tutorial')}
+              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                activeTab === 'tutorial'
+                  ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
+                  : 'border-slate-700 bg-slate-900 text-amber-300 hover:border-amber-400/50'
+              }`}
+            >
+              <BookOpen className="h-3.5 w-3.5" />
+              <span>Owner Tutorial</span>
+            </button>
+
+            <button
+              type="button"
               onClick={() => void loadOverview(session.token)}
               className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-500"
             >
@@ -829,6 +845,7 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
               { id: 'presentation', label: 'Company Services & Pitch Deck', icon: Presentation },
               { id: 'growth-control', label: 'Feature Switches & POP ROI', icon: Sliders },
               { id: 'secrets-vault', label: 'Secrets & Gateways', icon: KeyRound },
+              { id: 'tutorial', label: 'Owner Guide & Tutorial', icon: BookOpen },
             ] as const
           ).map((tab) => {
             const Icon = tab.icon;
@@ -2261,6 +2278,18 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
             token={session.token}
             mode="master-owner"
             onNotify={showNotice}
+          />
+        )}
+
+        {/* TAB 10: OWNER GUIDE & STEP-BY-STEP TUTORIAL */}
+        {activeTab === 'tutorial' && (
+          <MasterOwnerTutorialGuide
+            onNavigateTab={(tab) => setActiveTab(tab)}
+            onOpenShowcase={onOpenShowcase}
+            tenantCount={overview?.tenants.length || 0}
+            activeLicenseCount={
+              overview?.licenseKeys.filter((k) => !k.revoked).length || 0
+            }
           />
         )}
       </main>

@@ -14,6 +14,7 @@ import {
 import { CorporateTunnelLink, MikrotikRouter, TunnelProtocol } from '../types';
 import { formatDistanceMeters, haversineMeters } from '../utils/geo';
 import { MiniGpsMapPicker } from './MiniGpsMapPicker';
+import { L2VpnCliOrchestratorPanel } from './carrier-grade/L2VpnCliOrchestratorPanel';
 
 interface CorporateTunnelsPanelProps {
   tunnels: CorporateTunnelLink[];
@@ -291,6 +292,7 @@ export const CorporateTunnelsPanel: React.FC<CorporateTunnelsPanelProps> = ({
                   onChange={(e) => setTunnelProtocol(e.target.value as TunnelProtocol)}
                   className="w-full rounded-lg border border-slate-700 bg-[#090d16] px-3 py-2 text-xs text-slate-100"
                 >
+                  <option value="VXLAN">VXLAN (EVPN / L2 Overlay)</option>
                   <option value="EoIP">EoIP (MikroTik L2)</option>
                   <option value="L2TP">L2TP + IPSec</option>
                   <option value="VPLS/MPLS">VPLS / MPLS</option>
@@ -672,6 +674,9 @@ export const CorporateTunnelsPanel: React.FC<CorporateTunnelsPanelProps> = ({
           })}
         </div>
       </div>
+
+      {/* Point-to-Point L2VPN CLI Orchestrator (VXLAN / EoIP / MPLS VPLS) */}
+      <L2VpnCliOrchestratorPanel routers={routers} />
     </div>
   );
 };

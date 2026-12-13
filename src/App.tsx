@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertTriangle,
@@ -19,76 +19,88 @@ import {
   Wifi,
 } from 'lucide-react';
 import { AuthSession, ispApi, MasterOwnerSession, specializedOpsApi } from './api/client';
-import { AiNocAssistantWidget } from './components/AiNocAssistantWidget';
-import { BalanceTransferModal } from './components/BalanceTransferModal';
-import { BillAdjustModal } from './components/BillAdjustModal';
-import { BillingWebhookCenter } from './components/BillingWebhookCenter';
-import { BtrcComplianceModule } from './components/BtrcComplianceModule';
-import { CandidateInterviewPortal } from './components/CandidateInterviewPortal';
-import { CoreBngZoneManager } from './components/CoreBngZoneManager';
-import { CorporateSlaCertificateModal } from './components/CorporateSlaCertificateModal';
-import { CorporateTunnelsPanel } from './components/CorporateTunnelsPanel';
-import { EnterpriseModules } from './components/EnterpriseModules';
 import { ENTERPRISE_NAV_GROUPS, EnterpriseNavKey, EnterpriseSidebar } from './components/EnterpriseSidebar';
-import { ExpressMigrationWizard } from './components/ExpressMigrationWizard';
-import { GisFiberMap } from './components/GisFiberMap';
-import { GlobalQuickSearchDrawer } from './components/GlobalQuickSearchDrawer';
-import { HierarchicalRbacManager } from './components/HierarchicalRbacManager';
-import { InvoiceModal } from './components/InvoiceModal';
-import { IspFinanceErpModule } from './components/IspFinanceErpModule';
-import { LiveBandwidthChart } from './components/LiveBandwidthChart';
-import { LoginPage3D } from './components/LoginPage3D';
-import { MarketingCrmModule, MarketingSubTab } from './components/MarketingCrmModule';
-import { MasterOwnerPortal } from './components/MasterOwnerPortal';
-import { FreeAdvancedSuiteHub } from './components/FreeAdvancedSuiteHub';
-import { NationalBackboneConsole } from './components/NationalBackboneConsole';
-import { NationalMultiPopHub } from './components/NationalMultiPopHub';
-import { NetflowTrafficPanel } from './components/NetflowTrafficPanel';
-import { RevenueOmnichannelHub } from './components/RevenueOmnichannelHub';
-import { OfficeCctvArchiveModule } from './components/OfficeCctvArchiveModule';
-import { OltOnuMonitor } from './components/OltOnuMonitor';
-import { PaymentModal } from './components/PaymentModal';
-import { PopPowerPredictiveModule } from './components/PopPowerPredictiveModule';
-import { PopZoneSummaryMatrix } from './components/PopZoneSummaryMatrix';
-import { PortalLoginGate } from './components/PortalLoginGate';
-import { PortalSecretsVaultPanel } from './components/PortalSecretsVaultPanel';
-import { PowerOperationsSuite } from './components/PowerOperationsSuite';
-import { PppoeManager } from './components/PppoeManager';
-import { SipCallCenterAiPanel } from './components/SipCallCenterAiPanel';
-import { PublicNetworkStatusPage } from './components/PublicNetworkStatusPage';
-import { PublicSaasShowcasePage } from './components/PublicSaasShowcasePage';
-import { CompanyServicePresentation } from './components/CompanyServicePresentation';
-import { IspAcademyLabHub } from './components/IspAcademyLabHub';
-import { IspGrowthOperationsSuite } from './components/IspGrowthOperationsSuite';
-import { AdvancedCarrierSuite } from './components/AdvancedCarrierSuite';
-import { TelcoAdvancedOpsSuite } from './components/TelcoAdvancedOpsSuite';
-import { RecruitmentAdminDashboard } from './components/RecruitmentAdminDashboard';
-import { ResellerStaffPortal } from './components/ResellerStaffPortal';
-import { StaffErpPortal } from './components/StaffErpPortal';
-import { MikrotikRouterPoolManager } from './components/MikrotikRouterPoolManager';
-import { MultiRouterHealthGrid } from './components/MultiRouterHealthGrid';
-import { SubscriberDirectoryModule } from './components/SubscriberDirectoryModule';
-import { SubscriberModal } from './components/SubscriberModal';
-import { SystemSettingsPanel } from './components/SystemSettingsPanel';
-import type { SubscriberDirectoryDrilldown } from './utils/popSubscriberMetrics';
-import { ConnectionMixChart, OpticalLaserChart, RevenueCollectionChart } from './components/TelemetryCharts';
-import { TenantSuspendedLockScreen } from './components/TenantSuspendedLockScreen';
-import { ThreeTopologyVisualizer } from './components/ThreeTopologyVisualizer';
-import { TjBoxSpliceDiagramModal } from './components/TjBoxSpliceDiagramModal';
+import type { MarketingSubTab } from './components/MarketingCrmModule';
+import { PortalFastSkeleton } from './components/PortalFastSkeleton';
 import { TopBarPortalSwitcher } from './components/TopBarPortalSwitcher';
-import { Tr069RouterModal } from './components/Tr069RouterModal';
-import { UnconfiguredOnuBanner } from './components/UnconfiguredOnuBanner';
-import { WarehouseInventoryModule } from './components/WarehouseInventoryModule';
-import { WholesalePartnerPanel } from './components/WholesalePartnerPanel';
-import { CallCenterPortal } from './components/portals/CallCenterPortal';
-import { ClientMediaHub } from './components/ClientMediaHub';
-import { CorporateQuotationGenerator } from './components/CorporateQuotationGenerator';
-import { DarkFiberLeaseManager } from './components/DarkFiberLeaseManager';
-import { OnboardingWorkflowPanel } from './components/OnboardingWorkflowPanel';
-import { ExecutiveSlaAlertBanner, TicketEscalationMatrix } from './components/TicketEscalationMatrix';
-import { ClientPortal } from './components/portals/ClientPortal';
-import { EngineerPortal } from './components/portals/EngineerPortal';
-import { ResellerPortal } from './components/portals/ResellerPortal';
+import type { SubscriberDirectoryDrilldown } from './utils/popSubscriberMetrics';
+
+// Lazy-loaded portals, modules, visualizers & modals for ultra-fast initial screen loads
+const AiNocAssistantWidget = React.lazy(() => import('./components/AiNocAssistantWidget').then((m) => ({ default: m.AiNocAssistantWidget })));
+const BalanceTransferModal = React.lazy(() => import('./components/BalanceTransferModal').then((m) => ({ default: m.BalanceTransferModal })));
+const BillAdjustModal = React.lazy(() => import('./components/BillAdjustModal').then((m) => ({ default: m.BillAdjustModal })));
+const BillingWebhookCenter = React.lazy(() => import('./components/BillingWebhookCenter').then((m) => ({ default: m.BillingWebhookCenter })));
+const BtrcComplianceModule = React.lazy(() => import('./components/BtrcComplianceModule').then((m) => ({ default: m.BtrcComplianceModule })));
+const NatLogServerModule = React.lazy(() => import('./components/log-server/NatLogServerModule').then((m) => ({ default: m.NatLogServerModule })));
+const FirewallManagerModule = React.lazy(() => import('./components/firewall/FirewallManagerModule').then((m) => ({ default: m.FirewallManagerModule })));
+const PowerDnsRpzModule = React.lazy(() => import('./components/enterprise-noc/PowerDnsRpzModule').then((m) => ({ default: m.PowerDnsRpzModule })));
+const LibreQosMonitorModule = React.lazy(() => import('./components/enterprise-noc/LibreQosMonitorModule').then((m) => ({ default: m.LibreQosMonitorModule })));
+const RadiusCoaManagerModule = React.lazy(() => import('./components/carrier-grade/RadiusCoaManagerModule').then((m) => ({ default: m.RadiusCoaManagerModule })));
+const CapacityForecasterModule = React.lazy(() => import('./components/carrier-grade/CapacityForecasterModule').then((m) => ({ default: m.CapacityForecasterModule })));
+const CandidateInterviewPortal = React.lazy(() => import('./components/CandidateInterviewPortal').then((m) => ({ default: m.CandidateInterviewPortal })));
+const CoreBngZoneManager = React.lazy(() => import('./components/CoreBngZoneManager').then((m) => ({ default: m.CoreBngZoneManager })));
+const CorporateSlaCertificateModal = React.lazy(() => import('./components/CorporateSlaCertificateModal').then((m) => ({ default: m.CorporateSlaCertificateModal })));
+const CorporateTunnelsPanel = React.lazy(() => import('./components/CorporateTunnelsPanel').then((m) => ({ default: m.CorporateTunnelsPanel })));
+const EnterpriseModules = React.lazy(() => import('./components/EnterpriseModules').then((m) => ({ default: m.EnterpriseModules })));
+const ExpressMigrationWizard = React.lazy(() => import('./components/ExpressMigrationWizard').then((m) => ({ default: m.ExpressMigrationWizard })));
+const GisFiberMap = React.lazy(() => import('./components/GisFiberMap').then((m) => ({ default: m.GisFiberMap })));
+const GlobalQuickSearchDrawer = React.lazy(() => import('./components/GlobalQuickSearchDrawer').then((m) => ({ default: m.GlobalQuickSearchDrawer })));
+const HierarchicalRbacManager = React.lazy(() => import('./components/HierarchicalRbacManager').then((m) => ({ default: m.HierarchicalRbacManager })));
+const InvoiceModal = React.lazy(() => import('./components/InvoiceModal').then((m) => ({ default: m.InvoiceModal })));
+const IspFinanceErpModule = React.lazy(() => import('./components/IspFinanceErpModule').then((m) => ({ default: m.IspFinanceErpModule })));
+const LiveBandwidthChart = React.lazy(() => import('./components/LiveBandwidthChart').then((m) => ({ default: m.LiveBandwidthChart })));
+const LoginPage3D = React.lazy(() => import('./components/LoginPage3D').then((m) => ({ default: m.LoginPage3D })));
+const MarketingCrmModule = React.lazy(() => import('./components/MarketingCrmModule').then((m) => ({ default: m.MarketingCrmModule })));
+const MasterOwnerPortal = React.lazy(() => import('./components/MasterOwnerPortal').then((m) => ({ default: m.MasterOwnerPortal })));
+const FreeAdvancedSuiteHub = React.lazy(() => import('./components/FreeAdvancedSuiteHub').then((m) => ({ default: m.FreeAdvancedSuiteHub })));
+const NationalBackboneConsole = React.lazy(() => import('./components/NationalBackboneConsole').then((m) => ({ default: m.NationalBackboneConsole })));
+const NationalMultiPopHub = React.lazy(() => import('./components/NationalMultiPopHub').then((m) => ({ default: m.NationalMultiPopHub })));
+const NetflowTrafficPanel = React.lazy(() => import('./components/NetflowTrafficPanel').then((m) => ({ default: m.NetflowTrafficPanel })));
+const RevenueOmnichannelHub = React.lazy(() => import('./components/RevenueOmnichannelHub').then((m) => ({ default: m.RevenueOmnichannelHub })));
+const OfficeCctvArchiveModule = React.lazy(() => import('./components/OfficeCctvArchiveModule').then((m) => ({ default: m.OfficeCctvArchiveModule })));
+const OltOnuMonitor = React.lazy(() => import('./components/OltOnuMonitor').then((m) => ({ default: m.OltOnuMonitor })));
+const PaymentModal = React.lazy(() => import('./components/PaymentModal').then((m) => ({ default: m.PaymentModal })));
+const PopPowerPredictiveModule = React.lazy(() => import('./components/PopPowerPredictiveModule').then((m) => ({ default: m.PopPowerPredictiveModule })));
+const PopZoneSummaryMatrix = React.lazy(() => import('./components/PopZoneSummaryMatrix').then((m) => ({ default: m.PopZoneSummaryMatrix })));
+const PortalLoginGate = React.lazy(() => import('./components/PortalLoginGate').then((m) => ({ default: m.PortalLoginGate })));
+const PortalSecretsVaultPanel = React.lazy(() => import('./components/PortalSecretsVaultPanel').then((m) => ({ default: m.PortalSecretsVaultPanel })));
+const PowerOperationsSuite = React.lazy(() => import('./components/PowerOperationsSuite').then((m) => ({ default: m.PowerOperationsSuite })));
+const PppoeManager = React.lazy(() => import('./components/PppoeManager').then((m) => ({ default: m.PppoeManager })));
+const SipCallCenterAiPanel = React.lazy(() => import('./components/SipCallCenterAiPanel').then((m) => ({ default: m.SipCallCenterAiPanel })));
+const PublicNetworkStatusPage = React.lazy(() => import('./components/PublicNetworkStatusPage').then((m) => ({ default: m.PublicNetworkStatusPage })));
+const PublicSaasShowcasePage = React.lazy(() => import('./components/PublicSaasShowcasePage').then((m) => ({ default: m.PublicSaasShowcasePage })));
+const CompanyServicePresentation = React.lazy(() => import('./components/CompanyServicePresentation').then((m) => ({ default: m.CompanyServicePresentation })));
+const IspAcademyLabHub = React.lazy(() => import('./components/IspAcademyLabHub').then((m) => ({ default: m.IspAcademyLabHub })));
+const IspGrowthOperationsSuite = React.lazy(() => import('./components/IspGrowthOperationsSuite').then((m) => ({ default: m.IspGrowthOperationsSuite })));
+const AdvancedCarrierSuite = React.lazy(() => import('./components/AdvancedCarrierSuite').then((m) => ({ default: m.AdvancedCarrierSuite })));
+const TelcoAdvancedOpsSuite = React.lazy(() => import('./components/TelcoAdvancedOpsSuite').then((m) => ({ default: m.TelcoAdvancedOpsSuite })));
+const RecruitmentAdminDashboard = React.lazy(() => import('./components/RecruitmentAdminDashboard').then((m) => ({ default: m.RecruitmentAdminDashboard })));
+const ResellerStaffPortal = React.lazy(() => import('./components/ResellerStaffPortal').then((m) => ({ default: m.ResellerStaffPortal })));
+const StaffErpPortal = React.lazy(() => import('./components/StaffErpPortal').then((m) => ({ default: m.StaffErpPortal })));
+const MikrotikRouterPoolManager = React.lazy(() => import('./components/MikrotikRouterPoolManager').then((m) => ({ default: m.MikrotikRouterPoolManager })));
+const MultiRouterHealthGrid = React.lazy(() => import('./components/MultiRouterHealthGrid').then((m) => ({ default: m.MultiRouterHealthGrid })));
+const SubscriberDirectoryModule = React.lazy(() => import('./components/SubscriberDirectoryModule').then((m) => ({ default: m.SubscriberDirectoryModule })));
+const SubscriberModal = React.lazy(() => import('./components/SubscriberModal').then((m) => ({ default: m.SubscriberModal })));
+const SystemSettingsPanel = React.lazy(() => import('./components/SystemSettingsPanel').then((m) => ({ default: m.SystemSettingsPanel })));
+const ConnectionMixChart = React.lazy(() => import('./components/TelemetryCharts').then((m) => ({ default: m.ConnectionMixChart })));
+const OpticalLaserChart = React.lazy(() => import('./components/TelemetryCharts').then((m) => ({ default: m.OpticalLaserChart })));
+const RevenueCollectionChart = React.lazy(() => import('./components/TelemetryCharts').then((m) => ({ default: m.RevenueCollectionChart })));
+const TenantSuspendedLockScreen = React.lazy(() => import('./components/TenantSuspendedLockScreen').then((m) => ({ default: m.TenantSuspendedLockScreen })));
+const ThreeTopologyVisualizer = React.lazy(() => import('./components/ThreeTopologyVisualizer').then((m) => ({ default: m.ThreeTopologyVisualizer })));
+const TjBoxSpliceDiagramModal = React.lazy(() => import('./components/TjBoxSpliceDiagramModal').then((m) => ({ default: m.TjBoxSpliceDiagramModal })));
+const Tr069RouterModal = React.lazy(() => import('./components/Tr069RouterModal').then((m) => ({ default: m.Tr069RouterModal })));
+const WarehouseInventoryModule = React.lazy(() => import('./components/WarehouseInventoryModule').then((m) => ({ default: m.WarehouseInventoryModule })));
+const WholesalePartnerPanel = React.lazy(() => import('./components/WholesalePartnerPanel').then((m) => ({ default: m.WholesalePartnerPanel })));
+const CallCenterPortal = React.lazy(() => import('./components/portals/CallCenterPortal').then((m) => ({ default: m.CallCenterPortal })));
+const ClientMediaHub = React.lazy(() => import('./components/ClientMediaHub').then((m) => ({ default: m.ClientMediaHub })));
+const CorporateQuotationGenerator = React.lazy(() => import('./components/CorporateQuotationGenerator').then((m) => ({ default: m.CorporateQuotationGenerator })));
+const DarkFiberLeaseManager = React.lazy(() => import('./components/DarkFiberLeaseManager').then((m) => ({ default: m.DarkFiberLeaseManager })));
+const OnboardingWorkflowPanel = React.lazy(() => import('./components/OnboardingWorkflowPanel').then((m) => ({ default: m.OnboardingWorkflowPanel })));
+const ExecutiveSlaAlertBanner = React.lazy(() => import('./components/TicketEscalationMatrix').then((m) => ({ default: m.ExecutiveSlaAlertBanner })));
+const TicketEscalationMatrix = React.lazy(() => import('./components/TicketEscalationMatrix').then((m) => ({ default: m.TicketEscalationMatrix })));
+const ClientPortal = React.lazy(() => import('./components/portals/ClientPortal').then((m) => ({ default: m.ClientPortal })));
+const EngineerPortal = React.lazy(() => import('./components/portals/EngineerPortal').then((m) => ({ default: m.EngineerPortal })));
+const ResellerPortal = React.lazy(() => import('./components/portals/ResellerPortal').then((m) => ({ default: m.ResellerPortal })));
 import {
   BillingTransaction,
   ConnectionRequest,
@@ -335,7 +347,18 @@ export default function App() {
 
   useEffect(() => {
     void refreshAuthStatus();
-    void loadNocPreview();
+    // Defer heavy NOC preview payload on standalone public/login routes for faster initial screen paint
+    const pathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+    const isStandaloneEntry =
+      isPublicShowcasePath(pathname) ||
+      isMasterOwnerPath(pathname) ||
+      isPublicStatusPath(pathname) ||
+      isInterviewPath(pathname) ||
+      isStaffErpPath(pathname) ||
+      isLoginRootPath(pathname);
+    if (!isStandaloneEntry) {
+      void loadNocPreview();
+    }
 
     const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
     const demoToken = params?.get('demo')?.trim() || '';
@@ -971,11 +994,7 @@ export default function App() {
   // Render content for active role + selected sidebar key
   function renderMainContent() {
     if (!effectiveData) {
-      return (
-        <div className="noc-card rounded-xl p-12 text-center text-sm text-slate-400">
-          Loading ISP telemetry & optical topology...
-        </div>
-      );
+      return <PortalFastSkeleton label="Synchronizing live ISP telemetry & optical topology…" />;
     }
 
     // 0. Unified National Multi-POP Command Center
@@ -999,7 +1018,13 @@ export default function App() {
           staff={effectiveData.staff || []}
           popBulkLogs={effectiveData.popBulkLogs || []}
           massOutageAlerts={effectiveData.massOutageAlerts || []}
-          onOpenAutoOnu={() => setActiveNav('onu-discovery')}
+          onOpenAutoOnu={() => {
+            if (activeRole === 'reseller') {
+              setActiveNav('onu-discovery');
+            } else {
+              showNotice('Auto ONU Configure is exclusively available for Reseller, Sub-Reseller & MAC Users (/reseller portal).');
+            }
+          }}
           onRefresh={async () => {
             await handleRefresh();
           }}
@@ -1562,6 +1587,63 @@ export default function App() {
           onRefresh={async () => {
             handleRefresh();
           }}
+          onToast={showNotice}
+        />
+      );
+    }
+
+    if (activeNav === 'nat-log-server') {
+      return (
+        <NatLogServerModule
+          token={authToken}
+          companyName={activeTenantBrand?.companyName}
+          ispProfile={effectiveData.ispProfile}
+          actorName={session?.actorName || effectiveData.actorName}
+          onToast={showNotice}
+        />
+      );
+    }
+
+    if (activeNav === 'firewall-ddos-manager') {
+      return (
+        <FirewallManagerModule
+          token={authToken}
+          onToast={showNotice}
+        />
+      );
+    }
+
+    if (activeNav === 'powerdns-rpz') {
+      return (
+        <PowerDnsRpzModule
+          token={authToken}
+          onToast={showNotice}
+        />
+      );
+    }
+
+    if (activeNav === 'libreqos-qoe') {
+      return (
+        <LibreQosMonitorModule
+          token={authToken}
+          onToast={showNotice}
+        />
+      );
+    }
+
+    if (activeNav === 'radius-coa-manager') {
+      return (
+        <RadiusCoaManagerModule
+          token={authToken}
+          onToast={showNotice}
+        />
+      );
+    }
+
+    if (activeNav === 'capacity-forecaster') {
+      return (
+        <CapacityForecasterModule
+          token={authToken}
           onToast={showNotice}
         />
       );
@@ -2258,13 +2340,6 @@ export default function App() {
     if (activeNav === 'optical') {
       return (
         <div className="space-y-6">
-          <UnconfiguredOnuBanner
-            discoveredOnus={discoveredOnus}
-            packages={packages}
-            token={authToken || null}
-            onRefresh={handleRefresh}
-            onRequireAuth={() => handleOpenAuth(activeRole)}
-          />
           <OltOnuMonitor
             olts={olts}
             splitters={splitters}
@@ -2502,18 +2577,9 @@ export default function App() {
     // 10. Default Master / NOC / Engineer Overview Dashboard
     return (
       <div className="space-y-6">
-        {/* Zero-Touch Auto-Discover Unconfigured ONUs Banner */}
-        <UnconfiguredOnuBanner
-          discoveredOnus={discoveredOnus}
-          packages={packages}
-          token={authToken || null}
-          onRefresh={handleRefresh}
-          onRequireAuth={() => handleOpenAuth(activeRole)}
-        />
-
         {/* Top KPI Strip */}
         <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-6">
-          <div className="noc-card rounded-xl p-4">
+          <div className="glass-neu-3d-tile rounded-2xl p-4">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>Total Users</span>
               <Users className="h-4 w-4 text-cyan-400" />
@@ -2524,7 +2590,7 @@ export default function App() {
             <div className="mt-1 text-[11px] text-slate-400">PPPoE, Static & Corp</div>
           </div>
 
-          <div className="noc-card rounded-xl p-4">
+          <div className="glass-neu-3d-tile rounded-2xl p-4">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>Online PPPoE</span>
               <Wifi className="h-4 w-4 text-emerald-400" />
@@ -2535,7 +2601,7 @@ export default function App() {
             <div className="mt-1 text-[11px] text-emerald-400">RADIUS Verified</div>
           </div>
 
-          <div className="noc-card rounded-xl p-4">
+          <div className="glass-neu-3d-tile rounded-2xl p-4">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>LOS / Fiber Alerts</span>
               <AlertTriangle className="h-4 w-4 text-rose-400" />
@@ -2546,7 +2612,7 @@ export default function App() {
             <div className="mt-1 text-[11px] text-slate-400">Open Tickets: {openTicketsCount}</div>
           </div>
 
-          <div className="noc-card rounded-xl p-4">
+          <div className="glass-neu-3d-tile rounded-2xl p-4">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>Today Collection</span>
               <CreditCard className="h-4 w-4 text-pink-400" />
@@ -2557,7 +2623,7 @@ export default function App() {
             <div className="mt-1 text-[11px] text-slate-400">bKash / Nagad / Rocket</div>
           </div>
 
-          <div className="noc-card rounded-xl p-4">
+          <div className="glass-neu-3d-tile rounded-2xl p-4">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>Monthly Run-Rate</span>
               <Activity className="h-4 w-4 text-amber-400" />
@@ -2568,7 +2634,7 @@ export default function App() {
             <div className="mt-1 text-[11px] text-amber-400">{totalDueCount} due invoices</div>
           </div>
 
-          <div className="noc-card rounded-xl p-4">
+          <div className="glass-neu-3d-tile rounded-2xl p-4">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>Server Health</span>
               <Cpu className="h-4 w-4 text-emerald-400" />
@@ -2637,7 +2703,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveNav('topology')}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:border-cyan-500/40"
+                className="glass-neu-btn inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold text-slate-200"
               >
                 <Network className="h-3.5 w-3.5 text-cyan-400" />
                 <span>3D Fiber Map</span>
@@ -2645,7 +2711,7 @@ export default function App() {
               <button
                 type="button"
                 onClick={() => setActiveNav('mikrotik-router-pool')}
-                className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-3 py-2 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20"
+                className="glass-neu-btn inline-flex items-center justify-center gap-1.5 rounded-xl border-cyan-500/40 px-3 py-2 text-xs font-semibold text-cyan-300"
               >
                 <Server className="h-3.5 w-3.5" />
                 <span>Router Pool</span>
@@ -2680,24 +2746,26 @@ export default function App() {
           onRequireAuth={() => handleOpenAuth(activeRole)}
         />
 
-        {/* 3D Interactive Topology + GIS Fiber Map Preview */}
-        <ThreeTopologyVisualizer
-          routers={routers}
-          olts={olts}
-          splitters={splitters}
-          subscribers={subscribers}
-          authToken={authToken}
-          focusedSubscriberId={focusedSubId}
-          onInspectOnu={(sub: Subscriber) => {
-            setFocusedSubId(sub.id);
-            setFocusedSplitterId(sub.splitterId);
-          }}
-          onLocateInGis={(splitterId: string, subId?: string) => {
-            setFocusedSplitterId(splitterId);
-            if (subId) setFocusedSubId(subId);
-            setActiveNav('topology');
-          }}
-        />
+        {/* 3D Interactive Topology + GIS Fiber Map Preview (Independent Suspense so Dashboard paints instantly) */}
+        <Suspense fallback={<PortalFastSkeleton label="Streaming 3D Optical Topology…" />}>
+          <ThreeTopologyVisualizer
+            routers={routers}
+            olts={olts}
+            splitters={splitters}
+            subscribers={subscribers}
+            authToken={authToken}
+            focusedSubscriberId={focusedSubId}
+            onInspectOnu={(sub: Subscriber) => {
+              setFocusedSubId(sub.id);
+              setFocusedSplitterId(sub.splitterId);
+            }}
+            onLocateInGis={(splitterId: string, subId?: string) => {
+              setFocusedSplitterId(splitterId);
+              if (subId) setFocusedSubId(subId);
+              setActiveNav('topology');
+            }}
+          />
+        </Suspense>
 
         {/* Quick Action Bar + Connection Mix & Revenue */}
         <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
@@ -2737,7 +2805,7 @@ export default function App() {
                       setEngineerEditOnly(false);
                       setSubscriberModalOpen(true);
                     }}
-                    className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-600 px-3 py-2 text-xs font-semibold text-white hover:bg-cyan-500"
+                    className="glass-neu-cta inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-br from-cyan-500 to-sky-600 px-3.5 py-2 text-xs font-semibold text-white"
                   >
                     <UserPlus className="h-3.5 w-3.5" />
                     <span>Add Subscriber</span>
@@ -2755,7 +2823,7 @@ export default function App() {
                     setAdjustUserId('');
                     setAdjustModalOpen(true);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:border-cyan-500/40"
+                  className="glass-neu-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-200"
                 >
                   <SlidersHorizontal className="h-3.5 w-3.5 text-amber-400" />
                   <span>Adjust Bill</span>
@@ -2769,7 +2837,7 @@ export default function App() {
                     }
                     setTransferModalOpen(true);
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:border-cyan-500/40"
+                  className="glass-neu-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-200"
                 >
                     <ArrowLeftRight className="h-3.5 w-3.5 text-cyan-400" />
                     <span>Transfer Balance</span>
@@ -2789,157 +2857,173 @@ export default function App() {
   // Hidden Software Company Owner Portal (/master-owner) — strictly isolated from tenant nav
   if (isMasterOwnerRoute) {
     return (
-      <MasterOwnerPortal
-        session={masterOwnerSession}
-        onSessionChange={setMasterOwnerSession}
-        onBrandUpdated={(brand) => {
-          setActiveTenantBrand(brand);
-          void loadNocPreview();
-        }}
-        onPreviewTenantPortal={(targetRole, brand) => {
-          setActiveTenantBrand(brand);
-          setIsMasterOwnerRoute(false);
-          setActiveRole(targetRole);
-          setActiveNav(defaultNavForRole(targetRole));
-          pushPortalUrl(targetRole);
-          void loadNocPreview();
-        }}
-        onOpenShowcase={() => {
-          setIsMasterOwnerRoute(false);
-          pushCustomPath('/');
-          setIsPublicShowcaseRoute(true);
-        }}
-      />
+      <Suspense fallback={<PortalFastSkeleton fullScreen label="Opening Master Owner Portal…" />}>
+        <MasterOwnerPortal
+          session={masterOwnerSession}
+          onSessionChange={setMasterOwnerSession}
+          onBrandUpdated={(brand) => {
+            setActiveTenantBrand(brand);
+            void loadNocPreview();
+          }}
+          onPreviewTenantPortal={(targetRole, brand) => {
+            setActiveTenantBrand(brand);
+            setIsMasterOwnerRoute(false);
+            setActiveRole(targetRole);
+            setActiveNav(defaultNavForRole(targetRole));
+            pushPortalUrl(targetRole);
+            void loadNocPreview();
+          }}
+          onOpenShowcase={() => {
+            setIsMasterOwnerRoute(false);
+            pushCustomPath('/');
+            setIsPublicShowcaseRoute(true);
+          }}
+        />
+      </Suspense>
     );
   }
 
   // Flagship Enterprise Telecom SaaS Landing & Home Page at / (and /showcase, /pricing)
   if (isPublicShowcaseRoute) {
     return (
-      <PublicSaasShowcasePage
-        onOpenPortalLogin={() => {
-          pushCustomPath('/login');
-          setIsPublicShowcaseRoute(false);
-        }}
-        onOpenPublicStatus={() => {
-          pushCustomPath('/status');
-          setIsPublicShowcaseRoute(false);
-          setIsPublicStatusRoute(true);
-        }}
-        onOpenMasterOwner={() => {
-          pushCustomPath('/master-owner');
-          setIsPublicShowcaseRoute(false);
-          setIsMasterOwnerRoute(true);
-        }}
-        onOpenStaffErp={() => {
-          pushCustomPath('/staff-erp');
-          setIsPublicShowcaseRoute(false);
-          setIsStaffErpRoute(true);
-        }}
-        onLaunchDemoSession={(demoSession) => {
-          setSession(demoSession);
-          if (demoSession.role === 'system' || demoSession.role === 'admin') {
-            setSuperAdminToken(demoSession.token);
-          }
-          setIsPublicShowcaseRoute(false);
-          setActiveRole(demoSession.role);
-          setActiveNav(defaultNavForRole(demoSession.role));
-          pushPortalUrl(demoSession.role, demoSession.userId);
-          showNotice(
-            `Launched 48-hour live sandbox as ${demoSession.actorName} (${PORTAL_META[demoSession.role].path}).`
-          );
-          void loadWorkspace(demoSession);
-        }}
-      />
+      <Suspense fallback={<PortalFastSkeleton fullScreen label="Loading ISP Platform Showcase…" />}>
+        <PublicSaasShowcasePage
+          onOpenPortalLogin={() => {
+            pushCustomPath('/login');
+            setIsPublicShowcaseRoute(false);
+          }}
+          onOpenPublicStatus={() => {
+            pushCustomPath('/status');
+            setIsPublicShowcaseRoute(false);
+            setIsPublicStatusRoute(true);
+          }}
+          onOpenMasterOwner={() => {
+            pushCustomPath('/master-owner');
+            setIsPublicShowcaseRoute(false);
+            setIsMasterOwnerRoute(true);
+          }}
+          onOpenStaffErp={() => {
+            pushCustomPath('/staff-erp');
+            setIsPublicShowcaseRoute(false);
+            setIsStaffErpRoute(true);
+          }}
+          onLaunchDemoSession={(demoSession) => {
+            setSession(demoSession);
+            if (demoSession.role === 'system' || demoSession.role === 'admin') {
+              setSuperAdminToken(demoSession.token);
+            }
+            setIsPublicShowcaseRoute(false);
+            setActiveRole(demoSession.role);
+            setActiveNav(defaultNavForRole(demoSession.role));
+            pushPortalUrl(demoSession.role, demoSession.userId);
+            showNotice(
+              `Launched 48-hour live sandbox as ${demoSession.actorName} (${PORTAL_META[demoSession.role].path}).`
+            );
+            void loadWorkspace(demoSession);
+          }}
+        />
+      </Suspense>
     );
   }
 
   // Standalone ISP Internal Operations, HR, WebAttendance & CBAS Sequential Approval ERP at /staff-erp
   if (isStaffErpRoute) {
     return (
-      <StaffErpPortal
-        token={authToken || null}
-        embedded={false}
-        onBackHome={() => {
-          pushCustomPath('/');
-          setIsStaffErpRoute(false);
-          setIsPublicShowcaseRoute(true);
-        }}
-        onOpenPortalLogin={() => {
-          pushCustomPath('/login');
-          setIsStaffErpRoute(false);
-        }}
-        onOpenMasterOwner={() => {
-          pushCustomPath('/master-owner');
-          setIsStaffErpRoute(false);
-          setIsMasterOwnerRoute(true);
-        }}
-        onNotify={showNotice}
-      />
+      <Suspense fallback={<PortalFastSkeleton fullScreen label="Loading Staff ERP & CBAS Console…" />}>
+        <StaffErpPortal
+          token={authToken || null}
+          embedded={false}
+          onBackHome={() => {
+            pushCustomPath('/');
+            setIsStaffErpRoute(false);
+            setIsPublicShowcaseRoute(true);
+          }}
+          onOpenPortalLogin={() => {
+            pushCustomPath('/login');
+            setIsStaffErpRoute(false);
+          }}
+          onOpenMasterOwner={() => {
+            pushCustomPath('/master-owner');
+            setIsStaffErpRoute(false);
+            setIsMasterOwnerRoute(true);
+          }}
+          onNotify={showNotice}
+        />
+      </Suspense>
     );
   }
 
   // Non-destructive Subscription Lock Screen when active tenant license is Suspended
   if (resolvedTenantBrand && resolvedTenantBrand.licenseStatus === 'Suspended') {
-    return <TenantSuspendedLockScreen tenant={resolvedTenantBrand} />;
+    return (
+      <Suspense fallback={<PortalFastSkeleton fullScreen label="Verifying license status…" />}>
+        <TenantSuspendedLockScreen tenant={resolvedTenantBrand} />
+      </Suspense>
+    );
   }
 
   // Candidate Technical Interview & Multi-Stage Assessment Portal at /interview
   if (isInterviewRoute) {
     return (
-      <CandidateInterviewPortal
-        onBackToLogin={() => {
-          pushCustomPath('/login');
-          setIsInterviewRoute(false);
-        }}
-      />
+      <Suspense fallback={<PortalFastSkeleton fullScreen label="Opening Assessment Portal…" />}>
+        <CandidateInterviewPortal
+          onBackToLogin={() => {
+            pushCustomPath('/login');
+            setIsInterviewRoute(false);
+          }}
+        />
+      </Suspense>
     );
   }
 
   // Zero-Login Public Live Network Status Page at /status
   if (isPublicStatusRoute) {
     return (
-      <PublicNetworkStatusPage
-        standalone={true}
-        onBackToLogin={() => {
-          pushCustomPath('/login');
-          setIsPublicStatusRoute(false);
-        }}
-        onNotify={showNotice}
-      />
+      <Suspense fallback={<PortalFastSkeleton fullScreen label="Checking Live POP Status…" />}>
+        <PublicNetworkStatusPage
+          standalone={true}
+          onBackToLogin={() => {
+            pushCustomPath('/login');
+            setIsPublicStatusRoute(false);
+          }}
+          onNotify={showNotice}
+        />
+      </Suspense>
     );
   }
 
   // Full-Screen 3D Optical Network Visual Login Page at /login (and tenant portal routes when unauthenticated)
   if (!session) {
     return (
-      <LoginPage3D
-        needsMasterSetup={authStatus.needsMasterSetup}
-        loginBanner={portalMeta?.loginBanner || effectiveData?.loginBanner}
-        activeTenant={resolvedTenantBrand}
-        error={authError}
-        requires2fa={authRequires2fa}
-        busy={authBusy}
-        onLogin={handleStaffLogin}
-        onSetupMaster={handleSetupMaster}
-        onOpenPublicStatus={() => {
-          pushCustomPath('/status');
-          setIsPublicStatusRoute(true);
-        }}
-        onOpenInterview={() => {
-          pushCustomPath('/interview');
-          setIsInterviewRoute(true);
-        }}
-        onOpenShowcase={() => {
-          pushCustomPath('/');
-          setIsPublicShowcaseRoute(true);
-        }}
-      />
+      <Suspense fallback={<PortalFastSkeleton fullScreen label="Loading Secure Portal Login…" />}>
+        <LoginPage3D
+          needsMasterSetup={authStatus.needsMasterSetup}
+          loginBanner={portalMeta?.loginBanner || effectiveData?.loginBanner}
+          activeTenant={resolvedTenantBrand}
+          error={authError}
+          requires2fa={authRequires2fa}
+          busy={authBusy}
+          onLogin={handleStaffLogin}
+          onSetupMaster={handleSetupMaster}
+          onOpenPublicStatus={() => {
+            pushCustomPath('/status');
+            setIsPublicStatusRoute(true);
+          }}
+          onOpenInterview={() => {
+            pushCustomPath('/interview');
+            setIsInterviewRoute(true);
+          }}
+          onOpenShowcase={() => {
+            pushCustomPath('/');
+            setIsPublicShowcaseRoute(true);
+          }}
+        />
+      </Suspense>
     );
   }
 
   return (
-    <div className="flex min-h-screen bg-[#090d16] text-slate-100">
+    <div className="portal-glass-3d-canvas flex min-h-screen text-slate-100">
       <EnterpriseSidebar
         activeRole={activeRole}
         activeNav={activeNav}
@@ -3100,211 +3184,248 @@ export default function App() {
           )}
 
           {activeRole === 'system' && activeNav !== 'sla-escalation' && effectiveData?.tickets && (
-            <ExecutiveSlaAlertBanner
-              tickets={effectiveData.tickets}
-              onOpenMatrix={() => setActiveNav('sla-escalation')}
-            />
+            <Suspense fallback={null}>
+              <ExecutiveSlaAlertBanner
+                tickets={effectiveData.tickets}
+                onOpenMatrix={() => setActiveNav('sla-escalation')}
+              />
+            </Suspense>
           )}
 
-          {renderMainContent()}
+          <Suspense fallback={<PortalFastSkeleton label={`Loading ${activeNavItem?.label || 'module'}…`} />}>
+            {renderMainContent()}
+          </Suspense>
         </main>
       </div>
 
-      {/* Authentication & Route Login Gate */}
-      <PortalLoginGate
-        open={authModalOpen}
-        portal={loginPortal}
-        needsMasterSetup={authStatus.needsMasterSetup}
-        loginBanner={portalMeta?.loginBanner || effectiveData?.loginBanner}
-        activeTenant={resolvedTenantBrand}
-        onSelectPortal={setLoginPortal}
-        onStaffLogin={handleStaffLogin}
-        onClientLogin={handleClientLogin}
-        onSetupMaster={handleSetupMaster}
-        onEnterPreview={(targetPortal) => {
-          setAuthModalOpen(false);
-          void handleSwitchPortal(targetPortal);
-        }}
-        onClose={() => setAuthModalOpen(false)}
-        error={authError}
-        requires2fa={authRequires2fa}
-        busy={authBusy}
-      />
+      {/* On-Demand Lazy Modals — zero JS/render overhead until opened */}
+      {authModalOpen && (
+        <Suspense fallback={null}>
+          <PortalLoginGate
+            open={authModalOpen}
+            portal={loginPortal}
+            needsMasterSetup={authStatus.needsMasterSetup}
+            loginBanner={portalMeta?.loginBanner || effectiveData?.loginBanner}
+            activeTenant={resolvedTenantBrand}
+            onSelectPortal={setLoginPortal}
+            onStaffLogin={handleStaffLogin}
+            onClientLogin={handleClientLogin}
+            onSetupMaster={handleSetupMaster}
+            onEnterPreview={(targetPortal) => {
+              setAuthModalOpen(false);
+              void handleSwitchPortal(targetPortal);
+            }}
+            onClose={() => setAuthModalOpen(false)}
+            error={authError}
+            requires2fa={authRequires2fa}
+            busy={authBusy}
+          />
+        </Suspense>
+      )}
 
-      {/* Online bKash / Nagad / Rocket Payment Modal */}
-      <PaymentModal
-        open={paymentModalOpen}
-        initialUserId={paymentUserId}
-        onClose={() => setPaymentModalOpen(false)}
-        onSuccess={() => {
-          showNotice('Payment applied and MikroTik line synchronized.');
-          handleRefresh();
-        }}
-      />
+      {paymentModalOpen && (
+        <Suspense fallback={null}>
+          <PaymentModal
+            open={paymentModalOpen}
+            initialUserId={paymentUserId}
+            onClose={() => setPaymentModalOpen(false)}
+            onSuccess={() => {
+              showNotice('Payment applied and MikroTik line synchronized.');
+              handleRefresh();
+            }}
+          />
+        </Suspense>
+      )}
 
-      {/* Create / Edit Subscriber Modal */}
-      <SubscriberModal
-        open={subscriberModalOpen}
-        token={authToken}
-        routers={routers}
-        olts={olts}
-        splitters={splitters}
-        subscribers={subscribers}
-        packages={packages}
-        prefillRequest={prefillRequest}
-        editingSubscriber={editingSubscriber}
-        engineerOnly={engineerEditOnly}
-        onClose={() => {
-          setSubscriberModalOpen(false);
-          setEditingSubscriber(null);
-          setPrefillRequest(null);
-        }}
-        onSaved={(msg) => {
-          showNotice(msg);
-          handleRefresh();
-        }}
-        onPreviewSave={handlePreviewAddSubscriber}
-      />
+      {subscriberModalOpen && (
+        <Suspense fallback={null}>
+          <SubscriberModal
+            open={subscriberModalOpen}
+            token={authToken}
+            routers={routers}
+            olts={olts}
+            splitters={splitters}
+            subscribers={subscribers}
+            packages={packages}
+            prefillRequest={prefillRequest}
+            editingSubscriber={editingSubscriber}
+            engineerOnly={engineerEditOnly}
+            onClose={() => {
+              setSubscriberModalOpen(false);
+              setEditingSubscriber(null);
+              setPrefillRequest(null);
+            }}
+            onSaved={(msg) => {
+              showNotice(msg);
+              handleRefresh();
+            }}
+            onPreviewSave={handlePreviewAddSubscriber}
+          />
+        </Suspense>
+      )}
 
-      {/* Manual Bill Adjustment Modal */}
-      <BillAdjustModal
-        open={adjustModalOpen}
-        token={authToken}
-        subscribers={subscribers}
-        initialUserId={adjustUserId}
-        onClose={() => setAdjustModalOpen(false)}
-        onAdjusted={(msg) => {
-          showNotice(msg);
-          handleRefresh();
-        }}
-      />
+      {adjustModalOpen && (
+        <Suspense fallback={null}>
+          <BillAdjustModal
+            open={adjustModalOpen}
+            token={authToken}
+            subscribers={subscribers}
+            initialUserId={adjustUserId}
+            onClose={() => setAdjustModalOpen(false)}
+            onAdjusted={(msg) => {
+              showNotice(msg);
+              handleRefresh();
+            }}
+          />
+        </Suspense>
+      )}
 
-      {/* Balance Transfer Modal */}
-      <BalanceTransferModal
-        open={transferModalOpen}
-        token={authToken}
-        role={session?.role || activeRole}
-        actorId={effectiveData?.actorId || ''}
-        systemWalletBalance={effectiveData?.systemWalletBalance ?? 0}
-        staff={staff}
-        subscribers={subscribers}
-        onClose={() => setTransferModalOpen(false)}
-        onTransferred={(msg) => {
-          showNotice(msg);
-          handleRefresh();
-        }}
-      />
+      {transferModalOpen && (
+        <Suspense fallback={null}>
+          <BalanceTransferModal
+            open={transferModalOpen}
+            token={authToken}
+            role={session?.role || activeRole}
+            actorId={effectiveData?.actorId || ''}
+            systemWalletBalance={effectiveData?.systemWalletBalance ?? 0}
+            staff={staff}
+            subscribers={subscribers}
+            onClose={() => setTransferModalOpen(false)}
+            onTransferred={(msg) => {
+              showNotice(msg);
+              handleRefresh();
+            }}
+          />
+        </Suspense>
+      )}
 
-      {/* Printable Invoice & Receipt PDF Modal */}
-      <InvoiceModal
-        open={Boolean(invoiceTarget)}
-        subscriber={invoiceTarget?.sub}
-        transaction={invoiceTarget?.tx}
-        allTransactions={transactions}
-        ispProfile={ispProfile}
-        resellerBrand={
-          activeRole === 'reseller' && effectiveData?.reseller
-            ? {
-                brandName: effectiveData.reseller.resellerBrandName || effectiveData.reseller.fullName,
-                phone: effectiveData.reseller.phone,
-                senderId: effectiveData.reseller.smsSenderId,
-                zone: effectiveData.reseller.zone,
-              }
-            : null
-        }
-        onClose={() => setInvoiceTarget(null)}
-      />
+      {Boolean(invoiceTarget) && (
+        <Suspense fallback={null}>
+          <InvoiceModal
+            open={Boolean(invoiceTarget)}
+            subscriber={invoiceTarget?.sub}
+            transaction={invoiceTarget?.tx}
+            allTransactions={transactions}
+            ispProfile={ispProfile}
+            resellerBrand={
+              activeRole === 'reseller' && effectiveData?.reseller
+                ? {
+                    brandName: effectiveData.reseller.resellerBrandName || effectiveData.reseller.fullName,
+                    phone: effectiveData.reseller.phone,
+                    senderId: effectiveData.reseller.smsSenderId,
+                    zone: effectiveData.reseller.zone,
+                  }
+                : null
+            }
+            onClose={() => setInvoiceTarget(null)}
+          />
+        </Suspense>
+      )}
 
-      {/* Global Quick Search & 1-Click Customer Action Drawer (Ctrl+K) */}
-      <GlobalQuickSearchDrawer
-        open={quickSearchOpen}
-        onClose={() => setQuickSearchOpen(false)}
-        role={activeRole}
-        token={authToken}
-        subscribers={subscribers}
-        olts={olts}
-        splitters={splitters}
-        transactions={transactions}
-        onRefresh={handleRefresh}
-        onNotify={showNotice}
-        onOpenPayBill={(uid) => {
-          setPaymentUserId(uid);
-          setPaymentModalOpen(true);
-        }}
-        onOpenAdjustBill={(uid) => {
-          setAdjustUserId(uid);
-          setAdjustModalOpen(true);
-        }}
-        onOpenInvoice={(sub, tx) => setInvoiceTarget({ sub, tx })}
-        onLocateInGis={(sub) => {
-          setFocusedSubId(sub.id);
-          setFocusedSplitterId(sub.splitterId);
-          setActiveNav('topology');
-        }}
-        onEditSubscriber={(sub) => {
-          setEditingSubscriber(sub);
-          setPrefillRequest(null);
-          setEngineerEditOnly(activeRole === 'engineer');
-          setSubscriberModalOpen(true);
-        }}
-        onRequireAuth={() => handleOpenAuth(activeRole)}
-      />
+      {quickSearchOpen && (
+        <Suspense fallback={null}>
+          <GlobalQuickSearchDrawer
+            open={quickSearchOpen}
+            onClose={() => setQuickSearchOpen(false)}
+            role={activeRole}
+            token={authToken}
+            subscribers={subscribers}
+            olts={olts}
+            splitters={splitters}
+            transactions={transactions}
+            onRefresh={handleRefresh}
+            onNotify={showNotice}
+            onOpenPayBill={(uid) => {
+              setPaymentUserId(uid);
+              setPaymentModalOpen(true);
+            }}
+            onOpenAdjustBill={(uid) => {
+              setAdjustUserId(uid);
+              setAdjustModalOpen(true);
+            }}
+            onOpenInvoice={(sub, tx) => setInvoiceTarget({ sub, tx })}
+            onLocateInGis={(sub) => {
+              setFocusedSubId(sub.id);
+              setFocusedSplitterId(sub.splitterId);
+              setActiveNav('topology');
+            }}
+            onEditSubscriber={(sub) => {
+              setEditingSubscriber(sub);
+              setPrefillRequest(null);
+              setEngineerEditOnly(activeRole === 'engineer');
+              setSubscriberModalOpen(true);
+            }}
+            onRequireAuth={() => handleOpenAuth(activeRole)}
+          />
+        </Suspense>
+      )}
 
-      {/* TR-069 / ACS Remote Customer Wi-Fi Router Manager */}
-      <Tr069RouterModal
-        open={Boolean(tr069UserId)}
-        userId={tr069UserId}
-        subscriber={
-          tr069UserId
-            ? subscribers.find((s) => s.userId.toUpperCase() === tr069UserId.toUpperCase()) || null
-            : null
-        }
-        initialRouter={
-          tr069UserId
-            ? tr069Routers.find((r) => r.userId.toUpperCase() === tr069UserId.toUpperCase()) || null
-            : null
-        }
-        token={authToken || null}
-        onClose={() => setTr069UserId(null)}
-        onRequireAuth={() => handleOpenAuth(activeRole)}
-        onUpdated={handleRefresh}
-      />
+      {Boolean(tr069UserId) && (
+        <Suspense fallback={null}>
+          <Tr069RouterModal
+            open={Boolean(tr069UserId)}
+            userId={tr069UserId}
+            subscriber={
+              tr069UserId
+                ? subscribers.find((s) => s.userId.toUpperCase() === tr069UserId.toUpperCase()) || null
+                : null
+            }
+            initialRouter={
+              tr069UserId
+                ? tr069Routers.find((r) => r.userId.toUpperCase() === tr069UserId.toUpperCase()) || null
+                : null
+            }
+            token={authToken || null}
+            onClose={() => setTr069UserId(null)}
+            onRequireAuth={() => handleOpenAuth(activeRole)}
+            onUpdated={handleRefresh}
+          />
+        </Suspense>
+      )}
 
-      {/* Interactive FTTx TJ Box Visual TIA-598 Splice Diagram */}
-      <TjBoxSpliceDiagramModal
-        open={Boolean(tjSpliceAsset)}
-        asset={
-          tjSpliceAsset
-            ? fieldAssets.find((a) => a.id === tjSpliceAsset.id) || tjSpliceAsset
-            : null
-        }
-        splitters={splitters}
-        token={authToken || null}
-        onClose={() => setTjSpliceAsset(null)}
-        onRequireAuth={() => handleOpenAuth(activeRole)}
-        onSaved={() => {
-          showNotice('Saved TIA-598 TJ Box splice tray mapping.');
-          handleRefresh();
-        }}
-      />
+      {Boolean(tjSpliceAsset) && (
+        <Suspense fallback={null}>
+          <TjBoxSpliceDiagramModal
+            open={Boolean(tjSpliceAsset)}
+            asset={
+              tjSpliceAsset
+                ? fieldAssets.find((a) => a.id === tjSpliceAsset.id) || tjSpliceAsset
+                : null
+            }
+            splitters={splitters}
+            token={authToken || null}
+            onClose={() => setTjSpliceAsset(null)}
+            onRequireAuth={() => handleOpenAuth(activeRole)}
+            onSaved={() => {
+              showNotice('Saved TIA-598 TJ Box splice tray mapping.');
+              handleRefresh();
+            }}
+          />
+        </Suspense>
+      )}
 
-      {/* Corporate 99.9% SLA Uptime Certificate Generator & Printable PDF */}
-      <CorporateSlaCertificateModal
-        open={slaModalOpen}
-        companyName={activeTenantBrand?.companyName || ispProfile?.companyName || 'BDHUB Communications'}
-        corporateTunnels={corporateTunnels}
-        subscribers={subscribers}
-        initialClientKey={slaClientKey}
-        onClose={() => setSlaModalOpen(false)}
-      />
+      {slaModalOpen && (
+        <Suspense fallback={null}>
+          <CorporateSlaCertificateModal
+            open={slaModalOpen}
+            companyName={activeTenantBrand?.companyName || ispProfile?.companyName || 'BDHUB Communications'}
+            corporateTunnels={corporateTunnels}
+            subscribers={subscribers}
+            initialClientKey={slaClientKey}
+            onClose={() => setSlaModalOpen(false)}
+          />
+        </Suspense>
+      )}
 
       {/* Floating AI NOC Assistant (Available on /head, /noc, /system, /engr) */}
       {activeRole !== 'client' && activeRole !== 'marketing' && !isMasterOwnerRoute && (
-        <AiNocAssistantWidget
-          token={authToken || null}
-          companyName={activeTenantBrand?.companyName || ispProfile?.companyName || 'NOC Operations'}
-          onRequireAuth={() => handleOpenAuth(activeRole)}
-        />
+        <Suspense fallback={null}>
+          <AiNocAssistantWidget
+            token={authToken || null}
+            companyName={activeTenantBrand?.companyName || ispProfile?.companyName || 'NOC Operations'}
+            onRequireAuth={() => handleOpenAuth(activeRole)}
+          />
+        </Suspense>
       )}
     </div>
   );

@@ -116,8 +116,21 @@ export const PowerOperationsSuite: React.FC<PowerOperationsSuiteProps> = ({
     return true;
   }
 
-  // 1. AUTO ONU DISCOVERY & ZERO-TOUCH PROVISIONING
+  // 1. AUTO ONU DISCOVERY & ZERO-TOUCH PROVISIONING (RESELLER / SUB-RESELLER / MAC ONLY)
   if (activeNav === 'onu-discovery') {
+    if (role !== 'reseller') {
+      return (
+        <div className="noc-card rounded-xl p-6 text-center space-y-2">
+          <Cpu className="mx-auto h-7 w-7 text-cyan-400" />
+          <h2 className="font-display text-sm font-bold text-slate-100">
+            Auto ONU Configure — Reseller, Sub-Reseller &amp; MAC User Exclusive
+          </h2>
+          <p className="mx-auto max-w-md text-xs text-slate-400">
+            Per ISP access policy, Zero-Touch Auto-ONU Configuration is strictly restricted to Reseller, Sub-Reseller, and MAC User portals (/reseller).
+          </p>
+        </div>
+      );
+    }
     return (
       <div className="space-y-5">
         <div className="noc-card rounded-xl p-6 space-y-5">
@@ -295,21 +308,17 @@ export const PowerOperationsSuite: React.FC<PowerOperationsSuiteProps> = ({
                       VLAN {onu.suggestedVlanId} · {onu.estimatedOltToSplitterMeters}m
                     </td>
                     <td className="py-3 text-right">
-                      {role === 'system' || role === 'admin' ? (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setProvisioningOnu(onu);
-                            setProvSplitterId(onu.suggestedSplitterId);
-                          }}
-                          className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-500"
-                        >
-                          <Zap className="h-3 w-3" />
-                          <span>Provision Now</span>
-                        </button>
-                      ) : (
-                        <span className="text-[11px] text-slate-500">Admin Approval Required</span>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setProvisioningOnu(onu);
+                          setProvSplitterId(onu.suggestedSplitterId);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 px-3 py-1.5 text-[11px] font-bold text-white hover:bg-emerald-500"
+                      >
+                        <Zap className="h-3 w-3" />
+                        <span>Provision Now</span>
+                      </button>
                     </td>
                   </tr>
                 ))}

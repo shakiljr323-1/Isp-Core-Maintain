@@ -23,6 +23,7 @@ import fttxGisFiberMapImg from '../assets/images/fttx_gis_fiber_map_179657364971
 import mikrotikCoreRackImg from '../assets/images/mikrotik_core_rack_1796573649567.jpg';
 import { AuthSession, ispApi } from '../api/client';
 import { GlassyHomeNavbar } from './GlassyHomeNavbar';
+import { OrbitalServiceShowcase } from './OrbitalServiceShowcase';
 import { EvasiveSubmitButton, SoftGoldSplitCard } from './SoftGoldSplitCard';
 import {
   DemoAccessRequest,
@@ -640,7 +641,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-[#060912] text-slate-200 flex items-center justify-center p-6">
+      <div className="portal-glass-3d-canvas min-h-screen text-slate-200 flex items-center justify-center p-6">
         <div className="text-center space-y-3">
           <div className="mx-auto h-8 w-8 rounded-full border-2 border-amber-400/25 border-t-amber-400 animate-spin" />
           <p className="text-xs text-slate-400">Loading Telecom OSS/BSS Platform...</p>
@@ -651,7 +652,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
 
   if (!enabled) {
     return (
-      <div className="min-h-screen bg-[#060912] text-slate-100 flex items-center justify-center p-6">
+      <div className="portal-glass-3d-canvas min-h-screen text-slate-100 flex items-center justify-center p-6">
         <div className="max-w-md w-full rounded-2xl border border-slate-800 bg-[#0c111e] p-8 text-center space-y-5">
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl border border-amber-400/35 bg-amber-400/10 text-amber-300">
             <Lock className="h-5 w-5" />
@@ -678,7 +679,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
   }
 
   return (
-    <div className="min-h-screen bg-[#060912] text-slate-100 selection:bg-amber-400/30 selection:text-amber-100">
+    <div className="portal-glass-3d-canvas min-h-screen text-slate-100 selection:bg-amber-400/30 selection:text-amber-100">
       {/* Floating Glassmorphism Pill Navbar (Home Page Only) */}
       <GlassyHomeNavbar
         vendorCompany={vendorCompany}
@@ -829,6 +830,16 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
           </div>
         </div>
       </section>
+
+      {/* Flagship Interactive 3D Orbital Service Motion Showcase */}
+      <OrbitalServiceShowcase
+        vendorCompany={vendorCompany}
+        onSelectService={(service, prefillNote) => openDemoModalWithService(service, prefillNote)}
+        onJumpToPricing={() => {
+          const el = document.getElementById('modular-services');
+          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        }}
+      />
 
       {/* Section 2: Why Choose Us Over Legacy ISP Software */}
       <section id="comparison" className="scroll-mt-24 border-b border-slate-800/80 bg-[#080d19]">

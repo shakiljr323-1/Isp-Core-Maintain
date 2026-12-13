@@ -67,6 +67,51 @@ import {
   VALID_OLT_VENDORS,
 } from './server/oltEmsSeed.ts';
 import {
+  ensureNatLogState,
+  executeThreeStepNatTrace,
+  getNatStorageHealth,
+  queryLiveNatLogs,
+  testNatCollectorBridge,
+  updateNatCollectorConfig,
+} from './server/natLogEngine.ts';
+import {
+  addBlacklistEntry,
+  appendFirewallAuditLog,
+  deleteFirewallDevice,
+  extendBlacklistEntry,
+  getFirewallOverview,
+  ingestSignedSyslogThreat,
+  saveFirewallDevice,
+  simulateIncomingThreatEvent,
+  testFirewallBridge,
+  testFirewallDeviceConnection,
+  unblockBlacklistEntry,
+  updateDeviceDdosShield,
+  updateFirewallBridgeConfig,
+} from './server/firewallEngine.ts';
+import {
+  addRpzDomains,
+  deleteRpzDomain,
+  getLibreQosOverview,
+  getPowerDnsOverview,
+  probeLibreQosNode,
+  setSubscriberDnsTier,
+  toggleRpzDomain,
+  updateLibreQosNode,
+} from './server/enterpriseNocEngine.ts';
+import {
+  buildCapacityForecastPayload,
+  getRadiusCoaOverview,
+  getResellerZtpOverview,
+  recordZtpProvisioningRun,
+  revertCoaTurboBoost,
+  setSubscriberWalledGardenCoa,
+  triggerCoaTurboBoost,
+  updateWalledGardenCoaConfig,
+  type CoaPresetKey,
+  type ZtpPartnerTier,
+} from './server/carrierGradeEngine.ts';
+import {
   ALL_STAFF_PERMISSIONS,
   buildDefaultTjSplices,
   buildDefaultTr069Router,
@@ -1513,6 +1558,9 @@ async function startServer() {
         resellerLinemen: (db.resellerLinemen || [])
           .filter((l) => l.resellerId === me?.id)
           .map(sanitizeLineman),
+        discoveredOnus: (db.discoveredOnus || []).filter(
+          (d) => allowedOltIds.size === 0 || allowedOltIds.has(d.oltId)
+        ),
         activeTenant: getActiveTenantBrand(db),
       });
       return;
@@ -5461,11 +5509,18 @@ async function startServer() {
     res.json({ action, affected, message: `Bulk ${action} completed for ${affected} subscriber(s).` });
   });
 
-  // --- AUTO ONU DISCOVERY & ZERO-TOUCH PROVISIONING ---
-  app.post('/api/olts/scan-unconfigured', requireAuth(['system', 'admin', 'engineer']), (_req, res) => {
+  // --- AUTO ONU DISCOVERY & ZERO-TOUCH PROVISIONING (RESELLER / SUB-RESELLER / MAC USERS ONLY) ---
+  app.post('/api/olts/scan-unconfigured', requireAuth(['reseller']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
-    const olt = db.olts[Math.floor(Math.random() * db.olts.length)] || db.olts[0];
-    const splitter = db.splitters.find((sp) => sp.oltId === olt.id) || db.splitters[0];
+    const me = db.staff.find((s) => s.id === req.session!.actorId);
+    const olt =
+      (me?.assignedOltId ? db.olts.find((o) => o.id === me.assignedOltId) : undefined) ||
+      db.olts[Math.floor(Math.random() * db.olts.length)] ||
+      db.olts[0];
+    const splitter =
+      db.splitters.find((sp) => (me?.assignedSplitterIds || []).includes(sp.id)) ||
+      db.splitters.find((sp) => sp.oltId === olt.id) ||
+      db.splitters[0];
     const hex = () => Math.floor(16 + Math.random() * 230).toString(16).toUpperCase();
     const newOnu: DiscoveredOnu = {
       id: `onu-disc-${Date.now()}`,
@@ -5474,11 +5529,11 @@ async function startServer() {
       vendorModel: `${olt.vendor} GPON-1GE Auto`,
       oltId: olt.id,
       oltName: olt.name,
-      ponPort: `PON 0/${1 + (db.discoveredOnus.length % olt.totalPonPorts)}`,
+      ponPort: `PON 0/${1 + ((db.discoveredOnus || []).length % Math.max(1, olt.totalPonPorts))}`,
       detectedRxDbm: Number((-17.5 - Math.random() * 4.5).toFixed(2)),
       estimatedOltToSplitterMeters: Math.round((splitter?.trunkDistanceKm ?? 1.2) * 1000),
       suggestedSplitterId: splitter?.id || db.splitters[0].id,
-      suggestedVlanId: 101 + (db.subscribers.length % 10),
+      suggestedVlanId: me?.vlanId || 2110 + (db.subscribers.length % 10),
       detectedAt: new Date().toISOString(),
     };
     db.discoveredOnus = [newOnu, ...(db.discoveredOnus || [])].slice(0, 15);
@@ -5486,8 +5541,9 @@ async function startServer() {
     res.json({ discovered: newOnu, list: db.discoveredOnus });
   });
 
-  app.post('/api/olts/discovered/:id/provision', requireAuth(['system', 'admin', 'engineer']), async (req: AuthenticatedRequest, res) => {
+  app.post('/api/olts/discovered/:id/provision', requireAuth(['reseller']), async (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
+    const me = db.staff.find((s) => s.id === req.session!.actorId);
     const discIdx = (db.discoveredOnus || []).findIndex((d) => d.id === req.params.id);
     if (discIdx === -1) {
       res.status(404).json({ error: 'Discovered ONU not found or already provisioned.' });
@@ -5500,6 +5556,8 @@ async function startServer() {
     const customVlan = Number(req.body?.vlanId);
     if (Number.isFinite(customVlan) && customVlan >= 2 && customVlan <= 4094) {
       disc.suggestedVlanId = Math.round(customVlan);
+    } else if (me?.vlanId) {
+      disc.suggestedVlanId = me.vlanId;
     }
     const pkg = db.packages.find((p) => p.id === req.body?.packageId) || db.packages[2] || db.packages[0];
     const targetSplitterId = String(req.body?.splitterId || disc.suggestedSplitterId || db.splitters[0]?.id || '');
@@ -5511,7 +5569,10 @@ async function startServer() {
     const splitter = assignment.splitter;
     const assignedPort = assignment.port;
     const olt = db.olts.find((o) => o.id === splitter.oltId) || db.olts[0];
-    const router = db.routers.find((r) => r.id === olt.uplinkRouterId) || db.routers[0];
+    const router =
+      (me?.assignedRouterId ? db.routers.find((r) => r.id === me.assignedRouterId) : undefined) ||
+      db.routers.find((r) => r.id === olt.uplinkRouterId) ||
+      db.routers[0];
 
     const maxNumeric = db.subscribers.reduce((max, s) => {
       const m = s.userId.match(/FC-(\d+)/i);
@@ -5557,7 +5618,8 @@ async function startServer() {
       splitterToOnuMeters: dropMeters,
       fiberDistanceKm: Number(((oltToSpl + dropMeters) / 1000).toFixed(2)),
       opticalHealth: classifyOpticalHealth(disc.detectedRxDbm),
-      popId: db.popStations[0]?.id,
+      popId: me?.popId || db.popStations[0]?.id,
+      resellerId: req.session!.actorId,
       interfaceName: 'sfp-plus1-OLT',
       latitude: Number((splitter.latitude + 0.0012).toFixed(6)),
       longitude: Number((splitter.longitude + 0.0012).toFixed(6)),
@@ -7401,10 +7463,15 @@ async function startServer() {
         }
       }
 
+      const rawChannel24 = typeof req.body?.channel24 === 'string' ? req.body.channel24.trim().slice(0, 16) : '';
+      const rawChannel5 = typeof req.body?.channel5 === 'string' ? req.body.channel5.trim().slice(0, 16) : '';
+
       router.ssid24 = ssid24;
       router.ssid5 = ssid5;
       router.wifiPassword = wifiPassword;
       router.wifiEnabled = wifiEnabled;
+      if (rawChannel24) router.channel24 = rawChannel24;
+      if (rawChannel5) router.channel5 = rawChannel5;
       router.lastInformAt = new Date().toISOString();
 
       let pppoeUpdated = false;
@@ -7469,6 +7536,49 @@ async function startServer() {
       res.json({
         router,
         message: `CWMP Reboot RPC dispatched to ${router.manufacturer} ${router.model} (${router.serialNumber}).`,
+      });
+    }
+  );
+
+  app.post(
+    '/api/tr069/:userId/factory-reset',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const targetUid = String(req.params.userId || '').trim().toUpperCase();
+      const router = getOrBootstrapTr069(db, targetUid);
+      if (!router) {
+        res.status(404).json({ error: 'Subscriber CPE not found in TR-069 ACS.' });
+        return;
+      }
+      const now = new Date().toISOString();
+      router.ssid24 = `${router.manufacturer.split(' ')[0]}_2.4G_${router.userId.slice(-4)}`;
+      router.ssid5 = `${router.manufacturer.split(' ')[0]}_5G_${router.userId.slice(-4)}`;
+      router.channel24 = 'Auto';
+      router.channel5 = 'Auto';
+      router.wifiEnabled = true;
+      router.uptimeSeconds = 2;
+      router.lastRebootAt = now;
+      router.lastInformAt = now;
+      router.connectedDevices = [];
+      if (Array.isArray(db.auditLogs)) {
+        db.auditLogs.unshift({
+          id: `aud-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+          actorId: req.session!.actorId,
+          actorName: req.session!.actorName,
+          actorCode: req.session!.employeeCode || 'NOC',
+          actorRole: req.session!.role === 'master-owner' ? 'system' : req.session!.role,
+          category: 'Network / PPPoE',
+          action: 'TR-069 CPE Factory Reset',
+          target: router.userId,
+          summary: `${req.session!.actorName} issued CWMP FactoryReset RPC to ${router.manufacturer} ${router.model} (${router.serialNumber}).`,
+          createdAt: now,
+        });
+      }
+      saveDatabase(db);
+      res.json({
+        router,
+        message: `CWMP FactoryReset RPC completed for ${router.serialNumber}. Router restored to default SSIDs & Auto channels.`,
       });
     }
   );
@@ -9886,6 +9996,7 @@ async function startServer() {
     'pubg-sg': { label: 'PUBG Mobile Asia (Singapore)', host: 'sg-game.pubgmobile.com', baseRttMs: 39.2, asn: 'AS45102', carrier: 'Alibaba / SG Gaming Route' },
     'valorant-sg': { label: 'Valorant Riot Direct (SG)', host: 'sg-riot.valorant.net', baseRttMs: 38.0, asn: 'AS6507', carrier: 'Riot Direct SG Peering' },
     'freefire-sg': { label: 'Free Fire Garena (SG)', host: 'sg.garena.com', baseRttMs: 41.4, asn: 'AS138997', carrier: 'Garena SG Peering' },
+    'mumbai-ix': { label: 'Mumbai IX / Equinix MB2 (IN)', host: 'mb2.mumbai-ix.net', baseRttMs: 44.6, asn: 'AS55836', carrier: 'India Terrestrial / IIG' },
     'cf-dac': { label: 'Cloudflare 1.1.1.1 (Dhaka Anycast)', host: '1.1.1.1', baseRttMs: 3.2, asn: 'AS13335', carrier: 'Cloudflare DAC' },
     'google-dns': { label: 'Google DNS 8.8.8.8', host: '8.8.8.8', baseRttMs: 35.8, asn: 'AS15169', carrier: 'IIG Transit' },
   };
@@ -10090,11 +10201,31 @@ async function startServer() {
       const lockedPopId = resolveLockedPopId(db, session);
       const popId = lockedPopId || String(req.body?.popId || db.popStations[0]?.id || 'pop-mirpur-01').trim();
       const targetKey = String(req.body?.targetKey || 'bdix').trim().toLowerCase();
+      const customTargetRaw = typeof req.body?.customTarget === 'string' ? req.body.customTarget.trim() : '';
       const probeRaw = String(req.body?.probeType || 'traceroute').trim().toLowerCase();
       const probeType: LookingGlassProbeResult['probeType'] =
-        probeRaw === 'ping' || probeRaw === 'bgp' ? probeRaw : 'traceroute';
+        probeRaw === 'ping' || probeRaw === 'bgp' || probeRaw === 'mtr' ? probeRaw : 'traceroute';
 
-      const target = LOOKING_GLASS_TARGETS[targetKey];
+      let target = LOOKING_GLASS_TARGETS[targetKey];
+      if (customTargetRaw) {
+        const ipv4Re = /^(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)$/;
+        const hostRe = /^(?=.{4,120}$)(?:[a-zA-Z0-9](?:[a-zA-Z0-9-]{0,61}[a-zA-Z0-9])?\.)+[a-zA-Z]{2,24}$/;
+        const isPrivateIp =
+          /^(10\.|127\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[0-1])\.|0\.|255\.)/.test(customTargetRaw) ||
+          customTargetRaw.toLowerCase() === 'localhost' ||
+          customTargetRaw.toLowerCase().endsWith('.local');
+        if ((!ipv4Re.test(customTargetRaw) && !hostRe.test(customTargetRaw)) || isPrivateIp) {
+          res.status(400).json({ error: 'Enter a valid public IPv4 address or hostname (private/loopback targets blocked).' });
+          return;
+        }
+        target = {
+          label: `Custom Target (${customTargetRaw})`,
+          host: customTargetRaw,
+          baseRttMs: 38.4,
+          asn: 'AS15169',
+          carrier: 'IIG International Route',
+        };
+      }
       if (!target) {
         res.status(400).json({ error: 'Invalid Looking Glass target selected.' });
         return;
@@ -10105,8 +10236,9 @@ async function startServer() {
         upstreams.find((u) => (u.circuitType === 'Primary IIG' || u.circuitType === 'Backup IIG') && u.status === 'Active') ||
         upstreams[0];
 
+      const isLocal = !customTargetRaw && (targetKey === 'bdix' || targetKey === 'ggc' || targetKey === 'meta' || targetKey === 'cf-dac');
       const geoPenalty = pop?.city === 'Dhaka' ? 0 : pop?.city === 'Chattogram' ? 5.4 : 7.8;
-      const iigPenalty = targetKey === 'bdix' || targetKey === 'ggc' || targetKey === 'meta' || targetKey === 'cf-dac'
+      const iigPenalty = isLocal
         ? 0
         : activeIig?.circuitType === 'Backup IIG'
           ? 3.8
@@ -10117,9 +10249,8 @@ async function startServer() {
       const maxRttMs = Number((avgRttMs + 1.8).toFixed(1));
 
       const popRouter = db.routers.find((r) => r.popId === pop?.id) || db.routers[0];
-      const isLocal = targetKey === 'bdix' || targetKey === 'ggc' || targetKey === 'meta' || targetKey === 'cf-dac';
 
-      const hops: LookingGlassProbeResult['hops'] = [
+      const rawHops: LookingGlassProbeResult['hops'] = [
         {
           hop: 1,
           router: popRouter?.identity || 'POP-ACCESS-NAS',
@@ -10154,25 +10285,43 @@ async function startServer() {
               },
               {
                 hop: 4,
-                router: 'smw5-submarine-sg-pop.equinix.net',
-                ip: '202.166.198.14',
-                rttMs: Number((avgRttMs - 2.1).toFixed(1)),
-                asn: 'AS6453',
+                router:
+                  targetKey === 'mumbai-ix'
+                    ? 'kolkata-mumbai-terrestrial-gw.airtel.in'
+                    : 'smw5-submarine-sg-pop.equinix.net',
+                ip: targetKey === 'mumbai-ix' ? '182.79.224.18' : '202.166.198.14',
+                rttMs: Number(Math.max(4.5, avgRttMs - 2.1).toFixed(1)),
+                asn: targetKey === 'mumbai-ix' ? 'AS9498' : 'AS6453',
               },
               {
                 hop: 5,
                 router: target.host,
-                ip: targetKey === 'google-dns' ? '8.8.8.8' : '43.225.192.20',
+                ip:
+                  customTargetRaw && /^\d+\.\d+\.\d+\.\d+$/.test(customTargetRaw)
+                    ? customTargetRaw
+                    : targetKey === 'google-dns'
+                      ? '8.8.8.8'
+                      : targetKey === 'mumbai-ix'
+                        ? '103.77.108.15'
+                        : '43.225.192.20',
                 rttMs: avgRttMs,
                 asn: target.asn,
               },
             ]),
       ];
 
+      const hops = rawHops.map((h, idx) => {
+        const bestMs = Number(Math.max(0.4, h.rttMs - (0.3 + idx * 0.15)).toFixed(1));
+        const worstMs = Number((h.rttMs + (0.6 + idx * 0.35)).toFixed(1));
+        const stDevMs = Number(((worstMs - bestMs) / 3.2).toFixed(1));
+        const lossPct = idx === 3 && !isLocal ? 0.5 : 0;
+        return { ...h, sent: 20, lossPct, bestMs, worstMs, stDevMs };
+      });
+
       const result: LookingGlassProbeResult = {
         popId: pop?.id || 'pop-mirpur-01',
         popName: pop ? `${pop.code} · ${pop.name}` : 'Dhaka Core POP',
-        targetKey,
+        targetKey: customTargetRaw ? 'custom' : targetKey,
         targetLabel: target.label,
         targetHost: target.host,
         probeType,
@@ -10183,7 +10332,7 @@ async function startServer() {
         activeUpstream: isLocal ? 'BDIX / Local Cache Peering' : `${activeIig.providerName} (${activeIig.asNumber})`,
         asPath: isLocal
           ? `139921 -> ${target.asn.replace('AS', '')} (Local Pref 300)`
-          : `139921 -> ${activeIig.asNumber.replace('AS', '')} -> 6453 -> ${target.asn.replace('AS', '')} (Local Pref ${activeIig.bgpLocalPref})`,
+          : `139921 -> ${activeIig.asNumber.replace('AS', '')} -> ${targetKey === 'mumbai-ix' ? '9498' : '6453'} -> ${target.asn.replace('AS', '')} (Local Pref ${activeIig.bgpLocalPref})`,
         hops,
         executedAt: new Date().toISOString(),
       };
@@ -20119,11 +20268,832 @@ async function startServer() {
     }
   );
 
+  // --- NAT LOG SERVER & CYBER CRIME IP TRACER (BTRC / THANA COMPLIANCE) ---
+  app.get(
+    '/api/log-server/overview',
+    requireAuth(['system', 'admin', 'noc']),
+    (_req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const state = ensureNatLogState(db);
+      const health = getNatStorageHealth(db);
+      res.json({
+        health,
+        config: state.config,
+        presets: state.presets,
+        ispProfile: db.ispProfile,
+      });
+    }
+  );
+
+  app.get(
+    '/api/log-server/logs',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const result = queryLiveNatLogs(db, {
+        search: typeof req.query.search === 'string' ? req.query.search : undefined,
+        protocol: typeof req.query.protocol === 'string' ? req.query.protocol : undefined,
+        publicIp: typeof req.query.publicIp === 'string' ? req.query.publicIp : undefined,
+        page: Number(req.query.page || 1),
+        pageSize: Number(req.query.pageSize || 12),
+      });
+      res.json(result);
+    }
+  );
+
+  app.post(
+    '/api/log-server/trace',
+    requireAuth(['system', 'admin', 'noc']),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const db = loadDatabase();
+        const body = req.body || {};
+        const result = await executeThreeStepNatTrace(db, {
+          incidentTimestampUtc: String(body.incidentTimestampUtc || ''),
+          timezoneUsed: body.timezoneUsed === 'UTC' ? 'UTC' : 'Asia/Dhaka',
+          toleranceMinutes: Number(body.toleranceMinutes || 5),
+          publicIp: String(body.publicIp || ''),
+          sourcePort: Number(body.sourcePort || 0),
+          destinationIp: body.destinationIp ? String(body.destinationIp) : undefined,
+          caseReference: body.caseReference ? String(body.caseReference).slice(0, 80) : undefined,
+          requestingAgency: body.requestingAgency ? String(body.requestingAgency).slice(0, 120) : undefined,
+        });
+
+        // Write compliance audit entry for official IP tracing accountability
+        if (Array.isArray(db.auditLogs)) {
+          db.auditLogs.unshift({
+            id: `aud-${Date.now()}`,
+            actorId: req.session!.actorId,
+            actorName: req.session!.actorName,
+            actorCode: req.session!.employeeCode || 'NOC',
+            actorRole: req.session!.role === 'master-owner' ? 'system' : req.session!.role,
+            category: 'Network / PPPoE',
+            action: 'Law Enforcement NAT IP Trace',
+            target: `${result.query.publicIp}:${result.query.sourcePort}`,
+            summary: result.matched
+              ? `Matched ${result.query.publicIp}:${result.query.sourcePort} -> Private ${result.step1NatHit?.privateIp} -> PPPoE ${result.step2RadacctSession?.pppoeUsername} (${result.step3CustomerProfile?.fullName || 'N/A'}) [${result.reportRefNo}].`
+              : `No NAT log hit for ${result.query.publicIp}:${result.query.sourcePort} within ±${result.searchedWindow.toleranceMinutes}m window.`,
+            createdAt: new Date().toISOString(),
+          });
+          saveDatabase(db);
+        }
+
+        res.json({ result });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Unable to execute NAT IP trace.',
+        });
+      }
+    }
+  );
+
+  app.put(
+    '/api/log-server/config',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      try {
+        const db = loadDatabase();
+        const body = req.body || {};
+        const config = updateNatCollectorConfig(db, {
+          collectorUrl: typeof body.collectorUrl === 'string' ? body.collectorUrl : undefined,
+          regenerateApiKey: Boolean(body.regenerateApiKey),
+          retentionDays: body.retentionDays === 365 ? 365 : body.retentionDays === 180 ? 180 : undefined,
+          udpPort: body.udpPort !== undefined ? Number(body.udpPort) : undefined,
+          localCollectorIp: typeof body.localCollectorIp === 'string' ? body.localCollectorIp : undefined,
+          clientSubnet: typeof body.clientSubnet === 'string' ? body.clientSubnet : undefined,
+          publicNatIp: typeof body.publicNatIp === 'string' ? body.publicNatIp : undefined,
+          routerOsVersion: body.routerOsVersion === 'v6' ? 'v6' : body.routerOsVersion === 'v7' ? 'v7' : undefined,
+        });
+        const health = getNatStorageHealth(db);
+        res.json({
+          config,
+          health,
+          message: body.regenerateApiKey
+            ? 'Generated a fresh Collector Bridge API Key. Update your local syslog-bridge.js script.'
+            : 'Saved NAT Log Collector & RouterOS settings.',
+        });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Failed to update collector settings.',
+        });
+      }
+    }
+  );
+
+  app.post(
+    '/api/log-server/test-bridge',
+    requireAuth(['system', 'admin', 'noc']),
+    async (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const overrideUrl = typeof req.body?.collectorUrl === 'string' ? req.body.collectorUrl : undefined;
+      const test = await testNatCollectorBridge(db, overrideUrl);
+      const health = getNatStorageHealth(db);
+      res.json({ test, health });
+    }
+  );
+
+  // --- UNIVERSAL MULTI-VENDOR FIREWALL & DDOS PROTECTION MANAGER ---
+  app.get(
+    '/api/firewall/overview',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const deviceId = typeof req.query.deviceId === 'string' ? req.query.deviceId : 'ALL';
+      res.json(getFirewallOverview(deviceId));
+    }
+  );
+
+  app.post(
+    '/api/firewall/devices',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      try {
+        const body = req.body || {};
+        const device = saveFirewallDevice({
+          id: typeof body.id === 'string' ? body.id : undefined,
+          name: String(body.name || ''),
+          role: String(body.role || ''),
+          vendor: body.vendor,
+          connectionMode: body.connectionMode === 'direct_rest' ? 'direct_rest' : 'local_bridge',
+          host: String(body.host || ''),
+          port: Number(body.port || 443),
+          directApiBaseUrl: typeof body.directApiBaseUrl === 'string' ? body.directApiBaseUrl : undefined,
+          authType: body.authType,
+          credentials: body.credentials && typeof body.credentials === 'object' ? body.credentials : undefined,
+          addressListName: String(body.addressListName || 'ISP_BLACKLIST'),
+          customDriver: body.customDriver && typeof body.customDriver === 'object' ? body.customDriver : undefined,
+        });
+        const db = loadDatabase();
+        if (
+          appendFirewallAuditLog(
+            db,
+            req.session!,
+            body.id ? 'Updated Firewall Device' : 'Added Firewall Device',
+            device.name,
+            `${body.id ? 'Updated' : 'Registered'} ${device.vendor} appliance ${device.name} (${device.host}:${device.port}, list ${device.addressListName}).`
+          )
+        ) {
+          saveDatabase(db);
+        }
+        res.json({
+          device,
+          overview: getFirewallOverview(),
+          message: body.id
+            ? `Updated firewall appliance "${device.name}".`
+            : `Registered firewall appliance "${device.name}".`,
+        });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Unable to save firewall device.',
+        });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/firewall/devices/:id',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      try {
+        const removed = deleteFirewallDevice(String(req.params.id || ''));
+        const db = loadDatabase();
+        if (
+          appendFirewallAuditLog(
+            db,
+            req.session!,
+            'Removed Firewall Device',
+            removed.name,
+            `Removed firewall appliance "${removed.name}" from Multi-Vendor Firewall Registry.`
+          )
+        ) {
+          saveDatabase(db);
+        }
+        res.json({
+          ...removed,
+          overview: getFirewallOverview(),
+          message: `Removed firewall appliance "${removed.name}".`,
+        });
+      } catch (err) {
+        res.status(404).json({
+          error: err instanceof Error ? err.message : 'Firewall device not found.',
+        });
+      }
+    }
+  );
+
+  app.post(
+    '/api/firewall/devices/:id/test',
+    requireAuth(['system', 'admin', 'noc']),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const result = await testFirewallDeviceConnection(String(req.params.id || ''));
+        res.json({
+          ...result,
+          overview: getFirewallOverview(),
+        });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Unable to test firewall connection.',
+        });
+      }
+    }
+  );
+
+  app.put(
+    '/api/firewall/devices/:id/shield',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      try {
+        const device = updateDeviceDdosShield(String(req.params.id || ''), req.body || {});
+        const db = loadDatabase();
+        if (
+          appendFirewallAuditLog(
+            db,
+            req.session!,
+            'Updated DDoS Shield Policy',
+            device.name,
+            `Updated DDoS mitigation thresholds (SYN ${device.ddosShield.synFloodPpsThreshold} PPS, RTBH ${device.ddosShield.autoRtbhThresholdMbps} Mbps, GeoIP ${device.ddosShield.geoIpEnabled ? device.ddosShield.geoIpCountries : 'OFF'}).`
+          )
+        ) {
+          saveDatabase(db);
+        }
+        res.json({
+          device,
+          overview: getFirewallOverview(),
+          message: `Saved DDoS Shield & Auto-Mitigation rules for ${device.name}.`,
+        });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Failed to update DDoS shield rules.',
+        });
+      }
+    }
+  );
+
+  app.post(
+    '/api/firewall/blacklist',
+    requireAuth(['system', 'admin', 'noc']),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const body = req.body || {};
+        const entry = await addBlacklistEntry({
+          cidr: String(body.cidr || ''),
+          targetScope: String(body.targetScope || 'ALL'),
+          duration: body.duration || '24 Hours',
+          reason: body.reason || 'DDoS SYN Flood',
+          addedBy: req.session?.actorName || 'NOC Admin',
+        });
+        const db = loadDatabase();
+        if (
+          appendFirewallAuditLog(
+            db,
+            req.session!,
+            'Blocked IP / Subnet',
+            entry.cidr,
+            `Blocked ${entry.cidr} on ${entry.targetLabel} (${entry.duration} · ${entry.reason}).`
+          )
+        ) {
+          saveDatabase(db);
+        }
+        res.json({
+          entry,
+          overview: getFirewallOverview(),
+          message: `Blocked ${entry.cidr} across ${entry.targetLabel}.`,
+        });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Failed to block IP / subnet.',
+        });
+      }
+    }
+  );
+
+  app.patch(
+    '/api/firewall/blacklist/:id/extend',
+    requireAuth(['system', 'admin', 'noc']),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const duration = req.body?.duration || '7 Days';
+        const entry = await extendBlacklistEntry(String(req.params.id || ''), duration);
+        res.json({
+          entry,
+          overview: getFirewallOverview(),
+          message: `Extended block for ${entry.cidr} (${entry.duration}).`,
+        });
+      } catch (err) {
+        res.status(404).json({
+          error: err instanceof Error ? err.message : 'Blacklist entry not found.',
+        });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/firewall/blacklist/:id',
+    requireAuth(['system', 'admin', 'noc']),
+    async (req: AuthenticatedRequest, res) => {
+      try {
+        const removed = await unblockBlacklistEntry(String(req.params.id || ''));
+        const db = loadDatabase();
+        if (
+          appendFirewallAuditLog(
+            db,
+            req.session!,
+            'Unblocked IP / Subnet',
+            removed.cidr,
+            `Removed ${removed.cidr} from firewall blacklist.`
+          )
+        ) {
+          saveDatabase(db);
+        }
+        res.json({
+          ...removed,
+          overview: getFirewallOverview(),
+          message: `Unblocked ${removed.cidr} across synced firewalls.`,
+        });
+      } catch (err) {
+        res.status(404).json({
+          error: err instanceof Error ? err.message : 'Blacklist entry not found.',
+        });
+      }
+    }
+  );
+
+  app.post(
+    '/api/firewall/threats/simulate',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const deviceId = typeof req.body?.deviceId === 'string' ? req.body.deviceId : 'ALL';
+      const event = simulateIncomingThreatEvent(deviceId);
+      res.json({
+        event,
+        overview: getFirewallOverview(),
+        message: `Captured live IPS event: ${event.signature} from ${event.sourceIp}.`,
+      });
+    }
+  );
+
+  app.put(
+    '/api/firewall/bridge-config',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      try {
+        const body = req.body || {};
+        const bridgeConfig = updateFirewallBridgeConfig({
+          bridgeUrl: typeof body.bridgeUrl === 'string' ? body.bridgeUrl : undefined,
+          syslogUdpPort: body.syslogUdpPort !== undefined ? Number(body.syslogUdpPort) : undefined,
+          portalWebhookUrl: typeof body.portalWebhookUrl === 'string' ? body.portalWebhookUrl : undefined,
+          allowInsecureLanTls:
+            body.allowInsecureLanTls !== undefined ? Boolean(body.allowInsecureLanTls) : undefined,
+          rotateSecret: Boolean(body.rotateSecret),
+        });
+        res.json({
+          bridgeConfig,
+          message: body.rotateSecret
+            ? 'Generated a new HMAC Bridge Signing Secret. Update your local .env and restart firewall-bridge.js.'
+            : 'Saved Universal Firewall Bridge settings.',
+        });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Unable to save bridge configuration.',
+        });
+      }
+    }
+  );
+
+  app.post(
+    '/api/firewall/bridge-test',
+    requireAuth(['system', 'admin', 'noc']),
+    async (req: AuthenticatedRequest, res) => {
+      const overrideUrl = typeof req.body?.bridgeUrl === 'string' ? req.body.bridgeUrl : undefined;
+      const result = await testFirewallBridge(overrideUrl);
+      res.json(result);
+    }
+  );
+
+  app.post('/api/firewall/bridge-ingest', (req, res) => {
+    const rawBody = JSON.stringify(req.body || {});
+    const sig = typeof req.headers['x-firewall-signature'] === 'string' ? req.headers['x-firewall-signature'] : undefined;
+    const outcome = ingestSignedSyslogThreat(rawBody, sig, req.body || {});
+    if (!outcome.accepted) {
+      res.status(401).json({ error: outcome.error });
+      return;
+    }
+    res.json({ ok: true, event: outcome.event });
+  });
+
+  // --- POWERDNS + RPZ (BTRC COMPLIANCE & AD-FREE DNS MANAGER) ---
+  app.get(
+    '/api/enterprise-noc/dns/overview',
+    requireAuth(['system', 'admin', 'noc']),
+    (_req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      res.json(getPowerDnsOverview(db));
+    }
+  );
+
+  app.post(
+    '/api/enterprise-noc/dns/domains',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      try {
+        const db = loadDatabase();
+        const body = req.body || {};
+        const outcome = addRpzDomains({
+          rawDomains: String(body.rawDomains || ''),
+          category: body.category || 'BTRC Directive',
+          sourceRef: typeof body.sourceRef === 'string' ? body.sourceRef : undefined,
+          addedBy: req.session?.actorName || 'NOC Admin',
+        });
+        if (
+          appendFirewallAuditLog(
+            db,
+            req.session!,
+            'Added PowerDNS RPZ Domains',
+            `${outcome.added.length} domain(s)`,
+            `Added ${outcome.added.length} RPZ blocked domain(s) (${body.category || 'BTRC Directive'}).`
+          )
+        ) {
+          saveDatabase(db);
+        }
+        res.json({
+          ...outcome,
+          overview: getPowerDnsOverview(db),
+          message: `Added ${outcome.added.length} domain(s) to RPZ block zone${outcome.skippedDuplicates ? ` (${outcome.skippedDuplicates} duplicates skipped)` : ''}${outcome.skippedInvalid ? ` (${outcome.skippedInvalid} invalid skipped)` : ''}.`,
+        });
+      } catch (err) {
+        res.status(400).json({
+          error: err instanceof Error ? err.message : 'Unable to add RPZ domains.',
+        });
+      }
+    }
+  );
+
+  app.patch(
+    '/api/enterprise-noc/dns/domains/:id/toggle',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      try {
+        const db = loadDatabase();
+        const item = toggleRpzDomain(String(req.params.id || ''));
+        res.json({
+          item,
+          overview: getPowerDnsOverview(db),
+          message: `${item.domain} ${item.enabled ? 'enabled' : 'paused'} in PowerDNS RPZ.`,
+        });
+      } catch (err) {
+        res.status(404).json({
+          error: err instanceof Error ? err.message : 'RPZ domain not found.',
+        });
+      }
+    }
+  );
+
+  app.delete(
+    '/api/enterprise-noc/dns/domains/:id',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      try {
+        const db = loadDatabase();
+        const removed = deleteRpzDomain(String(req.params.id || ''));
+        res.json({
+          ...removed,
+          overview: getPowerDnsOverview(db),
+          message: `Removed ${removed.domain} from RPZ zone.`,
+        });
+      } catch (err) {
+        res.status(404).json({
+          error: err instanceof Error ? err.message : 'RPZ domain not found.',
+        });
+      }
+    }
+  );
+
+  app.patch(
+    '/api/enterprise-noc/dns/subscribers/:id',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      try {
+        const db = loadDatabase();
+        const updated = setSubscriberDnsTier(
+          db,
+          String(req.params.id || ''),
+          req.body?.dnsProfile === 'Ad-Free & Safe DNS' ? 'Ad-Free & Safe DNS' : 'Standard DNS'
+        );
+        res.json({
+          updated,
+          overview: getPowerDnsOverview(db),
+          message: `Assigned ${updated.userId} to ${updated.tier}.`,
+        });
+      } catch (err) {
+        res.status(404).json({
+          error: err instanceof Error ? err.message : 'Subscriber not found.',
+        });
+      }
+    }
+  );
+
+  // --- LIBREQOS / GAMING PING & BUFFERBLOAT QOE MONITOR ---
+  app.get(
+    '/api/enterprise-noc/qoe/overview',
+    requireAuth(['system', 'admin', 'noc']),
+    (_req: AuthenticatedRequest, res) => {
+      res.json(getLibreQosOverview());
+    }
+  );
+
+  app.put(
+    '/api/enterprise-noc/qoe/nodes/:id',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      try {
+        const node = updateLibreQosNode(String(req.params.id || ''), req.body || {});
+        res.json({
+          node,
+          overview: getLibreQosOverview(),
+          message: `Updated LibreQoS ${node.qdiscEngine} shaping on ${node.nodeName} (Grade ${node.bufferbloatGrade}).`,
+        });
+      } catch (err) {
+        res.status(404).json({
+          error: err instanceof Error ? err.message : 'QoE node not found.',
+        });
+      }
+    }
+  );
+
+  app.post(
+    '/api/enterprise-noc/qoe/probe',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const nodeId = typeof req.body?.nodeId === 'string' ? req.body.nodeId : undefined;
+      probeLibreQosNode(nodeId);
+      res.json({
+        overview: getLibreQosOverview(),
+        message: nodeId ? 'Completed live Bufferbloat & Gaming Ping QoE probe.' : 'Refreshed QoE telemetry across all CAKE/XDP nodes.',
+      });
+    }
+  );
+
+  // --- CARRIER-GRADE ZTP AUTO-ONU (STRICTLY RESELLER / SUB-RESELLER / MAC USERS ONLY) ---
+  app.get(
+    '/api/carrier/ztp/overview',
+    requireAuth(['reseller']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      res.json(
+        getResellerZtpOverview(db, req.session!.actorId, req.session!.actorName)
+      );
+    }
+  );
+
+  app.post(
+    '/api/carrier/ztp/provision',
+    requireAuth(['reseller']),
+    async (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const me = db.staff.find((s) => s.id === req.session!.actorId);
+      const body = req.body || {};
+      const onuId = String(body.onuId || '').trim();
+      const discIdx = (db.discoveredOnus || []).findIndex((d) => d.id === onuId);
+      if (discIdx === -1) {
+        res.status(404).json({ error: 'Selected unauthenticated ONU not found in Auto-Find queue.' });
+        return;
+      }
+      const disc = db.discoveredOnus[discIdx];
+      const partnerTierRaw = String(body.partnerTier || 'MAC Reseller');
+      const partnerTier: ZtpPartnerTier =
+        partnerTierRaw === 'Sub-Reseller' || partnerTierRaw === 'MAC User'
+          ? partnerTierRaw
+          : 'MAC Reseller';
+      const fullName = String(body.fullName || `MAC-${disc.serialNumber.slice(-5)} User`).trim();
+      const phone = String(body.phone || '01700000000').trim();
+      const address = String(body.address || me?.zone || 'Assigned MAC Zone').trim();
+      const serviceVlan = Math.min(4094, Math.max(2, Number(body.serviceVlan) || me?.vlanId || disc.suggestedVlanId || 2110));
+      const pkg = db.packages.find((p) => p.id === body.packageId) || db.packages[1] || db.packages[0];
+      const targetSplitterId = String(
+        body.splitterId || disc.suggestedSplitterId || me?.assignedSplitterIds?.[0] || db.splitters[0]?.id || ''
+      );
+      const assignment = validateSplitterAssignment(db, targetSplitterId, undefined);
+      if (!assignment.ok) {
+        res.status(assignment.status).json({ error: assignment.error });
+        return;
+      }
+      const splitter = assignment.splitter;
+      const olt = db.olts.find((o) => o.id === splitter.oltId) || db.olts[0];
+      const router =
+        (me?.assignedRouterId ? db.routers.find((r) => r.id === me.assignedRouterId) : undefined) ||
+        db.routers.find((r) => r.id === olt.uplinkRouterId) ||
+        db.routers[0];
+
+      const maxNumeric = db.subscribers.reduce((max, s) => {
+        const m = s.userId.match(/FC-(\d+)/i);
+        return m ? Math.max(max, Number(m[1])) : max;
+      }, 1010);
+      const userId = `FC-${maxNumeric + 1}`;
+      const prefix = partnerTier === 'Sub-Reseller' ? 'subr_' : partnerTier === 'MAC User' ? 'mac_' : 'res_';
+      const pppoeBase = String(body.pppoeHint || `${prefix}${fullName.toLowerCase().replace(/[^a-z0-9]/g, '').slice(0, 8)}${maxNumeric + 1}`);
+      const pppoeUsername = pppoeBase.includes('@') ? pppoeBase : `${pppoeBase}@alo`;
+      const oltToSpl = Math.round(splitter.trunkDistanceKm * 1000);
+      const dropMeters = Number(body.dropMeters) || 210;
+
+      const sub: Subscriber = {
+        id: `sub-${Date.now()}`,
+        userId,
+        fullName,
+        phone,
+        address,
+        connectionType: pkg.connectionType,
+        packageName: pkg.name,
+        speedMbps: pkg.speedMbps,
+        monthlyFee: pkg.monthlyFee,
+        billingDay: new Date().getUTCDate(),
+        nextBillingDate: addOneMonth(new Date().toISOString().slice(0, 10), new Date().getUTCDate()),
+        dueAmount: 0,
+        walletBalance: 0,
+        status: 'Active',
+        mikrotikId: router.id,
+        pppoeUsername,
+        staticIp: '',
+        liveIp: `10.10.25.${10 + (db.subscribers.length % 220)}`,
+        vlanId: serviceVlan,
+        uptime: '0d 00h 01m',
+        currentRxMbps: Number((pkg.speedMbps * 0.42).toFixed(1)),
+        currentTxMbps: Number((pkg.speedMbps * 0.16).toFixed(1)),
+        oltId: olt.id,
+        ponPort: splitter.ponPort || disc.ponPort,
+        splitterId: splitter.id,
+        splitterPort: assignment.port,
+        onuMac: disc.onuMac,
+        onuModel: disc.vendorModel,
+        onuRxDbm: disc.detectedRxDbm,
+        onuTxDbm: 2.3,
+        oltTxDbm: olt.txPowerDbm,
+        oltToSplitterMeters: oltToSpl,
+        splitterToOnuMeters: dropMeters,
+        fiberDistanceKm: Number(((oltToSpl + dropMeters) / 1000).toFixed(2)),
+        opticalHealth: classifyOpticalHealth(disc.detectedRxDbm),
+        popId: me?.popId || db.popStations[0]?.id,
+        resellerId: req.session!.actorId,
+        interfaceName: 'sfp-plus1-OLT',
+        latitude: Number((splitter.latitude + 0.001).toFixed(6)),
+        longitude: Number((splitter.longitude + 0.001).toFixed(6)),
+        lastLaserPollAt: new Date().toISOString(),
+        createdAt: new Date().toISOString(),
+        pinHash: hashSecret('1234'),
+      };
+
+      olt.activeOnus += 1;
+      await provisionSubscriberOnMikrotik(router, sub, 'create');
+      db.subscribers.unshift(sub);
+      db.discoveredOnus.splice(discIdx, 1);
+      syncSplitterUsedPorts(db);
+      saveDatabase(db);
+
+      const run = recordZtpProvisioningRun({
+        onuSerial: disc.serialNumber,
+        onuMac: disc.onuMac,
+        oltName: disc.oltName,
+        ponPort: disc.ponPort,
+        detectedRxDbm: disc.detectedRxDbm,
+        partnerTier,
+        resellerId: req.session!.actorId,
+        resellerName: me?.resellerBrandName || req.session!.actorName,
+        subscriber: sub,
+        orderId: typeof body.orderId === 'string' ? body.orderId : undefined,
+      });
+
+      res.json({
+        run,
+        subscriber: sanitizeSubscriber(sub),
+        overview: getResellerZtpOverview(db, req.session!.actorId, req.session!.actorName),
+        message: `ZTP Auto-Provisioned ${disc.serialNumber} -> ${userId} (VLAN ${serviceVlan}, ${partnerTier}).`,
+      });
+    }
+  );
+
+  // --- RADIUS COA (RFC 5176) — DYNAMIC TURBO BOOST & WALLED-GARDEN AUTO-BILLING ---
+  app.get(
+    '/api/carrier/coa/overview',
+    requireAuth(['system', 'admin', 'noc']),
+    (_req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      res.json(getRadiusCoaOverview(db));
+    }
+  );
+
+  app.post(
+    '/api/carrier/coa/boost',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      try {
+        const db = loadDatabase();
+        const body = req.body || {};
+        const presetKeyRaw = String(body.presetKey || 'gaming-2x-2h');
+        const presetKey: CoaPresetKey =
+          presetKeyRaw === 'night-owl-2x' ||
+          presetKeyRaw === 'download-3x-1h' ||
+          presetKeyRaw === 'custom-multiplier'
+            ? presetKeyRaw
+            : 'gaming-2x-2h';
+        const boost = triggerCoaTurboBoost(db, {
+          subscriberId: String(body.subscriberId || ''),
+          presetKey,
+          multiplier: body.multiplier !== undefined ? Number(body.multiplier) : undefined,
+          durationMinutes: body.durationMinutes !== undefined ? Number(body.durationMinutes) : undefined,
+          actor: req.session?.actorName || 'NOC Admin',
+        });
+        res.json({
+          boost,
+          overview: getRadiusCoaOverview(db),
+          message: `RFC 5176 CoA-ACK: Boosted ${boost.userId} to ${boost.boostedSpeedMbps} Mbps (${boost.presetLabel}) without dropping PPPoE.`,
+        });
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Unable to send RADIUS CoA boost.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/carrier/coa/revert/:id',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      try {
+        const db = loadDatabase();
+        const reverted = revertCoaTurboBoost(
+          db,
+          String(req.params.id || ''),
+          req.session?.actorName || 'NOC Admin'
+        );
+        res.json({
+          boost: reverted,
+          overview: getRadiusCoaOverview(db),
+          message: `RFC 5176 CoA-ACK: Reverted ${reverted.userId} back to ${reverted.baseSpeedMbps} Mbps.`,
+        });
+      } catch (err) {
+        res.status(404).json({ error: err instanceof Error ? err.message : 'CoA boost not found.' });
+      }
+    }
+  );
+
+  app.post(
+    '/api/carrier/coa/walled-garden',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      try {
+        const db = loadDatabase();
+        const action = req.body?.action === 'restore' ? 'restore' : 'apply';
+        const outcome = setSubscriberWalledGardenCoa(
+          db,
+          String(req.body?.subscriberId || ''),
+          action,
+          req.session?.actorName || 'NOC Admin'
+        );
+        res.json({
+          outcome,
+          overview: getRadiusCoaOverview(db),
+          message:
+            action === 'apply'
+              ? `Moved ${outcome.userId} to EXPIRED_POOL Walled-Garden via live RADIUS CoA.`
+              : `Payment CoA Restore complete: ${outcome.userId} returned to full speed without reconnect.`,
+        });
+      } catch (err) {
+        res.status(400).json({ error: err instanceof Error ? err.message : 'Walled-Garden CoA failed.' });
+      }
+    }
+  );
+
+  app.put(
+    '/api/carrier/coa/walled-garden/config',
+    requireAuth(['system', 'admin', 'noc']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const config = updateWalledGardenCoaConfig(req.body || {});
+      res.json({
+        config,
+        overview: getRadiusCoaOverview(db),
+        message: 'Updated Walled-Garden pool & bKash/Nagad/SSLCommerz whitelist parameters.',
+      });
+    }
+  );
+
+  // --- PREDICTIVE CAPACITY & BOTTLENECK FORECASTER ---
+  app.get(
+    '/api/carrier/capacity/forecast',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (_req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      res.json(buildCapacityForecastPayload(db));
+    }
+  );
+
   // --- VITE DEV / STATIC SERVE ---
   if (process.env.NODE_ENV !== 'production') {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
-      server: { middlewareMode: true },
+      server: {
+        middlewareMode: true,
+        hmr: false,
+        watch: process.env.DISABLE_HMR === 'true' ? null : undefined,
+      },
       appType: 'spa',
     });
     app.use(vite.middlewares);

@@ -610,7 +610,7 @@ export interface BackboneRoute {
   updatedAt: string;
 }
 
-export type TunnelProtocol = 'EoIP' | 'L2TP' | 'VPLS/MPLS' | 'GRE' | 'QinQ VLAN';
+export type TunnelProtocol = 'VXLAN' | 'EoIP' | 'L2TP' | 'VPLS/MPLS' | 'GRE' | 'QinQ VLAN';
 
 export interface CorporateTunnelLink {
   id: string;
@@ -1478,14 +1478,25 @@ export interface LookingGlassProbeResult {
   targetKey: string;
   targetLabel: string;
   targetHost: string;
-  probeType: 'ping' | 'traceroute' | 'bgp';
+  probeType: 'ping' | 'traceroute' | 'bgp' | 'mtr';
   avgRttMs: number;
   minRttMs: number;
   maxRttMs: number;
   packetLossPct: number;
   activeUpstream: string;
   asPath: string;
-  hops: Array<{ hop: number; router: string; ip: string; rttMs: number; asn: string }>;
+  hops: Array<{
+    hop: number;
+    router: string;
+    ip: string;
+    rttMs: number;
+    asn: string;
+    lossPct?: number;
+    sent?: number;
+    bestMs?: number;
+    worstMs?: number;
+    stDevMs?: number;
+  }>;
   executedAt: string;
 }
 

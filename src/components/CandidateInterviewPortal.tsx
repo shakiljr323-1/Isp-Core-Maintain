@@ -241,7 +241,7 @@ export const CandidateInterviewPortal: React.FC<CandidateInterviewPortalProps> =
     const roleMeta = ROLE_CARDS.find((r) => r.role === attempt.targetRole);
     const allPassed = attempt.stageResults.every((s) => s.passed);
     return (
-      <div className="min-h-screen bg-[#050a14] px-4 py-8 text-slate-100">
+      <div className="portal-glass-3d-canvas min-h-screen px-4 py-8 text-slate-100">
         <div className="mx-auto max-w-3xl space-y-6">
           <div className="rounded-2xl border border-cyan-500/30 bg-[#0b1220] p-6 shadow-2xl">
             <div className="flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 pb-4">
@@ -362,7 +362,7 @@ export const CandidateInterviewPortal: React.FC<CandidateInterviewPortalProps> =
     const timerWarn = secondsLeft > 60 && secondsLeft <= 180;
 
     return (
-      <div className="min-h-screen bg-[#050a14] text-slate-100">
+      <div className="portal-glass-3d-canvas min-h-screen text-slate-100">
         {/* Sticky Proctoring Top Bar */}
         <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#080e1c]/95 backdrop-blur-md">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
@@ -601,7 +601,7 @@ export const CandidateInterviewPortal: React.FC<CandidateInterviewPortalProps> =
 
   // PHASE 1: CANDIDATE ACCESS GATE
   return (
-    <div className="min-h-screen bg-[#050a14] px-4 py-8 text-slate-100">
+    <div className="portal-glass-3d-canvas min-h-screen px-4 py-8 text-slate-100">
       <div className="mx-auto max-w-5xl space-y-6">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>

@@ -1,3 +1,39 @@
+import type {
+  NatDemoPreset,
+  NatLogCollectorConfig,
+  NatLogEntry,
+  NatLogStorageHealth,
+  NatTraceCorrelationResult,
+} from '../components/log-server/types';
+import type {
+  BlacklistDuration,
+  BlacklistReason,
+  DdosShieldConfig,
+  FirewallBlacklistEntry,
+  FirewallBridgeConfig,
+  FirewallDevice,
+  FirewallOverviewPayload,
+  FirewallThreatEvent,
+  SaveFirewallDevicePayload,
+} from '../components/firewall/types';
+import type {
+  DnsProfileTier,
+  LibreQosNodeMetric,
+  LibreQosOverviewPayload,
+  PowerDnsOverviewPayload,
+  RpzBlockedDomain,
+  RpzCategory,
+} from '../components/enterprise-noc/types';
+import type {
+  ActiveCoaBoost,
+  CapacityForecastPayload,
+  CoaPresetKey,
+  RadiusCoaOverviewPayload,
+  ResellerZtpOverviewPayload,
+  WalledGardenCoaConfig,
+  ZtpPartnerTier,
+  ZtpProvisioningRun,
+} from '../components/carrier-grade/types';
 import {
   AcademyCertificationRecord,
   AcademyChecklistProgress,
@@ -1278,6 +1314,8 @@ export const ispApi = {
     payload: {
       ssid24: string;
       ssid5: string;
+      channel24?: string;
+      channel5?: string;
       wifiPassword: string;
       wifiEnabled: boolean;
       pppoeSecret?: string;
@@ -1292,6 +1330,13 @@ export const ispApi = {
   rebootTr069Router: (token: string, userId: string) =>
     apiFetch<{ router: Tr069RouterState; message: string }>(
       `/api/tr069/${encodeURIComponent(userId)}/reboot`,
+      { method: 'POST', body: JSON.stringify({}) },
+      token
+    ),
+
+  factoryResetTr069Router: (token: string, userId: string) =>
+    apiFetch<{ router: Tr069RouterState; message: string }>(
+      `/api/tr069/${encodeURIComponent(userId)}/factory-reset`,
       { method: 'POST', body: JSON.stringify({}) },
       token
     ),
@@ -1718,7 +1763,12 @@ export const ispApi = {
 
   runLookingGlassProbe: (
     token: string,
-    payload: { popId: string; targetKey: string; probeType: 'ping' | 'traceroute' | 'bgp' }
+    payload: {
+      popId: string;
+      targetKey: string;
+      customTarget?: string;
+      probeType: 'ping' | 'traceroute' | 'mtr' | 'bgp';
+    }
   ) =>
     apiFetch<{ result: LookingGlassProbeResult }>(
       '/api/free-suite/looking-glass',
@@ -2655,6 +2705,349 @@ export const ispApi = {
       { method: 'POST', body: JSON.stringify(payload) },
       token
     ),
+
+  // --- NAT LOG SERVER & CYBER CRIME IP TRACER (BTRC / THANA COMPLIANCE) ---
+  getNatLogServerOverview: (token: string) =>
+    apiFetch<{
+      health: NatLogStorageHealth;
+      config: NatLogCollectorConfig;
+      presets: NatDemoPreset[];
+      ispProfile?: IspProfile;
+    }>('/api/log-server/overview', {}, token),
+
+  getNatLogs: (
+    token: string,
+    params: { page?: number; pageSize?: number; search?: string; protocol?: string; publicIp?: string }
+  ) => {
+    const qs = new URLSearchParams();
+    if (params.page) qs.set('page', String(params.page));
+    if (params.pageSize) qs.set('pageSize', String(params.pageSize));
+    if (params.search) qs.set('search', params.search);
+    if (params.protocol && params.protocol !== 'ALL') qs.set('protocol', params.protocol);
+    if (params.publicIp) qs.set('publicIp', params.publicIp);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiFetch<{
+      logs: NatLogEntry[];
+      total: number;
+      page: number;
+      pageSize: number;
+      totalPages: number;
+    }>(`/api/log-server/logs${suffix}`, {}, token);
+  },
+
+  traceNatIncident: (
+    token: string,
+    payload: {
+      incidentTimestampUtc: string;
+      timezoneUsed: 'Asia/Dhaka' | 'UTC';
+      toleranceMinutes: number;
+      publicIp: string;
+      sourcePort: number;
+      destinationIp?: string;
+      requestingAgency?: string;
+      caseReference?: string;
+    }
+  ) =>
+    apiFetch<{ result: NatTraceCorrelationResult }>(
+      '/api/log-server/trace',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateNatLogConfig: (
+    token: string,
+    patch: Partial<NatLogCollectorConfig> & { regenerateApiKey?: boolean }
+  ) =>
+    apiFetch<{
+      config: NatLogCollectorConfig;
+      health: NatLogStorageHealth;
+      message: string;
+    }>('/api/log-server/config', { method: 'PUT', body: JSON.stringify(patch) }, token),
+
+  testNatLogBridge: (token: string, collectorUrl?: string) =>
+    apiFetch<{
+      test: {
+        ok: boolean;
+        status: 'Online' | 'Offline' | 'Sandbox';
+        latencyMs?: number;
+        message: string;
+      };
+      health: NatLogStorageHealth;
+    }>(
+      '/api/log-server/test-bridge',
+      { method: 'POST', body: JSON.stringify(collectorUrl !== undefined ? { collectorUrl } : {}) },
+      token
+    ),
+
+  // --- UNIVERSAL MULTI-VENDOR FIREWALL & DDOS PROTECTION MANAGER ---
+  getFirewallOverview: (token: string, deviceId = 'ALL') =>
+    apiFetch<FirewallOverviewPayload>(
+      `/api/firewall/overview?deviceId=${encodeURIComponent(deviceId)}`,
+      {},
+      token
+    ),
+
+  saveFirewallDevice: (token: string, payload: SaveFirewallDevicePayload) =>
+    apiFetch<{ device: FirewallDevice; overview: FirewallOverviewPayload; message: string }>(
+      '/api/firewall/devices',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteFirewallDevice: (token: string, deviceId: string) =>
+    apiFetch<{ deleted: boolean; name: string; overview: FirewallOverviewPayload; message: string }>(
+      `/api/firewall/devices/${encodeURIComponent(deviceId)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  testFirewallDevice: (token: string, deviceId: string) =>
+    apiFetch<{
+      ok: boolean;
+      device: FirewallDevice;
+      latencyMs: number;
+      firmwareVersion: string;
+      capabilities: string[];
+      message: string;
+      overview: FirewallOverviewPayload;
+    }>(`/api/firewall/devices/${encodeURIComponent(deviceId)}/test`, { method: 'POST', body: JSON.stringify({}) }, token),
+
+  updateFirewallDdosShield: (token: string, deviceId: string, config: Partial<DdosShieldConfig>) =>
+    apiFetch<{ device: FirewallDevice; overview: FirewallOverviewPayload; message: string }>(
+      `/api/firewall/devices/${encodeURIComponent(deviceId)}/shield`,
+      { method: 'PUT', body: JSON.stringify(config) },
+      token
+    ),
+
+  blockFirewallIp: (
+    token: string,
+    payload: {
+      cidr: string;
+      targetScope: 'ALL' | string;
+      duration: BlacklistDuration;
+      reason: BlacklistReason;
+    }
+  ) =>
+    apiFetch<{ entry: FirewallBlacklistEntry; overview: FirewallOverviewPayload; message: string }>(
+      '/api/firewall/blacklist',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  extendFirewallBlacklist: (token: string, entryId: string, duration: BlacklistDuration) =>
+    apiFetch<{ entry: FirewallBlacklistEntry; overview: FirewallOverviewPayload; message: string }>(
+      `/api/firewall/blacklist/${encodeURIComponent(entryId)}/extend`,
+      { method: 'PATCH', body: JSON.stringify({ duration }) },
+      token
+    ),
+
+  unblockFirewallIp: (token: string, entryId: string) =>
+    apiFetch<{ removed: boolean; cidr: string; overview: FirewallOverviewPayload; message: string }>(
+      `/api/firewall/blacklist/${encodeURIComponent(entryId)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  simulateFirewallThreat: (token: string, deviceId = 'ALL') =>
+    apiFetch<{ event: FirewallThreatEvent; overview: FirewallOverviewPayload; message: string }>(
+      '/api/firewall/threats/simulate',
+      { method: 'POST', body: JSON.stringify({ deviceId }) },
+      token
+    ),
+
+  updateFirewallBridgeConfig: (
+    token: string,
+    patch: {
+      bridgeUrl?: string;
+      syslogUdpPort?: number;
+      portalWebhookUrl?: string;
+      allowInsecureLanTls?: boolean;
+      rotateSecret?: boolean;
+    }
+  ) =>
+    apiFetch<{ bridgeConfig: FirewallBridgeConfig; message: string }>(
+      '/api/firewall/bridge-config',
+      { method: 'PUT', body: JSON.stringify(patch) },
+      token
+    ),
+
+  testFirewallBridge: (token: string, bridgeUrl?: string) =>
+    apiFetch<{
+      ok: boolean;
+      status: FirewallBridgeConfig['status'];
+      latencyMs?: number;
+      message: string;
+      bridgeConfig: FirewallBridgeConfig;
+    }>(
+      '/api/firewall/bridge-test',
+      { method: 'POST', body: JSON.stringify(bridgeUrl !== undefined ? { bridgeUrl } : {}) },
+      token
+    ),
+
+  // --- POWERDNS + RPZ (BTRC COMPLIANCE & AD-FREE DNS MANAGER) ---
+  getPowerDnsOverview: (token: string) =>
+    apiFetch<PowerDnsOverviewPayload>('/api/enterprise-noc/dns/overview', {}, token),
+
+  addPowerDnsRpzDomains: (
+    token: string,
+    payload: { rawDomains: string; category: RpzCategory; sourceRef?: string }
+  ) =>
+    apiFetch<{
+      added: RpzBlockedDomain[];
+      skippedDuplicates: number;
+      skippedInvalid: number;
+      overview: PowerDnsOverviewPayload;
+      message: string;
+    }>(
+      '/api/enterprise-noc/dns/domains',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  togglePowerDnsRpzDomain: (token: string, id: string) =>
+    apiFetch<{ item: RpzBlockedDomain; overview: PowerDnsOverviewPayload; message: string }>(
+      `/api/enterprise-noc/dns/domains/${encodeURIComponent(id)}/toggle`,
+      { method: 'PATCH', body: JSON.stringify({}) },
+      token
+    ),
+
+  deletePowerDnsRpzDomain: (token: string, id: string) =>
+    apiFetch<{ removed: boolean; domain: string; overview: PowerDnsOverviewPayload; message: string }>(
+      `/api/enterprise-noc/dns/domains/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  updateSubscriberDnsTier: (
+    token: string,
+    subscriberId: string,
+    dnsProfile: DnsProfileTier
+  ) =>
+    apiFetch<{
+      updated: { subscriberId: string; userId: string; tier: DnsProfileTier };
+      overview: PowerDnsOverviewPayload;
+      message: string;
+    }>(
+      `/api/enterprise-noc/dns/subscribers/${encodeURIComponent(subscriberId)}`,
+      { method: 'PATCH', body: JSON.stringify({ dnsProfile }) },
+      token
+    ),
+
+  // --- LIBREQOS / GAMING PING & BUFFERBLOAT QOE MONITOR ---
+  getLibreQosOverview: (token: string) =>
+    apiFetch<LibreQosOverviewPayload>('/api/enterprise-noc/qoe/overview', {}, token),
+
+  updateLibreQosNode: (
+    token: string,
+    nodeId: string,
+    patch: {
+      qdiscEngine?: LibreQosNodeMetric['qdiscEngine'];
+      xdpEnabled?: boolean;
+      ceilingDownMbps?: number;
+      ceilingUpMbps?: number;
+    }
+  ) =>
+    apiFetch<{ node: LibreQosNodeMetric; overview: LibreQosOverviewPayload; message: string }>(
+      `/api/enterprise-noc/qoe/nodes/${encodeURIComponent(nodeId)}`,
+      { method: 'PUT', body: JSON.stringify(patch) },
+      token
+    ),
+
+  probeLibreQos: (token: string, nodeId?: string) =>
+    apiFetch<{ overview: LibreQosOverviewPayload; message: string }>(
+      '/api/enterprise-noc/qoe/probe',
+      { method: 'POST', body: JSON.stringify(nodeId ? { nodeId } : {}) },
+      token
+    ),
+
+  // --- CARRIER-GRADE ZTP AUTO-ONU (RESELLER / SUB-RESELLER / MAC EXCLUSIVE) ---
+  getResellerZtpOverview: (token: string) =>
+    apiFetch<ResellerZtpOverviewPayload>('/api/carrier/ztp/overview', {}, token),
+
+  executeResellerZtpProvision: (
+    token: string,
+    payload: {
+      onuId: string;
+      orderId?: string;
+      partnerTier: ZtpPartnerTier;
+      fullName?: string;
+      phone?: string;
+      address?: string;
+      packageId?: string;
+      splitterId?: string;
+      serviceVlan?: number;
+      pppoeHint?: string;
+    }
+  ) =>
+    apiFetch<{
+      run: ZtpProvisioningRun;
+      subscriber: Subscriber;
+      overview: ResellerZtpOverviewPayload;
+      message: string;
+    }>(
+      '/api/carrier/ztp/provision',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  // --- RADIUS COA (RFC 5176) — DYNAMIC TURBO BOOST & WALLED-GARDEN ---
+  getRadiusCoaOverview: (token: string) =>
+    apiFetch<RadiusCoaOverviewPayload>('/api/carrier/coa/overview', {}, token),
+
+  triggerCoaTurboBoost: (
+    token: string,
+    payload: {
+      subscriberId: string;
+      presetKey: CoaPresetKey;
+      multiplier?: number;
+      durationMinutes?: number;
+    }
+  ) =>
+    apiFetch<{ boost: ActiveCoaBoost; overview: RadiusCoaOverviewPayload; message: string }>(
+      '/api/carrier/coa/boost',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  revertCoaTurboBoost: (token: string, boostId: string) =>
+    apiFetch<{ boost: ActiveCoaBoost; overview: RadiusCoaOverviewPayload; message: string }>(
+      `/api/carrier/coa/revert/${encodeURIComponent(boostId)}`,
+      { method: 'POST', body: JSON.stringify({}) },
+      token
+    ),
+
+  applyWalledGardenCoa: (
+    token: string,
+    subscriberId: string,
+    action: 'apply' | 'restore'
+  ) =>
+    apiFetch<{
+      outcome: { subscriberId: string; userId: string; inWalledGarden: boolean };
+      overview: RadiusCoaOverviewPayload;
+      message: string;
+    }>(
+      '/api/carrier/coa/walled-garden',
+      { method: 'POST', body: JSON.stringify({ subscriberId, action }) },
+      token
+    ),
+
+  updateWalledGardenCoaConfig: (
+    token: string,
+    patch: Partial<WalledGardenCoaConfig>
+  ) =>
+    apiFetch<{
+      config: WalledGardenCoaConfig;
+      overview: RadiusCoaOverviewPayload;
+      message: string;
+    }>(
+      '/api/carrier/coa/walled-garden/config',
+      { method: 'PUT', body: JSON.stringify(patch) },
+      token
+    ),
+
+  // --- PREDICTIVE CAPACITY & BOTTLENECK FORECASTER ---
+  getCapacityForecast: (token: string) =>
+    apiFetch<CapacityForecastPayload>('/api/carrier/capacity/forecast', {}, token),
 };
 
 export interface SingleResellerDeskOrder extends SingleResellerOrder {

@@ -41,6 +41,8 @@ import {
 } from '../types';
 import { FieldOpticalCalculatorsSuite } from './FieldOpticalCalculatorsSuite';
 import { disconnectReasonTone, OnuRadarDrawer } from './OnuRadarDrawer';
+import { OltFiberCutAnalyzerPanel } from './enterprise-noc/OltFiberCutAnalyzerPanel';
+import { VirtualOtdrPinpointPanel } from './carrier-grade/VirtualOtdrPinpointPanel';
 
 const FALLBACK_22_VENDORS: OltVendorBrand[] = [
   'HUAWEI',
@@ -122,7 +124,7 @@ export const OltOnuMonitor: React.FC<OltOnuMonitorProps> = ({
   const { canPromptNative, isInstalled, isIOS, promptInstall } = usePWAInstall();
   const [showPwaGuide, setShowPwaGuide] = useState(false);
 
-  const [emsTab, setEmsTab] = useState<'monitor' | 'blacklist' | 'calculators' | 'sync-logs'>('monitor');
+  const [emsTab, setEmsTab] = useState<'monitor' | 'fiber-analyzer' | 'blacklist' | 'calculators' | 'sync-logs'>('monitor');
   const [viewMode, setViewMode] = useState<'table' | 'grid'>('table');
   const [vendorFilter, setVendorFilter] = useState<string>('All');
   const [healthFilter, setHealthFilter] = useState<'All' | OpticalHealth>('All');
@@ -660,6 +662,7 @@ export const OltOnuMonitor: React.FC<OltOnuMonitorProps> = ({
         <div className="mt-4 flex flex-wrap items-center gap-1.5 border-t border-slate-800 pt-3">
           {[
             { id: 'monitor', label: `OLT & ONU Monitor (${subscribers.length})`, icon: Server },
+            { id: 'fiber-analyzer', label: 'Dying-Gasp & Fiber-Cut Analyzer', icon: Activity },
             { id: 'blacklist', label: `ONU Blacklist Manager (${onuBlacklist.length})`, icon: Ban },
             { id: 'calculators', label: 'Optical Power & Splitter Calculators', icon: Calculator },
             { id: 'sync-logs', label: `Auto-Sync Logs (${syncLogs.length})`, icon: History },
@@ -684,6 +687,25 @@ export const OltOnuMonitor: React.FC<OltOnuMonitorProps> = ({
           })}
         </div>
       </div>
+
+      {/* TAB: SMART DYING-GASP, VIRTUAL OTDR & PREDICTIVE FIBER-CUT ANALYZER */}
+      {emsTab === 'fiber-analyzer' && (
+        <div className="space-y-6">
+          <VirtualOtdrPinpointPanel
+            olts={emsOlts}
+            splitters={splitters}
+            subscribers={subscribers}
+            onLocateOnMap={onLocateOnMap}
+          />
+          <OltFiberCutAnalyzerPanel
+            olts={emsOlts}
+            splitters={splitters}
+            subscribers={subscribers}
+            onInspectRadar={(sub) => setRadarSub(sub)}
+            onLocateOnMap={onLocateOnMap}
+          />
+        </div>
+      )}
 
       {/* TAB: OPTICAL POWER BUDGET & PON SPLITTER CALCULATORS */}
       {emsTab === 'calculators' && <FieldOpticalCalculatorsSuite />}

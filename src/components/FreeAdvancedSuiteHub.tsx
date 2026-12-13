@@ -163,7 +163,8 @@ export const FreeAdvancedSuiteHub: React.FC<FreeAdvancedSuiteHubProps> = ({
     assignedPopId || (selectedPopId !== 'ALL' ? selectedPopId : popStations[0]?.id || 'pop-mirpur-01')
   );
   const [lgTargetKey, setLgTargetKey] = useState<string>('pubg-sg');
-  const [lgProbeType, setLgProbeType] = useState<'ping' | 'traceroute' | 'bgp'>('traceroute');
+  const [lgCustomTarget, setLgCustomTarget] = useState<string>('');
+  const [lgProbeType, setLgProbeType] = useState<'ping' | 'traceroute' | 'mtr' | 'bgp'>('mtr');
   const [lgResult, setLgResult] = useState<LookingGlassProbeResult | null>(null);
 
   // Tab 3: WhatsApp & Walled Garden local edit state
@@ -278,6 +279,7 @@ export const FreeAdvancedSuiteHub: React.FC<FreeAdvancedSuiteHubProps> = ({
       const res = await ispApi.runLookingGlassProbe(token, {
         popId: lgPopId,
         targetKey: lgTargetKey,
+        customTarget: lgCustomTarget.trim() || undefined,
         probeType: lgProbeType,
       });
       setLgResult(res.result);
@@ -614,7 +616,9 @@ export const FreeAdvancedSuiteHub: React.FC<FreeAdvancedSuiteHubProps> = ({
                           { key: 'bdix', label: 'BDIX Core Exchange', host: 'ix.bdix.net', asn: 'AS24389' },
                           { key: 'pubg-sg', label: 'PUBG Mobile Asia (SG)', host: 'sg-game.pubgmobile.com', asn: 'AS45102' },
                           { key: 'valorant-sg', label: 'Valorant Riot Direct (SG)', host: 'sg-riot.valorant.net', asn: 'AS6507' },
-                          { key: 'sg-iig', label: 'Singapore Equinix SG1', host: 'sg1.equinix.com', asn: 'AS58715' },
+                          { key: 'mumbai-ix', label: 'Mumbai IX / Equinix MB2 (IN)', host: 'mb2.mumbai-ix.net', asn: 'AS55836' },
+                          { key: 'ggc', label: 'Google GGC Local Cache', host: 'cache.google.com', asn: 'AS15169' },
+                          { key: 'cf-dac', label: 'Cloudflare 1.1.1.1 (DAC)', host: '1.1.1.1', asn: 'AS13335' },
                         ]
                     ).map((t) => (
                       <option key={t.key} value={t.key}>
@@ -627,13 +631,13 @@ export const FreeAdvancedSuiteHub: React.FC<FreeAdvancedSuiteHubProps> = ({
                   <label className="mb-1 block font-mono text-[10px] uppercase text-slate-400">
                     Diagnostic Mode
                   </label>
-                  <div className="flex gap-1.5">
-                    {(['traceroute', 'ping', 'bgp'] as const).map((m) => (
+                  <div className="flex gap-1">
+                    {(['mtr', 'ping', 'traceroute', 'bgp'] as const).map((m) => (
                       <button
                         key={m}
                         type="button"
                         onClick={() => setLgProbeType(m)}
-                        className={`flex-1 rounded-lg border py-2 font-mono text-[11px] uppercase ${
+                        className={`flex-1 rounded-lg border py-2 font-mono text-[10px] uppercase ${
                           lgProbeType === m
                             ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-200 font-bold'
                             : 'border-slate-700 bg-[#080d18] text-slate-400'
@@ -645,21 +649,30 @@ export const FreeAdvancedSuiteHub: React.FC<FreeAdvancedSuiteHubProps> = ({
                   </div>
                 </div>
               </div>
-              <button
-                type="button"
-                onClick={() => void handleRunLookingGlass()}
-                disabled={busyId === 'lg-run'}
-                className="mt-3 inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-60"
-              >
-                <Zap className="h-3.5 w-3.5" />
-                <span>{busyId === 'lg-run' ? 'Probing POP Router...' : 'Execute Looking Glass Probe'}</span>
-              </button>
+              <div className="mt-3 flex flex-wrap items-center gap-2">
+                <input
+                  type="text"
+                  value={lgCustomTarget}
+                  onChange={(e) => setLgCustomTarget(e.target.value)}
+                  placeholder="Optional custom public IP or hostname (e.g. 1.1.1.1, 8.8.8.8, sg.riot.net)"
+                  className="flex-1 min-w-[220px] rounded-lg border border-slate-700 bg-[#080d18] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-500"
+                />
+                <button
+                  type="button"
+                  onClick={() => void handleRunLookingGlass()}
+                  disabled={busyId === 'lg-run'}
+                  className="inline-flex items-center gap-2 rounded-lg bg-cyan-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-cyan-400 disabled:opacity-60 whitespace-nowrap"
+                >
+                  <Zap className="h-3.5 w-3.5" />
+                  <span>{busyId === 'lg-run' ? 'Probing POP Router...' : 'Execute Looking Glass / MTR'}</span>
+                </button>
+              </div>
 
               {/* Terminal Output */}
               <div className="mt-4 rounded-xl border border-slate-800 bg-[#050911] p-4 font-mono text-xs text-slate-300">
                 {!lgResult ? (
                   <div className="text-slate-500">
-                    Select any POP & Gaming/BDIX destination and click Execute to inspect live hop-by-hop RTT and active BGP AS-Path.
+                    Select any POP &amp; Gaming / BDIX / Mumbai / Cloudflare destination (or enter a custom public IP) and click Execute for live MTR hop-by-hop latency, packet loss, and BGP AS-Path.
                   </div>
                 ) : (
                   <div className="space-y-2.5">
@@ -675,17 +688,56 @@ export const FreeAdvancedSuiteHub: React.FC<FreeAdvancedSuiteHubProps> = ({
                       Active Upstream: <span className="text-slate-100">{lgResult.activeUpstream}</span> · AS-Path:{' '}
                       <span className="text-amber-300">{lgResult.asPath}</span>
                     </div>
-                    <div className="space-y-1 pt-1">
-                      {lgResult.hops.map((h) => (
-                        <div key={h.hop} className="grid grid-cols-12 gap-2 text-[11px] tabular-nums">
-                          <span className="col-span-1 text-slate-500">{h.hop}.</span>
-                          <span className="col-span-5 truncate text-slate-200">{h.router}</span>
-                          <span className="col-span-3 text-slate-400">{h.ip}</span>
-                          <span className="col-span-1 text-cyan-400">{h.asn}</span>
-                          <span className="col-span-2 text-right font-bold text-emerald-300">{h.rttMs} ms</span>
-                        </div>
-                      ))}
-                    </div>
+                    {lgResult.probeType === 'mtr' ? (
+                      <div className="overflow-x-auto pt-1">
+                        <table className="w-full text-left text-[11px] tabular-nums">
+                          <thead>
+                            <tr className="border-b border-slate-800 text-[10px] text-slate-500">
+                              <th className="py-1 pr-2">#</th>
+                              <th className="py-1 pr-2">Router / Host (ASN)</th>
+                              <th className="py-1 px-1.5 text-right">Loss%</th>
+                              <th className="py-1 px-1.5 text-right">Snt</th>
+                              <th className="py-1 px-1.5 text-right">Avg</th>
+                              <th className="py-1 px-1.5 text-right">Best</th>
+                              <th className="py-1 px-1.5 text-right">Wrst</th>
+                              <th className="py-1 pl-1.5 text-right">StDev</th>
+                            </tr>
+                          </thead>
+                          <tbody className="divide-y divide-slate-800/60">
+                            {lgResult.hops.map((h) => (
+                              <tr key={h.hop}>
+                                <td className="py-1.5 pr-2 text-slate-500">{h.hop}</td>
+                                <td className="py-1.5 pr-2">
+                                  <span className="text-slate-200">{h.router}</span>{' '}
+                                  <span className="text-slate-500">({h.ip})</span>{' '}
+                                  <span className="text-cyan-400">{h.asn}</span>
+                                </td>
+                                <td className={`py-1.5 px-1.5 text-right ${(h.lossPct ?? 0) > 0 ? 'text-amber-300' : 'text-emerald-400'}`}>
+                                  {(h.lossPct ?? 0).toFixed(1)}%
+                                </td>
+                                <td className="py-1.5 px-1.5 text-right text-slate-400">{h.sent ?? 20}</td>
+                                <td className="py-1.5 px-1.5 text-right font-semibold text-emerald-300">{h.rttMs}</td>
+                                <td className="py-1.5 px-1.5 text-right text-slate-300">{h.bestMs ?? h.rttMs}</td>
+                                <td className="py-1.5 px-1.5 text-right text-slate-300">{h.worstMs ?? h.rttMs}</td>
+                                <td className="py-1.5 pl-1.5 text-right text-slate-400">{h.stDevMs ?? 0.3}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    ) : (
+                      <div className="space-y-1 pt-1">
+                        {lgResult.hops.map((h) => (
+                          <div key={h.hop} className="grid grid-cols-12 gap-2 text-[11px] tabular-nums">
+                            <span className="col-span-1 text-slate-500">{h.hop}.</span>
+                            <span className="col-span-5 truncate text-slate-200">{h.router}</span>
+                            <span className="col-span-3 text-slate-400">{h.ip}</span>
+                            <span className="col-span-1 text-cyan-400">{h.asn}</span>
+                            <span className="col-span-2 text-right font-bold text-emerald-300">{h.rttMs} ms</span>
+                          </div>
+                        ))}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
