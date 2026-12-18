@@ -12,6 +12,8 @@ import {
   ExternalLink,
   Eye,
   GitCompare,
+  Globe,
+  Headphones,
   KeyRound,
   Link2,
   Lock,
@@ -31,9 +33,11 @@ import {
   Store,
   TrendingUp,
   Unlock,
+  Users,
+  Wrench,
   X,
 } from 'lucide-react';
-import { masterOwnerApi, MasterOwnerSession } from '../api/client';
+import { masterOwnerApi, MasterOwnerSession, VendorTeamRole } from '../api/client';
 import { CompanyServicePresentation } from './CompanyServicePresentation';
 import { OwnerFeatureAndRoiPanel } from './IspGrowthOperationsSuite';
 import { MasterOwnerSalesSuite } from './MasterOwnerSalesSuite';
@@ -43,7 +47,18 @@ import { ExpressMigrationWizard } from './ExpressMigrationWizard';
 import { MasterTenantLicensingBuilder } from './MasterTenantLicensingBuilder';
 import { MasterOwnerTutorialGuide } from './MasterOwnerTutorialGuide';
 import { PortalSecretsVaultPanel } from './PortalSecretsVaultPanel';
+import { MasterOwner2faCard } from './MasterOwner2faCard';
 import { SoftGoldSplitCard } from './SoftGoldSplitCard';
+import { IigCmsManagerPanel } from './IigCmsManagerPanel';
+import { MasterOwnerIigControlPanel } from './MasterOwnerIigControlPanel';
+import { EdgeCacheAndSecurityPanel } from './EdgeCacheAndSecurityPanel';
+import { MultinationalEnterprisePanel } from './MultinationalEnterprisePanel';
+import {
+  MasterOwnerTeamAccessManager,
+  VendorAccountsDesk,
+  VendorHelpdeskDesk,
+  VendorInstallerDesk,
+} from './MasterOwnerTeamWorkspaces';
 import {
   DemoTrialLink,
   FeatureFlagsConfig,
@@ -67,6 +82,10 @@ interface MasterOwnerPortalProps {
 
 type OwnerTab =
   | 'tenants'
+  | 'team-access'
+  | 'accounts-desk'
+  | 'installer-desk'
+  | 'helpdesk-desk'
   | 'demo-leads'
   | 'single-resellers'
   | 'sales-hub'
@@ -77,8 +96,61 @@ type OwnerTab =
   | 'whitelabel'
   | 'presentation'
   | 'growth-control'
+  | 'iig-control'
+  | 'edge-shield'
   | 'secrets-vault'
   | 'tutorial';
+
+const ALLOWED_TABS_BY_ROLE: Record<VendorTeamRole, OwnerTab[]> = {
+  'super-owner': [
+    'tenants',
+    'team-access',
+    'accounts-desk',
+    'installer-desk',
+    'helpdesk-desk',
+    'demo-leads',
+    'single-resellers',
+    'sales-hub',
+    'migration',
+    'licenses',
+    'demos',
+    'analytics',
+    'whitelabel',
+    'presentation',
+    'growth-control',
+    'iig-control',
+    'edge-shield',
+    'secrets-vault',
+    'tutorial',
+  ],
+  accounts: ['accounts-desk', 'single-resellers', 'analytics', 'iig-control'],
+  marketing: ['demo-leads', 'sales-hub', 'demos', 'presentation', 'iig-control', 'single-resellers'],
+  installer: ['installer-desk', 'migration', 'whitelabel'],
+  helpdesk: ['helpdesk-desk'],
+};
+
+const ROLE_HEADER_BADGE: Record<VendorTeamRole, { label: string; style: string }> = {
+  'super-owner': {
+    label: 'MASTER OWNER',
+    style: 'border-amber-500/30 bg-amber-500/10 text-amber-300',
+  },
+  accounts: {
+    label: 'ACCOUNTS TEAM',
+    style: 'border-emerald-500/35 bg-emerald-500/10 text-emerald-300',
+  },
+  marketing: {
+    label: 'MARKETING TEAM',
+    style: 'border-sky-500/35 bg-sky-500/10 text-sky-300',
+  },
+  installer: {
+    label: 'INSTALLER TEAM',
+    style: 'border-amber-500/35 bg-amber-500/10 text-amber-300',
+  },
+  helpdesk: {
+    label: 'VENDOR HELPDESK',
+    style: 'border-violet-500/35 bg-violet-500/10 text-violet-300',
+  },
+};
 
 const PLAN_PRESETS: Record<SaasPlan, { monthlyFeeBdt: number; maxOnuLimit: number; badge: string }> = {
   Starter: { monthlyFeeBdt: 18000, maxOnuLimit: 1000, badge: 'Up to 1,000 ONUs' },
@@ -130,10 +202,18 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
   });
 
   // Auth gate state
+  const [loginMode, setLoginMode] = useState<'owner' | 'staff'>('owner');
   const [passcode, setPasscode] = useState('');
   const [confirmPasscode, setConfirmPasscode] = useState('');
+  const [ownerTotpCode, setOwnerTotpCode] = useState('');
+  const [ownerRequires2fa, setOwnerRequires2fa] = useState(false);
+  const [staffUsername, setStaffUsername] = useState('');
+  const [staffPassword, setStaffPassword] = useState('');
   const [authError, setAuthError] = useState('');
   const [authBusy, setAuthBusy] = useState(false);
+
+  const currentTeamRole: VendorTeamRole = session?.ownerTeamRole || 'super-owner';
+  const allowedTabs = ALLOWED_TABS_BY_ROLE[currentTeamRole] || ALLOWED_TABS_BY_ROLE['super-owner'];
 
   // Dashboard state
   const [activeTab, setActiveTab] = useState<OwnerTab>('tenants');
@@ -202,6 +282,7 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
   // White-label live preview target & modular licensing target
   const [previewTenantId, setPreviewTenantId] = useState<string>('');
   const [licensingTenantId, setLicensingTenantId] = useState<string>('');
+  const [iigControlSubTab, setIigControlSubTab] = useState<'access-control' | 'cms-quotes' | 'enterprise-ops'>('access-control');
 
   // 7-Day Demo Generator state
   const [demoProspect, setDemoProspect] = useState('');
@@ -248,13 +329,14 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
     }
   }, []);
 
-  const loadOverview = useCallback(async (token: string) => {
+  const loadOverview = useCallback(async (token: string, teamRole: VendorTeamRole = 'super-owner') => {
     setLoading(true);
     setErrorMsg(null);
     try {
+      const overviewPromise = masterOwnerApi.getOverview(token);
       const [data] = await Promise.all([
-        masterOwnerApi.getOverview(token),
-        loadGrowthControl(token),
+        overviewPromise,
+        teamRole === 'super-owner' ? loadGrowthControl(token) : Promise.resolve(),
       ]);
       setOverview(data);
       setPreviewTenantId((prev) => prev || data.activeTenantId || data.tenants[0]?.id || '');
@@ -284,9 +366,46 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
 
   useEffect(() => {
     if (session?.token) {
-      void loadOverview(session.token);
+      const role: VendorTeamRole = session.ownerTeamRole || 'super-owner';
+      const permitted = ALLOWED_TABS_BY_ROLE[role];
+      if (!permitted.includes(activeTab)) {
+        setActiveTab(permitted[0]);
+      }
+      void loadOverview(session.token, role);
     }
-  }, [session?.token, loadOverview]);
+  }, [session?.token, session?.ownerTeamRole, loadOverview]);
+
+  const notifyWorkspace = useCallback(
+    (msg: string, isError?: boolean) => {
+      if (isError) {
+        setNotice(null);
+        setErrorMsg(msg);
+      } else {
+        showNotice(msg);
+      }
+    },
+    [showNotice]
+  );
+
+  async function handleStaffLoginSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    setAuthError('');
+    if (!staffUsername.trim() || !staffPassword.trim()) {
+      setAuthError('Enter your User ID and Password.');
+      return;
+    }
+    setAuthBusy(true);
+    try {
+      const nextSession = await masterOwnerApi.staffLogin(staffUsername.trim(), staffPassword.trim());
+      setStaffUsername('');
+      setStaffPassword('');
+      onSessionChange(nextSession);
+    } catch (err) {
+      setAuthError(err instanceof Error ? err.message : 'Vendor team login failed');
+    } finally {
+      setAuthBusy(false);
+    }
+  }
 
   async function handleOwnerAuthSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -305,13 +424,17 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
     try {
       const nextSession = authStatus.needsOwnerSetup
         ? await masterOwnerApi.setupPasscode(passcode.trim())
-        : await masterOwnerApi.login(passcode.trim());
+        : await masterOwnerApi.login(passcode.trim(), ownerTotpCode.trim() || undefined);
       setPasscode('');
       setConfirmPasscode('');
+      setOwnerTotpCode('');
+      setOwnerRequires2fa(false);
       onSessionChange(nextSession);
       await loadAuthStatus();
     } catch (err) {
-      setAuthError(err instanceof Error ? err.message : 'Master Owner authentication failed');
+      const e = err as Error & { requires2fa?: boolean };
+      if (e.requires2fa) setOwnerRequires2fa(true);
+      setAuthError(e instanceof Error ? e.message : 'Master Owner authentication failed');
     } finally {
       setAuthBusy(false);
     }
@@ -661,32 +784,68 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
                 ? 'First-run security initialization: claim your Software Company Owner master passcode to unlock Multi-Tenant White-Label SaaS management and API Keys Vault.'
                 : 'Authenticate with your Software Company Owner master passcode. This route is strictly isolated and invisible to all ISP/NTTN tenant portals.'
             }
-            formHeaderEyebrow="Master Owner Authentication"
+            formHeaderEyebrow={
+              loginMode === 'owner' ? 'Master Owner Authentication' : 'Vendor Team Staff Login'
+            }
             formHeaderTitle={
-              authStatus.needsOwnerSetup
-                ? 'Claim Master Owner Passcode'
-                : 'Unlock Vendor Control Plane'
+              loginMode === 'staff'
+                ? 'Sign In With Staff User ID'
+                : authStatus.needsOwnerSetup
+                  ? 'Claim Master Owner Passcode'
+                  : 'Unlock Vendor Control Plane'
             }
             highlights={[
               {
                 icon: <KeyRound className="h-3.5 w-3.5" />,
-                title: 'API Keys & Firebase Vault',
-                description: 'Manage Resend, payment gateways, SMS tokens, and Firebase credentials server-side.',
+                title: 'Master Owner Vault & Controls',
+                description: 'Manage API keys, kill-switch, licenses, and create team credentials.',
               },
               {
-                icon: <Building2 className="h-3.5 w-3.5" />,
-                title: 'Multi-Tenant SaaS Control',
-                description: 'Issue ISP white-label subdomains, anti-piracy license keys & approve reseller orders.',
+                icon: <Users className="h-3.5 w-3.5" />,
+                title: '4 Role-Scoped Vendor Teams',
+                description: 'Dedicated logins for Accounts, Marketing, Installer & Vendor Helpdesk.',
               },
             ]}
             asideFooter={
               <p className="text-[11px] text-[#665c4b]">
                 {authStatus.envConfigured
                   ? 'Protected by MASTER_OWNER_PASSCODE environment secret.'
-                  : 'You can also configure MASTER_OWNER_PASSCODE in server environment secrets.'}
+                  : 'Staff User ID & Passwords are set and controlled directly by Master Owner.'}
               </p>
             }
           >
+            {/* Dual Mode Switcher: Master Owner vs Team Staff */}
+            <div className="mb-4 grid grid-cols-2 gap-1.5 rounded-xl border border-[#d6c7a9] bg-[#f4ede0] p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginMode('owner');
+                  setAuthError('');
+                }}
+                className={`rounded-lg px-3 py-2 text-xs font-bold transition whitespace-nowrap ${
+                  loginMode === 'owner'
+                    ? 'bg-[#2a2216] text-[#f9e7b8] shadow-sm'
+                    : 'text-[#665c4b] hover:text-[#2a2216]'
+                }`}
+              >
+                Master Owner
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLoginMode('staff');
+                  setAuthError('');
+                }}
+                className={`rounded-lg px-3 py-2 text-xs font-bold transition whitespace-nowrap ${
+                  loginMode === 'staff'
+                    ? 'bg-[#2a2216] text-[#f9e7b8] shadow-sm'
+                    : 'text-[#665c4b] hover:text-[#2a2216]'
+                }`}
+              >
+                Team Staff Login
+              </button>
+            </div>
+
             {authError && (
               <div className="mb-4 flex items-center gap-2 rounded-2xl border border-[#dc2626]/30 bg-[#fef2f2] px-3.5 py-2.5 text-xs font-medium text-[#991b1b]">
                 <ShieldAlert className="h-4 w-4 shrink-0 text-[#dc2626]" />
@@ -694,55 +853,116 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
               </div>
             )}
 
-            <form onSubmit={handleOwnerAuthSubmit} className="space-y-4">
-              <div>
-                <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
-                  {authStatus.needsOwnerSetup ? 'Create Master Owner Passcode' : 'Master Owner Passcode'}
-                </label>
-                <input
-                  type="password"
-                  required
-                  minLength={authStatus.needsOwnerSetup ? 6 : 1}
-                  value={passcode}
-                  onChange={(e) => setPasscode(e.target.value)}
-                  placeholder={authStatus.needsOwnerSetup ? 'Minimum 6 characters' : 'Enter master owner passcode'}
-                  className="neu-gold-input px-4 py-3 font-mono text-sm"
-                  autoFocus
-                />
-              </div>
-
-              {authStatus.needsOwnerSetup && (
+            {loginMode === 'owner' ? (
+              <form onSubmit={handleOwnerAuthSubmit} className="space-y-4">
                 <div>
                   <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
-                    Confirm Master Owner Passcode
+                    {authStatus.needsOwnerSetup ? 'Create Master Owner Passcode' : 'Master Owner Passcode'}
                   </label>
                   <input
                     type="password"
                     required
-                    minLength={6}
-                    value={confirmPasscode}
-                    onChange={(e) => setConfirmPasscode(e.target.value)}
-                    placeholder="Re-enter passcode"
+                    minLength={authStatus.needsOwnerSetup ? 6 : 1}
+                    value={passcode}
+                    onChange={(e) => setPasscode(e.target.value)}
+                    placeholder={authStatus.needsOwnerSetup ? 'Minimum 6 characters' : 'Enter master owner passcode'}
+                    className="neu-gold-input px-4 py-3 font-mono text-sm"
+                    autoFocus
+                  />
+                </div>
+
+                {authStatus.needsOwnerSetup && (
+                  <div>
+                    <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+                      Confirm Master Owner Passcode
+                    </label>
+                    <input
+                      type="password"
+                      required
+                      minLength={6}
+                      value={confirmPasscode}
+                      onChange={(e) => setConfirmPasscode(e.target.value)}
+                      placeholder="Re-enter passcode"
+                      className="neu-gold-input px-4 py-3 font-mono text-sm"
+                    />
+                  </div>
+                )}
+
+                {!authStatus.needsOwnerSetup && ownerRequires2fa && (
+                  <div>
+                    <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+                      Authenticator 2FA Code (6 Digits)
+                    </label>
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      required
+                      maxLength={6}
+                      value={ownerTotpCode}
+                      onChange={(e) => setOwnerTotpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="123456"
+                      className="neu-gold-input px-4 py-3 font-mono text-sm tracking-widest"
+                      autoFocus
+                    />
+                  </div>
+                )}
+
+                <button
+                  type="submit"
+                  disabled={authBusy || !authStatus.loaded}
+                  className="neu-gold-btn flex w-full items-center justify-center gap-2 px-4 py-3.5 text-sm font-bold"
+                >
+                  <Lock className="h-4 w-4" />
+                  <span>
+                    {authBusy
+                      ? 'Verifying...'
+                      : authStatus.needsOwnerSetup
+                        ? 'Claim Master Owner Passcode'
+                        : 'Unlock Vendor Console'}
+                  </span>
+                </button>
+              </form>
+            ) : (
+              <form onSubmit={handleStaffLoginSubmit} className="space-y-4">
+                <div>
+                  <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+                    Staff User ID
+                  </label>
+                  <input
+                    type="text"
+                    required
+                    value={staffUsername}
+                    onChange={(e) => setStaffUsername(e.target.value)}
+                    placeholder="e.g. acc.farhana, mkt.rafiq, inst.tanvir, hd.sadia"
+                    className="neu-gold-input px-4 py-3 font-mono text-sm"
+                    autoFocus
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1.5 block font-mono text-[11px] font-semibold uppercase tracking-[0.08em] text-[#5c513e]">
+                    Password
+                  </label>
+                  <input
+                    type="password"
+                    required
+                    value={staffPassword}
+                    onChange={(e) => setStaffPassword(e.target.value)}
+                    placeholder="Password set by Master Owner"
                     className="neu-gold-input px-4 py-3 font-mono text-sm"
                   />
                 </div>
-              )}
 
-              <button
-                type="submit"
-                disabled={authBusy || !authStatus.loaded}
-                className="neu-gold-btn flex w-full items-center justify-center gap-2 px-4 py-3.5 text-sm font-bold"
-              >
-                <Lock className="h-4 w-4" />
-                <span>
-                  {authBusy
-                    ? 'Verifying...'
-                    : authStatus.needsOwnerSetup
-                      ? 'Claim Master Owner Passcode'
-                      : 'Unlock Vendor Console'}
-                </span>
-              </button>
-            </form>
+                <button
+                  type="submit"
+                  disabled={authBusy}
+                  className="neu-gold-btn flex w-full items-center justify-center gap-2 px-4 py-3.5 text-sm font-bold"
+                >
+                  <Users className="h-4 w-4" />
+                  <span>{authBusy ? 'Signing In...' : 'Sign In to Team Workspace'}</span>
+                </button>
+              </form>
+            )}
           </SoftGoldSplitCard>
         </div>
       </div>
@@ -763,12 +983,23 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
                 <h1 className="text-sm font-bold tracking-tight text-white">
                   {overview?.saasVendor.vendorCompany || authStatus.vendorCompany}
                 </h1>
-                <span className="rounded border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] font-semibold text-amber-300">
-                  MASTER OWNER
+                <span
+                  className={`rounded border px-1.5 py-0.5 font-mono text-[10px] font-semibold ${
+                    ROLE_HEADER_BADGE[currentTeamRole].style
+                  }`}
+                >
+                  {ROLE_HEADER_BADGE[currentTeamRole].label}
                 </span>
+                {session.username && (
+                  <span className="font-mono text-[11px] text-slate-300">
+                    {session.actorName} (@{session.username})
+                  </span>
+                )}
               </div>
               <p className="text-[11px] text-slate-400">
-                Multi-Tenant White-Label SaaS &amp; Enterprise Licensing Control Plane
+                {currentTeamRole === 'super-owner'
+                  ? 'Multi-Tenant White-Label SaaS & Enterprise Licensing Control Plane'
+                  : `Scoped Vendor Workspace · Controlled by Master Owner`}
               </p>
             </div>
           </div>
@@ -796,22 +1027,24 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
               </div>
             )}
 
-            <button
-              type="button"
-              onClick={() => setActiveTab('tutorial')}
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
-                activeTab === 'tutorial'
-                  ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
-                  : 'border-slate-700 bg-slate-900 text-amber-300 hover:border-amber-400/50'
-              }`}
-            >
-              <BookOpen className="h-3.5 w-3.5" />
-              <span>Owner Tutorial</span>
-            </button>
+            {allowedTabs.includes('tutorial') && (
+              <button
+                type="button"
+                onClick={() => setActiveTab('tutorial')}
+                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition ${
+                  activeTab === 'tutorial'
+                    ? 'border-amber-400/60 bg-amber-500/15 text-amber-200'
+                    : 'border-slate-700 bg-slate-900 text-amber-300 hover:border-amber-400/50'
+                }`}
+              >
+                <BookOpen className="h-3.5 w-3.5" />
+                <span>Owner Tutorial</span>
+              </button>
+            )}
 
             <button
               type="button"
-              onClick={() => void loadOverview(session.token)}
+              onClick={() => void loadOverview(session.token, currentTeamRole)}
               className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-medium text-slate-200 hover:border-slate-500"
             >
               <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
@@ -829,11 +1062,15 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
           </div>
         </div>
 
-        {/* Navigation Tabs */}
+        {/* Navigation Tabs (Filtered by Active Vendor Role) */}
         <div className="mx-auto flex max-w-[1440px] items-center gap-1 overflow-x-auto border-t border-slate-800/60 px-4 lg:px-6">
           {(
             [
               { id: 'tenants', label: 'Tenants & Licenses', icon: Building2 },
+              { id: 'team-access', label: 'Team Access & Credentials', icon: Users },
+              { id: 'accounts-desk', label: 'Accounts & License Orders', icon: CreditCard },
+              { id: 'installer-desk', label: 'Installer Onboarding', icon: Wrench },
+              { id: 'helpdesk-desk', label: 'Vendor Helpdesk', icon: Headphones },
               { id: 'demo-leads', label: 'Demo Leads & Service Requests', icon: Mail },
               { id: 'single-resellers', label: 'Single Reseller Store', icon: Store },
               { id: 'sales-hub', label: 'Sales CRM, Invoices & Onboarding', icon: TrendingUp },
@@ -844,28 +1081,32 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
               { id: 'whitelabel', label: 'White-Label Live Preview', icon: Palette },
               { id: 'presentation', label: 'Company Services & Pitch Deck', icon: Presentation },
               { id: 'growth-control', label: 'Feature Switches & POP ROI', icon: Sliders },
+              { id: 'iig-control', label: 'IIG Access, Packages & Quotes', icon: Globe },
+              { id: 'edge-shield', label: 'Edge Cache & Anti-Bot WAF', icon: ShieldCheck },
               { id: 'secrets-vault', label: 'Secrets & Gateways', icon: KeyRound },
               { id: 'tutorial', label: 'Owner Guide & Tutorial', icon: BookOpen },
             ] as const
-          ).map((tab) => {
-            const Icon = tab.icon;
-            const active = activeTab === tab.id;
-            return (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                className={`inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3 text-xs font-semibold transition ${
-                  active
-                    ? 'border-amber-400 text-amber-300'
-                    : 'border-transparent text-slate-400 hover:text-slate-200'
-                }`}
-              >
-                <Icon className="h-3.5 w-3.5" />
-                <span>{tab.label}</span>
-              </button>
-            );
-          })}
+          )
+            .filter((tab) => allowedTabs.includes(tab.id))
+            .map((tab) => {
+              const Icon = tab.icon;
+              const active = activeTab === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  className={`inline-flex items-center gap-2 whitespace-nowrap border-b-2 px-4 py-3 text-xs font-semibold transition ${
+                    active
+                      ? 'border-amber-400 text-amber-300'
+                      : 'border-transparent text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <Icon className="h-3.5 w-3.5" />
+                  <span>{tab.label}</span>
+                </button>
+              );
+            })}
         </div>
       </header>
 
@@ -2274,15 +2515,20 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
 
         {/* TAB 9: MASTER SECRETS & GATEWAY CREDENTIALS VAULT */}
         {activeTab === 'secrets-vault' && session?.token && (
-          <PortalSecretsVaultPanel
-            token={session.token}
-            mode="master-owner"
-            onNotify={showNotice}
-          />
+          <div className="space-y-6">
+            {currentTeamRole === 'super-owner' && (
+              <MasterOwner2faCard token={session.token} onNotify={showNotice} />
+            )}
+            <PortalSecretsVaultPanel
+              token={session.token}
+              mode="master-owner"
+              onNotify={showNotice}
+            />
+          </div>
         )}
 
-        {/* TAB 10: OWNER GUIDE & STEP-BY-STEP TUTORIAL */}
-        {activeTab === 'tutorial' && (
+        {/* TAB 10: OWNER GUIDE & STEP-BY-STEP TUTORIAL (MASTER OWNER ONLY) */}
+        {activeTab === 'tutorial' && currentTeamRole === 'super-owner' && (
           <MasterOwnerTutorialGuide
             onNavigateTab={(tab) => setActiveTab(tab)}
             onOpenShowcase={onOpenShowcase}
@@ -2291,6 +2537,112 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
               overview?.licenseKeys.filter((k) => !k.revoked).length || 0
             }
           />
+        )}
+
+        {/* TAB 11: MASTER OWNER TEAM ACCESS & CREDENTIALS (SUPER-OWNER ONLY) */}
+        {activeTab === 'team-access' && currentTeamRole === 'super-owner' && session?.token && (
+          <MasterOwnerTeamAccessManager token={session.token} onNotify={notifyWorkspace} />
+        )}
+
+        {/* TAB 12: ACCOUNTS TEAM DESK (SAAS ORDERS & BILLING) */}
+        {activeTab === 'accounts-desk' && session?.token && (
+          <VendorAccountsDesk token={session.token} onNotify={notifyWorkspace} />
+        )}
+
+        {/* TAB 13: INSTALLER / ONBOARDING TEAM DESK */}
+        {activeTab === 'installer-desk' && session?.token && (
+          <VendorInstallerDesk token={session.token} onNotify={notifyWorkspace} />
+        )}
+
+        {/* TAB 14: VENDOR HELPDESK TEAM DESK */}
+        {activeTab === 'helpdesk-desk' && session?.token && (
+          <VendorHelpdeskDesk token={session.token} onNotify={notifyWorkspace} />
+        )}
+
+        {/* TAB 15: IIG SECTION CONTROLS, PACKAGE/DEMO APPROVALS, HEAD ACCESS & QUOTES */}
+        {activeTab === 'iig-control' && session?.token && (
+          <div className="space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-800 bg-[#0c111e] px-4 py-3">
+              <div>
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+                  Master Owner IIG &amp; Head Portal Control Center
+                </p>
+                <p className="text-xs text-slate-400">
+                  Switch between Package/Demo/Access Approvals and IIG Section Public Catalog &amp; Quotes.
+                </p>
+              </div>
+              <div className="inline-flex rounded-xl border border-slate-800 bg-[#060a14] p-1">
+                <button
+                  type="button"
+                  onClick={() => setIigControlSubTab('access-control')}
+                  className={`whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
+                    iigControlSubTab === 'access-control'
+                      ? 'bg-amber-400 text-slate-950'
+                      : 'text-slate-300 hover:text-white'
+                  }`}
+                >
+                  Package, Demo &amp; Head Access Control
+                </button>
+                {(currentTeamRole === 'super-owner' || currentTeamRole === 'marketing') && (
+                  <button
+                    type="button"
+                    onClick={() => setIigControlSubTab('cms-quotes')}
+                    className={`whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
+                      iigControlSubTab === 'cms-quotes'
+                        ? 'bg-cyan-500 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    IIG CMS, Services, Latency &amp; Quotes
+                  </button>
+                )}
+                {(currentTeamRole === 'super-owner' ||
+                  currentTeamRole === 'accounts' ||
+                  currentTeamRole === 'marketing') && (
+                  <button
+                    type="button"
+                    onClick={() => setIigControlSubTab('enterprise-ops')}
+                    className={`whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-bold transition ${
+                      iigControlSubTab === 'enterprise-ops'
+                        ? 'bg-emerald-500 text-slate-950'
+                        : 'text-slate-300 hover:text-white'
+                    }`}
+                  >
+                    Global Billing, SSO &amp; MSA Suite
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {iigControlSubTab === 'enterprise-ops' ? (
+              <MultinationalEnterprisePanel
+                token={session.token}
+                onNotify={notifyWorkspace}
+              />
+            ) : iigControlSubTab === 'access-control' || currentTeamRole === 'accounts' ? (
+              <MasterOwnerIigControlPanel
+                token={session.token}
+                canEditPolicyAndGrants={currentTeamRole === 'super-owner'}
+                canApproveFullPackage={
+                  currentTeamRole === 'super-owner' || currentTeamRole === 'accounts'
+                }
+                onNotify={notifyWorkspace}
+              />
+            ) : (
+              <IigCmsManagerPanel
+                token={session.token}
+                role="system"
+                canManageDelete={currentTeamRole === 'super-owner'}
+                defaultTab="section-config"
+                onNotify={(msg, tone) => notifyWorkspace(msg, tone === 'error')}
+              />
+            )}
+          </div>
+        )}
+
+        {/* TAB 16: EDGE CACHE SERVER & ANTI-BOT WAF SHIELD */}
+        {activeTab === 'edge-shield' && currentTeamRole === 'super-owner' && session?.token && (
+          <EdgeCacheAndSecurityPanel token={session.token} onNotify={notifyWorkspace} />
         )}
       </main>
 

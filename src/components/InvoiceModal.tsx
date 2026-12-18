@@ -1,6 +1,8 @@
-import React, { useState } from 'react';
-import { CheckCircle2, FileText, Printer, Receipt, X } from 'lucide-react';
+import React, { useMemo, useState } from 'react';
+import { CheckCircle2, FileText, Printer, QrCode, Receipt, X } from 'lucide-react';
+import { ThermalReceiptBrandingRecord } from '../api/client';
 import { BillingTransaction, IspProfile, Subscriber } from '../types';
+import { RECEIPT_BRANDING_STORAGE_KEY } from './MasterOpsGovernanceHub';
 
 interface InvoiceModalProps {
   open: boolean;
@@ -14,6 +16,7 @@ interface InvoiceModalProps {
     senderId?: string;
     zone?: string;
   } | null;
+  receiptBranding?: ThermalReceiptBrandingRecord | null;
   onClose: () => void;
 }
 
@@ -24,17 +27,32 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   allTransactions,
   ispProfile,
   resellerBrand,
+  receiptBranding: propReceiptBranding,
   onClose,
 }) => {
   const [printMode, setPrintMode] = useState<'a4' | 'pos80'>('a4');
+
+  const customBranding = useMemo<ThermalReceiptBrandingRecord | null>(() => {
+    if (propReceiptBranding) return propReceiptBranding;
+    if (!open || typeof window === 'undefined') return null;
+    try {
+      const raw = window.localStorage.getItem(RECEIPT_BRANDING_STORAGE_KEY);
+      if (raw) return JSON.parse(raw) as ThermalReceiptBrandingRecord;
+    } catch {
+      // ignore invalid cache
+    }
+    return null;
+  }, [open, propReceiptBranding]);
 
   if (!open) return null;
 
   const targetUid = transaction?.userId || subscriber?.userId || '';
   const history = allTransactions.filter((t) => t.userId === targetUid).slice(0, 6);
-  const effectiveBrandName =
-    resellerBrand?.brandName || subscriber?.resellerBrandName || ispProfile?.companyName || 'Alo Communications Limited';
   const isWhiteLabelReseller = Boolean(resellerBrand?.brandName || subscriber?.resellerBrandName);
+  const effectiveBrandName = isWhiteLabelReseller
+    ? resellerBrand?.brandName || subscriber?.resellerBrandName || ispProfile?.companyName || 'Alo Communications Limited'
+    : customBranding?.headerTitle || ispProfile?.companyName || 'Alo Communications Limited';
+  const paperWidthMm: 80 | 58 = customBranding?.paperWidthMm === 58 ? 58 : 80;
   const receiptDateStr = new Date(transaction?.createdAt || Date.now()).toLocaleString();
   const paidAmt = transaction?.amount ?? subscriber?.monthlyFee ?? 0;
 
@@ -42,14 +60,20 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4">
       <div
         className={`print-only-sheet max-h-[92vh] w-full overflow-y-auto rounded-xl border border-slate-700 bg-[#0d1526] text-slate-100 shadow-2xl ${
-          printMode === 'pos80' ? 'max-w-[360px] thermal-80mm-receipt' : 'max-w-2xl'
+          printMode === 'pos80'
+            ? paperWidthMm === 58
+              ? 'max-w-[270px] thermal-58mm-receipt'
+              : 'max-w-[360px] thermal-80mm-receipt'
+            : 'max-w-2xl'
         }`}
       >
         <div className="no-print flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 px-5 py-3.5">
           <div className="flex items-center gap-2">
             <Receipt className="h-4 w-4 text-cyan-400" />
             <h3 className="text-sm font-bold text-slate-100">
-              {printMode === 'pos80' ? `80mm POS Receipt — ${targetUid}` : `Printable Invoice — ${targetUid}`}
+              {printMode === 'pos80'
+                ? `${paperWidthMm}mm POS Receipt — ${targetUid}`
+                : `Printable Invoice — ${targetUid}`}
             </h3>
           </div>
           <div className="flex flex-wrap items-center gap-2">
@@ -72,7 +96,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
                 }`}
               >
                 <Receipt className="h-3 w-3" />
-                <span>80mm POS</span>
+                <span>{paperWidthMm}mm POS</span>
               </button>
             </div>
             <button
@@ -81,7 +105,7 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-cyan-500 whitespace-nowrap"
             >
               <Printer className="h-3.5 w-3.5" />
-              <span>{printMode === 'pos80' ? 'Print 80mm' : 'Print / PDF'}</span>
+              <span>{printMode === 'pos80' ? `Print ${paperWidthMm}mm` : 'Print / PDF'}</span>
             </button>
             <button
               type="button"
@@ -94,13 +118,23 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
         </div>
 
         {printMode === 'pos80' ? (
-          <div className="bg-white p-5 font-mono text-[11px] leading-relaxed text-slate-900">
+          <div
+            className={`bg-white font-mono leading-relaxed text-slate-900 ${
+              paperWidthMm === 58 ? 'p-3.5 text-[10px]' : 'p-5 text-[11px]'
+            }`}
+          >
             <div className="border-b border-dashed border-slate-400 pb-3 text-center">
               <div className="text-sm font-bold uppercase tracking-wide">{effectiveBrandName}</div>
+              {!isWhiteLabelReseller && customBranding?.subtitle && (
+                <div className="text-[10px] text-slate-600">{customBranding.subtitle}</div>
+              )}
+              {!isWhiteLabelReseller && customBranding?.addressLine && (
+                <div className="text-[9px] text-slate-500">{customBranding.addressLine}</div>
+              )}
               <div className="text-[10px] text-slate-600">
                 {isWhiteLabelReseller
                   ? `${resellerBrand?.zone || 'Authorized Zone Partner'}${resellerBrand?.phone ? ` · ${resellerBrand.phone}` : ''}`
-                  : `Hotline: ${ispProfile?.hotline || '16715'} · ${ispProfile?.portalUrl || 'portal.alobd.com'}`}
+                  : `Hotline: ${customBranding?.hotline || ispProfile?.hotline || '16715'} · ${ispProfile?.portalUrl || 'portal.alobd.com'}`}
               </div>
               <div className="mt-1 text-[10px] font-bold uppercase">
                 *** BROADBAND PAYMENT RECEIPT ***
@@ -169,8 +203,18 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
               <div className="font-bold text-slate-900">
                 STATUS: {transaction?.reversed ? 'REVERSED' : 'PAID & VERIFIED'}
               </div>
-              <div className="mt-1">MikroTik PPPoE auto-sync active.</div>
-              <div>Thank you for staying connected!</div>
+              {(customBranding ? customBranding.showQrCode : true) && (
+                <div className="mx-auto my-2 inline-flex flex-col items-center rounded border border-slate-300 px-2.5 py-1.5">
+                  <QrCode className="h-11 w-11 text-slate-900" />
+                  <span className="mt-0.5 text-[8px] font-bold tracking-wider text-slate-800">
+                    VERIFY: {transaction?.trxId || targetUid}
+                  </span>
+                </div>
+              )}
+              <div className="mt-1">
+                {customBranding?.footerNote ||
+                  'MikroTik PPPoE auto-sync active. Thank you for staying connected!'}
+              </div>
             </div>
           </div>
         ) : (

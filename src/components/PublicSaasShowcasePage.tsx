@@ -2,43 +2,79 @@ import React, { useEffect, useMemo, useState } from 'react';
 import {
   ArrowRight,
   Briefcase,
+  Building2,
+  Camera,
   Check,
   CheckCircle2,
   Copy,
+  Cpu,
   ExternalLink,
+  Film,
   Globe,
+  Headphones,
   Lock,
   Mail,
   MapPin,
   Network,
   Phone,
+  Radio,
+  Receipt,
+  Router,
   Search,
   Server,
   ShieldCheck,
   Store,
+  Tv,
+  UploadCloud,
+  Users,
+  Wrench,
   X,
 } from 'lucide-react';
+import { motion } from 'motion/react';
 import heroTelecomNocImg from '../assets/images/hero_telecom_noc_1796573650491.jpg';
 import fttxGisFiberMapImg from '../assets/images/fttx_gis_fiber_map_1796573649713.jpg';
 import mikrotikCoreRackImg from '../assets/images/mikrotik_core_rack_1796573649567.jpg';
-import { AuthSession, ispApi } from '../api/client';
+import corporateB2bCommandImg from '../assets/images/corporate_b2b_command_1797410584086.jpg';
+import { AuthSession, ispApi, MasterOwnerSession } from '../api/client';
+import { AnimatedMetricCounter } from './AnimatedMetricCounter';
+import { CoverageAndSpeedFinder } from './CoverageAndSpeedFinder';
 import { GlassyHomeNavbar } from './GlassyHomeNavbar';
+import { HomeWorkspaceAndRoiShowcase } from './HomeWorkspaceAndRoiShowcase';
+import { IigGatewaySection } from './IigGatewaySection';
+import { LiveTvHub, SAMPLE_FTA_CHANNELS } from './LiveTvHub';
 import { OrbitalServiceShowcase } from './OrbitalServiceShowcase';
+import { PWAInstallButton } from './PWAInstallControls';
 import { EvasiveSubmitButton, SoftGoldSplitCard } from './SoftGoldSplitCard';
+import { ThemeTogglePill } from './ThemeTogglePill';
 import {
   DemoAccessRequest,
   DemoServiceInterest,
+  LiveTvServerConfig,
   MicroIspPlanTier,
+  PublicLocale,
   SaasPlan,
   SingleResellerOrder,
+  TenantBrandPublic,
 } from '../types';
+import {
+  getStoredPublicLocale,
+  PUBLIC_I18N,
+  setStoredPublicLocale,
+} from '../utils/iigGenerators';
+import type { PublicShowcaseSectionTarget } from '../utils/portalRouting';
 
 interface PublicSaasShowcasePageProps {
   onOpenPortalLogin: () => void;
   onOpenPublicStatus: () => void;
   onOpenMasterOwner?: () => void;
   onOpenStaffErp?: () => void;
+  onOpenCorporateClient?: () => void;
+  onOpenIigPortal?: () => void;
   onLaunchDemoSession?: (session: AuthSession) => void;
+  initialSectionTarget?: PublicShowcaseSectionTarget;
+  activeTenant?: TenantBrandPublic | null;
+  portalSession?: AuthSession | null;
+  masterOwnerSession?: MasterOwnerSession | null;
 }
 
 const DEMO_SERVICE_OPTIONS: DemoServiceInterest[] = [
@@ -89,7 +125,168 @@ const COMPARISON_ROWS: Array<{
   {
     capability: 'Hybrid AI + Human 16xxx Cloud PBX & BTRC ERP',
     legacy: 'External call center tools & manual Excel VAT/IPDR files',
-    ours: 'Built-in 16xxx AI/human call center workflows, BTRC IPDR NAT lookup & Mushak 6.3 VAT accounting',
+    ours: 'Built-in 16xxx AI/human call center workflows, Area/OLT Mass Outage SMS, BTRC IPDR NAT lookup & Mushak 6.3 VAT accounting',
+  },
+  {
+    capability: 'MAC Reseller & Corporate DIA Enterprise Division',
+    legacy: 'Scattered Excel deals; zero engineer feasibility or UAT handover tracking',
+    ours: '4 dedicated roles (MAC/Corporate Marketing & Engineer) with Feasibility Survey, PO, VLAN/Public IP/BGP Commissioning, UAT & KAM Commission',
+  },
+  {
+    capability: 'Live RADIUS Demo Sandbox, CCTV, Media Server & CPE RMA',
+    legacy: 'Buy blindly without RADIUS testing; separate tools for CCTV, FTP & ONU warranty',
+    ours: 'SSRF-safe Live RADIUS/MikroTik/OLT tester inside demo, Office CCTV archive, BDIX Movie/FTP server, TR-069 Wi-Fi control & CPE serial warranty',
+  },
+];
+
+type ServiceCatalogCategory =
+  | 'All Services'
+  | 'Core & FTTx'
+  | 'Sales & Resellers'
+  | 'Billing & ERP'
+  | 'Media, CCTV & Ops';
+
+const COMPLETE_SERVICE_CATALOG: Array<{
+  num: string;
+  title: string;
+  category: Exclude<ServiceCatalogCategory, 'All Services'>;
+  summary: string;
+  highlights: string;
+  accentClass: string;
+  demoService: DemoServiceInterest;
+  icon: React.ComponentType<{ className?: string }>;
+}> = [
+  {
+    num: '01',
+    title: 'Core RADIUS, MikroTik/Juniper BNG & Live Demo Tester',
+    category: 'Core & FTTx',
+    summary:
+      'Automated FreeRADIUS (RFC 2865) + Multi-MikroTik & Juniper MX zone pooling with an SSRF-safe isolated sandbox to live-test your own RADIUS, RouterOS, OLT, or MySQL before buying.',
+    highlights: 'UDP 1812 Test · WireGuard VPN · Instant CoA Unblock',
+    accentClass: 'text-amber-300',
+    demoService: 'Multi-MikroTik & Juniper Core Automation',
+    icon: Server,
+  },
+  {
+    num: '02',
+    title: 'FTTx Fiber GIS Map, TJ-Box Splices & 22+ OLT EMS',
+    category: 'Core & FTTx',
+    summary:
+      'Keyless Esri Dark Canvas & OSM fiber plant map with 1:8/1:16/1:32 splitter GPS pins, TJ-Box core splice matrices, real-time VSOL/BDCOM/Huawei/ZTE Rx dBm & OTDR fault triangulation.',
+    highlights: 'Keyless GIS · Live Rx dBm · OTDR Cut Locator',
+    accentClass: 'text-cyan-300',
+    demoService: 'Custom FTTx Fiber GIS Mapping Service',
+    icon: MapPin,
+  },
+  {
+    num: '03',
+    title: 'MAC & Corporate DIA Division (4 Specialized Roles)',
+    category: 'Sales & Resellers',
+    summary:
+      'Dedicated MAC Marketing KAM, MAC Engineer, Corporate Marketing KAM & Corporate Engineer workflow: Feasibility Survey (POP/NTTN/Fiber CAPEX) → PO → VLAN/Public IP/BGP → UAT & Auto-MRC Billing.',
+    highlights: '4 B2B Roles · /29-/30 Public IP · KAM MRC/OTC Commission',
+    accentClass: 'text-emerald-300',
+    demoService: 'Full Enterprise OSS/BSS + ERP Suite',
+    icon: Building2,
+  },
+  {
+    num: '04',
+    title: 'Zero-TrxID Billing, Field Cash Route & Daily Settlement',
+    category: 'Billing & ERP',
+    summary:
+      'Automated bKash, Nagad & SSLCommerz webhooks with Walled Garden self-pay, plus field collector route sheets, daily cash handover to Accounts, ISP Expense/Payables P&L PDF & CSAT ratings.',
+    highlights: 'bKash/Nagad Webhook · Collector Route · P&L PDF',
+    accentClass: 'text-amber-300',
+    demoService: 'Full Enterprise OSS/BSS Suite',
+    icon: Receipt,
+  },
+  {
+    num: '05',
+    title: 'ABX Staff ERP, Biometric ADMS & CBAS Serial Lock',
+    category: 'Billing & ERP',
+    summary:
+      'ZKTeco & Hikvision ADMS fingerprint cloud push, Mobile GPS WebAttendance, Live Employee GPS Map, Physical/Logical Installation sign-off, HR Payroll & System Admin → Accounts → DGM approval engine.',
+    highlights: 'ZKTeco/Hikvision ADMS · GPS Map · Serial Approval Lock',
+    accentClass: 'text-cyan-300',
+    demoService: 'ISP Internal HR, Installation & CBAS Accounting ERP',
+    icon: Briefcase,
+  },
+  {
+    num: '06',
+    title: 'TR-069 Remote Router Control & Bilingual Client Portal',
+    category: 'Core & FTTx',
+    summary:
+      'Change subscriber Wi-Fi SSID/password or reboot CPE remotely via TR-069, view 7-day optical/speed graphs, switch Bangla/English client self-care, and auto-credit ৳200 Refer-a-Friend rewards.',
+    highlights: 'TR-069 Wi-Fi Control · বাংলা / EN · ৳200 Referral',
+    accentClass: 'text-sky-300',
+    demoService: 'Full Enterprise OSS/BSS Suite',
+    icon: Router,
+  },
+  {
+    num: '07',
+    title: 'CPE Hardware Inventory, ONU Warranty & RMA Tracker',
+    category: 'Media, CCTV & Ops',
+    summary:
+      'Track every ONU, dual-band router, switch, and optical drum by serial/MAC with POP stock alerts, customer assignment history, warranty countdowns, and defective RMA replacement logs.',
+    highlights: 'Serial/MAC Audit · Stock Alerts · Warranty & RMA',
+    accentClass: 'text-amber-300',
+    demoService: 'Full Enterprise OSS/BSS + ERP Suite',
+    icon: Wrench,
+  },
+  {
+    num: '08',
+    title: 'Office Live CCTV Archive & ISP Movie / BDIX FTP Server',
+    category: 'Media, CCTV & Ops',
+    summary:
+      'Monitor POP & office RTSP/HLS CCTV feeds with archived playback alongside built-in ISP Movie & BDIX FTP Media Server integration (Jellyfin / Plex / Emby) accessible directly from the subscriber portal.',
+    highlights: 'RTSP/HLS CCTV · BDIX FTP · Jellyfin / Plex / Emby',
+    accentClass: 'text-violet-300',
+    demoService: 'Full Enterprise OSS/BSS + ERP Suite',
+    icon: Film,
+  },
+  {
+    num: '09',
+    title: '16xxx Bengali AI PBX, WhatsApp NOC & Mass Outage SMS',
+    category: 'Media, CCTV & Ops',
+    summary:
+      '24/7 Bengali neural voice 16xxx SIP call center with live ONU LOS diagnostics, WhatsApp NOC group auto-dispatch, and 1-click Area/OLT/Splitter Mass Outage SMS broadcast in Bangla & English.',
+    highlights: '16xxx SIP AI · WhatsApp Dispatch · Area/OLT Outage SMS',
+    accentClass: 'text-pink-300',
+    demoService: 'Hybrid AI + Human 16xxx Cloud PBX',
+    icon: Headphones,
+  },
+  {
+    num: '10',
+    title: 'BTRC IPDR NAT Log Server & Mushak 6.3 VAT Compliance',
+    category: 'Billing & ERP',
+    summary:
+      'Instant CGNAT/IPDR session lookup for BTRC compliance audits, automated Mushak 6.3 VAT challans, reseller wholesale commission statements, and immutable audit trails.',
+    highlights: 'BTRC IPDR Search · Mushak 6.3 VAT · Audit Logs',
+    accentClass: 'text-emerald-300',
+    demoService: 'Full Enterprise OSS/BSS Suite',
+    icon: ShieldCheck,
+  },
+  {
+    num: '11',
+    title: '1-Hour Express Migration, CSV Importer & Go-Live Backup',
+    category: 'Core & FTTx',
+    summary:
+      'Migrate safely from legacy PHP billing portals with zero downtime using our bulk CSV subscriber importer, parallel-run router cutover, 8-point Go-Live checklist & JSON backup/restore checkpoints.',
+    highlights: 'Bulk CSV Import · Zero-Downtime Cutover · Backup/Restore',
+    accentClass: 'text-cyan-300',
+    demoService: 'Full Enterprise OSS/BSS + ERP Suite',
+    icon: UploadCloud,
+  },
+  {
+    num: '12',
+    title: 'Multi-Tenant Master Owner Console & 4 Vendor Team Roles',
+    category: 'Sales & Resellers',
+    summary:
+      'Control white-label ISP tenants from /master-owner with dedicated User ID/Password logins for Vendor Accounts, Marketing, Installer & Helpdesk staff—plus 1-click In-Demo License Ordering.',
+    highlights: '4 Vendor Team Roles · Tenant Controls · In-Demo Checkout',
+    accentClass: 'text-amber-300',
+    demoService: 'Full Enterprise OSS/BSS + ERP Suite',
+    icon: Users,
   },
 ];
 
@@ -112,9 +309,9 @@ const ENTERPRISE_TIERS: Array<{
     tagline: 'Essential OSS/BSS automation for growing regional broadband operators.',
     coreFeatures: [
       'White-Label Subdomain (yourisp.skilcoreoss.com)',
-      'Core BNG / MikroTik CCR + Manual Zone Mapping',
-      'Zero-TrxID bKash / Nagad / SSLCommerz Billing',
-      'Multi-Vendor OLT dBm Monitor & Keyless GIS Map',
+      'Core BNG / MikroTik CCR + Live RADIUS Sandbox Tester',
+      'Zero-TrxID bKash / Nagad Billing & Field Cash Route',
+      'Multi-Vendor OLT dBm, Keyless GIS, TR-069 & CPE Warranty',
     ],
   },
   {
@@ -123,13 +320,13 @@ const ENTERPRISE_TIERS: Array<{
     abxAddonBdt: 9500,
     onuCap: 'Up to 10,000 ONUs',
     popCap: '4–15 POPs',
-    tagline: 'Full multi-POP carrier suite with reseller hierarchy & Express Migration.',
+    tagline: 'Full multi-POP carrier suite with MAC & Corporate division, CCTV/Media & Express Migration.',
     featured: true,
     coreFeatures: [
-      'All 8 Role Portals + 1-Hour Express Migration Wizard',
+      'All 12 ISP Staff Roles (incl. MAC & Corporate Teams) + 1-Hour Migration',
       'Juniper MX / MikroTik / Huawei Core BNG Zone Builder',
-      'MAC/POP Reseller Wallets, Overdraft & OTT Add-Ons',
-      'BTRC IPDR Compliance, Mushak 6.3 VAT & WhatsApp QR',
+      'MAC/POP Resellers, Office CCTV, BDIX Movie Server & Mass Outage SMS',
+      'BTRC IPDR Compliance, Mushak 6.3 VAT, P&L PDF & WhatsApp QR',
     ],
   },
   {
@@ -141,9 +338,9 @@ const ENTERPRISE_TIERS: Array<{
     tagline: 'Nationwide carrier-grade OSS/BSS for Tier-1 ISPs & NTTN backbone teams.',
     coreFeatures: [
       'Unlimited POPs, Core BNGs & Multi-Vendor OLT Fleet',
-      'Dedicated Parallel-Run Migration & Rollback Concierge',
+      'Full MAC & Corporate DIA Pipeline (Feasibility → BGP/IP → UAT)',
       'OTDR/RFTS Fault Mapping, BGP RPKI & DDoS RTBH Shield',
-      'Custom SLA, Dedicated DB Cluster & Full API Access',
+      'Dedicated DB Cluster, Master Vendor Team Roles & Full API Access',
     ],
   },
 ];
@@ -219,15 +416,27 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
   onOpenPublicStatus,
   onOpenMasterOwner,
   onOpenStaffErp,
+  onOpenCorporateClient,
+  onOpenIigPortal,
   onLaunchDemoSession,
+  initialSectionTarget = null,
+  activeTenant = null,
+  portalSession = null,
+  masterOwnerSession = null,
 }) => {
-  const [loading, setLoading] = useState(true);
+  const [locale, setLocale] = useState<PublicLocale>(() => getStoredPublicLocale());
+  const t = PUBLIC_I18N[locale];
   const [enabled, setEnabled] = useState(true);
   const [vendorCompany, setVendorCompany] = useState('SkilCoreOSS');
   const [supportEmail, setSupportEmail] = useState('sales@skilcoreoss.com');
   const [supportHotline, setSupportHotline] = useState('+880 1700-009900');
   const [activeTenantsCount, setActiveTenantsCount] = useState(12);
   const [managedOnuCapacity, setManagedOnuCapacity] = useState(120000);
+
+  const handleChangeLocale = (next: PublicLocale) => {
+    setLocale(next);
+    setStoredPublicLocale(next);
+  };
 
   // Interactive Subdomain Preview input
   const [previewBrandSlug, setPreviewBrandSlug] = useState('yourisp');
@@ -237,6 +446,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
     'NTTN Carrier Unlimited': true,
   });
   const [licenseCadence, setLicenseCadence] = useState<'Monthly' | 'Annual' | 'Lifetime'>('Monthly');
+  const [serviceCatalogFilter, setServiceCatalogFilter] = useState<ServiceCatalogCategory>('All Services');
 
   // Interactive "Request Demo Credentials (Auto-Email Reply)" Modal + Inline Form state
   const [demoModalOpen, setDemoModalOpen] = useState(false);
@@ -286,7 +496,6 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
 
   useEffect(() => {
     let active = true;
-    setLoading(true);
     ispApi
       .getPublicShowcase()
       .then((res) => {
@@ -298,14 +507,43 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
         if (typeof res.activeIspTenantsCount === 'number') setActiveTenantsCount(res.activeIspTenantsCount);
         if (typeof res.managedOnuCapacity === 'number') setManagedOnuCapacity(res.managedOnuCapacity);
       })
-      .catch(() => {})
-      .finally(() => {
-        if (active) setLoading(false);
-      });
+      .catch(() => {});
     return () => {
       active = false;
     };
   }, []);
+
+  useEffect(() => {
+    if (typeof document !== 'undefined') {
+      if (initialSectionTarget === 'iig-gateway') {
+        document.title = `International Internet Gateway (IIG) · ${vendorCompany}`;
+      } else if (initialSectionTarget === 'iig-looking-glass') {
+        document.title = `IIG Looking Glass & BGP Diagnostics · ${vendorCompany}`;
+      } else if (initialSectionTarget === 'iig-coverage-finder') {
+        document.title = `64-District NTTN Fiber Coverage · ${vendorCompany}`;
+      } else {
+        document.title = `${vendorCompany} · Carrier ISP OSS/BSS & International Internet Gateway (IIG)`;
+      }
+    }
+    if (!initialSectionTarget) return;
+
+    const tryScroll = () => {
+      const el = document.getElementById(initialSectionTarget);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return true;
+      }
+      return false;
+    };
+
+    const t1 = window.setTimeout(() => {
+      if (!tryScroll()) {
+        window.setTimeout(tryScroll, 450);
+      }
+    }, 180);
+
+    return () => window.clearTimeout(t1);
+  }, [initialSectionTarget, vendorCompany]);
 
   const selectedMicroCard = useMemo(
     () => MICRO_ISP_CARDS.find((c) => c.tier === microPlan) || MICRO_ISP_CARDS[0],
@@ -639,17 +877,6 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
     );
   };
 
-  if (loading) {
-    return (
-      <div className="portal-glass-3d-canvas min-h-screen text-slate-200 flex items-center justify-center p-6">
-        <div className="text-center space-y-3">
-          <div className="mx-auto h-8 w-8 rounded-full border-2 border-amber-400/25 border-t-amber-400 animate-spin" />
-          <p className="text-xs text-slate-400">Loading Telecom OSS/BSS Platform...</p>
-        </div>
-      </div>
-    );
-  }
-
   if (!enabled) {
     return (
       <div className="portal-glass-3d-canvas min-h-screen text-slate-100 flex items-center justify-center p-6">
@@ -685,6 +912,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
         vendorCompany={vendorCompany}
         onOpenPortalLogin={onOpenPortalLogin}
         onOpenPublicStatus={onOpenPublicStatus}
+        locale={locale}
       />
 
       {/* Hero Section & White-Label Tenant Subdomain Showcase */}
@@ -701,9 +929,37 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
             {/* Left Proposition Column */}
             <div className="lg:col-span-6 flex flex-col justify-between space-y-8">
               <div className="space-y-5">
-                <p className="text-xs font-medium text-amber-300">
-                  SkilCoreOSS / ShakilNetOSS · Carrier-Grade ISP OSS/BSS &amp; Internal ERP SaaS
-                </p>
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <p className="text-xs font-medium text-amber-300">{t.heroEyebrow}</p>
+                  <div
+                    role="group"
+                    aria-label="Language switcher"
+                    className="inline-flex items-center rounded-lg border border-slate-700/80 bg-[#0c111e] p-0.5 text-[11px] font-bold"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => handleChangeLocale('en')}
+                      className={`rounded-md px-2 py-1 transition ${
+                        locale === 'en'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      EN
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => handleChangeLocale('bn')}
+                      className={`rounded-md px-2 py-1 transition ${
+                        locale === 'bn'
+                          ? 'bg-amber-400 text-slate-950'
+                          : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      বাংলা
+                    </button>
+                  </div>
+                </div>
 
                 <h1
                   className="font-bold tracking-tight text-white leading-[1.08]"
@@ -712,15 +968,12 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                     textWrap: 'balance',
                   }}
                 >
-                  Run Every POP, OLT, FTTx Fiber Core &amp; Internal ERP Under Your Own Domain.
+                  {t.heroHeadline}
                 </h1>
 
                 <p className="max-w-xl text-sm sm:text-base text-slate-300 leading-relaxed">
-                  Unify Multi-MikroTik and Juniper core automation, keyless Esri/OSM FTTx GIS fiber mapping,
-                  multi-vendor OLT optical telemetry, Zero-TrxID bKash billing, and Staff HR/CBAS Sequential Approvals
-                  inside one white-label platform deployed at{' '}
-                  <span className="font-mono text-amber-200">{cleanSubdomain}.skilcoreoss.com</span>{' '}
-                  or your own custom domain with your logo and brand theme.
+                  {t.heroSubtitle}{' '}
+                  <span className="font-mono text-amber-200">{cleanSubdomain}.skilcoreoss.com</span>
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
@@ -730,34 +983,35 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                     className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-xs sm:text-sm font-bold text-slate-950 hover:bg-amber-300 transition whitespace-nowrap"
                   >
                     <Mail className="h-4 w-4" />
-                    <span>Get /head &amp; /system Demo Password via Email</span>
+                    <span>{t.heroPrimaryCta}</span>
                   </button>
                   {onOpenStaffErp ? (
                     <button
                       type="button"
                       onClick={onOpenStaffErp}
-                      className="inline-flex items-center gap-2 rounded-xl border border-amber-400/45 bg-[#0d1322] px-5 py-3 text-xs sm:text-sm font-semibold text-amber-200 hover:border-amber-300 hover:bg-amber-400/10 transition whitespace-nowrap"
+                      className="theme-black-surface inline-flex items-center gap-2 rounded-xl border border-[#c99b2e]/45 bg-[#14120e] px-5 py-3 text-xs sm:text-sm font-semibold text-[#faf7ee] hover:border-amber-300 transition whitespace-nowrap"
                     >
-                      <Briefcase className="h-4 w-4 text-amber-300" />
-                      <span>Open Internal Staff ERP (/staff-erp)</span>
+                      <Briefcase className="h-4 w-4 text-[#f5d061]" />
+                      <span>{t.heroSecondaryCta}</span>
                     </button>
                   ) : (
                     <a
                       href="#modular-services"
-                      className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-[#0d1322] px-5 py-3 text-xs sm:text-sm font-semibold text-slate-100 hover:border-amber-400/50 transition whitespace-nowrap"
+                      className="theme-black-surface inline-flex items-center gap-2 rounded-xl border border-[#c99b2e]/45 bg-[#14120e] px-5 py-3 text-xs sm:text-sm font-semibold text-[#faf7ee] hover:border-amber-300 transition whitespace-nowrap"
                     >
                       <span>Order FTTx Map / Reseller Portal</span>
-                      <ArrowRight className="h-4 w-4 text-amber-300" />
+                      <ArrowRight className="h-4 w-4 text-[#f5d061]" />
                     </a>
                   )}
+                  <PWAInstallButton />
                 </div>
               </div>
 
               {/* Interactive White-Label Subdomain Previewer */}
               <div className="rounded-xl border border-slate-800 bg-[#0c111e]/90 backdrop-blur p-4 space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-                  <span className="font-medium text-slate-200">White-Label Tenant Subdomain Preview</span>
-                  <span className="font-mono text-[11px] text-amber-300">SSL Included · Zero Shared Branding</span>
+                  <span className="font-medium text-slate-200">{t.subdomainPreviewTitle}</span>
+                  <span className="font-mono text-[11px] text-amber-300">{t.subdomainPreviewBadge}</span>
                 </div>
                 <div className="flex flex-wrap items-center gap-2">
                   <div className="flex flex-1 min-w-[220px] items-center rounded-lg border border-slate-700 bg-[#060912] px-3 py-2 font-mono text-xs">
@@ -768,64 +1022,170 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                       value={previewBrandSlug}
                       onChange={(e) => setPreviewBrandSlug(e.target.value)}
                       aria-label="Preview your ISP subdomain"
-                      className="w-28 bg-transparent font-semibold text-white focus:outline-none"
+                      className="mx-1 w-28 rounded border border-slate-700/60 bg-transparent px-2 py-0.5 font-semibold text-white focus:outline-none"
                     />
                     <span className="text-slate-400">.skilcoreoss.com</span>
                   </div>
                   <div className="font-mono text-[11px] text-slate-400">
-                    /head · /system · /noc · /engr · /reseller · /staff-erp
+                    /head · /system · /noc · /engr · /staff-erp
                   </div>
+                </div>
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-800/80 pt-3 text-xs text-slate-400">
+                  <a
+                    href="#workspace-preview"
+                    className="font-medium text-slate-300 hover:text-amber-300 transition-colors"
+                  >
+                    Explore 5 Role Workspaces →
+                  </a>
+                  <a
+                    href="#service-directory"
+                    className="font-medium text-slate-300 hover:text-amber-300 transition-colors"
+                  >
+                    12 Service Modules →
+                  </a>
+                  <a
+                    href="#iig-gateway"
+                    className="font-medium text-amber-300 hover:text-amber-200 transition-colors"
+                  >
+                    {locale === 'bn' ? 'আন্তর্জাতিক ইন্টারনেট গেটওয়ে (IIG)' : 'International Internet Gateway (IIG)'} →
+                  </a>
+                  {onOpenCorporateClient && (
+                    <button
+                      type="button"
+                      onClick={onOpenCorporateClient}
+                      className="font-medium text-cyan-300 hover:text-cyan-200 transition-colors cursor-pointer"
+                    >
+                      Corporate B2B Portal →
+                    </button>
+                  )}
+                  {onOpenIigPortal && (
+                    <button
+                      type="button"
+                      onClick={onOpenIigPortal}
+                      className="font-medium text-emerald-300 hover:text-emerald-200 transition-colors cursor-pointer"
+                    >
+                      Multinational IIG Portal →
+                    </button>
+                  )}
                 </div>
               </div>
             </div>
 
-            {/* Right Dominant 16:9 Architectural NOC Visual */}
+            {/* Right Dominant 16:9 Architectural NOC Visual + Floating Glass Telemetry */}
             <div className="lg:col-span-6">
-              <div className="relative h-full min-h-[340px] overflow-hidden rounded-2xl border border-slate-800 bg-[#0c111e]">
+              <div className="theme-preserve-dark relative h-full min-h-[360px] overflow-hidden rounded-2xl border border-[#c99b2e]/40 bg-[#0c111e] shadow-[0_24px_54px_-16px_rgba(14,12,8,0.45)]">
                 <img
                   src={heroTelecomNocImg}
                   alt="FiberCore Enterprise Telecom Network Operations Center"
                   referrerPolicy="no-referrer"
                   className="h-full w-full object-cover"
                 />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#060912] via-[#060912]/45 to-transparent" />
-                <div className="absolute inset-x-0 bottom-0 p-6 space-y-2">
-                  <p className="text-xs text-amber-300 font-medium">
-                    Production Multi-Tenant Telecom Infrastructure
-                  </p>
-                  <p className="text-sm text-slate-200 max-w-md">
-                    Every client ISP receives isolated tenant data, custom domain routing, and 8 role-locked operational portals out of the box.
+                <div className="absolute inset-0 bg-gradient-to-t from-[#060912] via-[#060912]/48 to-transparent" />
+
+                {/* Floating Glass Telemetry Overlay Chips */}
+                <div className="absolute top-4 inset-x-4 flex flex-wrap items-center justify-between gap-2">
+                  <div className="inline-flex items-center gap-2 rounded-xl border border-amber-300/35 bg-black/55 backdrop-blur-md px-3 py-1.5 font-mono text-[11px] text-amber-200">
+                    <Radio className="h-3.5 w-3.5 text-emerald-400 animate-pulse" />
+                    <span>OLT &amp; BNG Telemetry Live</span>
+                  </div>
+                  <div className="inline-flex items-center gap-2 rounded-xl border border-white/20 bg-black/55 backdrop-blur-md px-3 py-1.5 font-mono text-[11px] text-slate-100">
+                    <span>bKash · Nagad CoA: 1.2s</span>
+                  </div>
+                </div>
+
+                <div className="absolute inset-x-0 bottom-0 p-6 space-y-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-amber-300">
+                    <span>https://{cleanSubdomain}.skilcoreoss.com</span>
+                    <span className="text-slate-300">12 ISP Roles · 4 Vendor Roles</span>
+                  </div>
+                  <p className="text-sm text-slate-100 max-w-lg leading-relaxed">
+                    Isolated tenant database, custom domain SSL, Live RADIUS/MikroTik Sandbox Tester, MAC &amp; Corporate DIA division, Office CCTV archive, BDIX Movie Server &amp; /staff-erp deployed together.
                   </p>
                 </div>
               </div>
             </div>
           </div>
 
-          {/* Full-Width 4-Column Quantitative Proof Row below Hero Split */}
+          {/* Full-Width 4-Column Quantitative Proof Row below Hero Split (Animated Count-Up) */}
           <div className="mt-10 grid grid-cols-2 gap-4 lg:grid-cols-4 border-t border-slate-800/80 pt-8">
-            <div className="space-y-1">
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.3 }}
+              transition={{ duration: 0.3 }}
+              className="space-y-1"
+            >
               <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-white">
-                {activeTenantsCount}+
+                <AnimatedMetricCounter value={activeTenantsCount} suffix="+" />
               </div>
               <div className="text-xs text-slate-400">Active White-Label ISP Tenants Live</div>
-            </div>
-            <div className="space-y-1">
+            </motion.div>
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.3 }}
+              transition={{ duration: 0.3, delay: 0.06 }}
+              className="space-y-1"
+            >
               <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-amber-300">
-                {managedOnuCapacity.toLocaleString('en-BD')}
+                <AnimatedMetricCounter value={managedOnuCapacity} />
               </div>
               <div className="text-xs text-slate-400">GPON / EPON / XGS-PON ONU Capacity</div>
-            </div>
-            <div className="space-y-1">
+            </motion.div>
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.3 }}
+              transition={{ duration: 0.3, delay: 0.12 }}
+              className="space-y-1"
+            >
               <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-white">
-                8 Portals
+                12 + 4 Roles
               </div>
-              <div className="text-xs text-slate-400">/head, /system, /noc, /engr, /marketing, /reseller, /client</div>
-            </div>
-            <div className="space-y-1">
+              <div className="text-xs text-slate-400">12 ISP Roles (incl. MAC &amp; Corporate) + 4 Vendor Team Roles</div>
+            </motion.div>
+            <motion.div
+              initial={{ opacity: 0, y: 10 }}
+              whileInView={{ opacity: 1, y: 0 }}
+              viewport={{ once: true, amount: 0.3 }}
+              transition={{ duration: 0.3, delay: 0.18 }}
+              className="space-y-1"
+            >
               <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-white">
                 &lt; 72 hrs
               </div>
-              <div className="text-xs text-slate-400">White-Label Subdomain &amp; MikroTik Go-Live</div>
+              <div className="text-xs text-slate-400">White-Label Subdomain, Migration &amp; MikroTik Go-Live</div>
+            </motion.div>
+          </div>
+
+          {/* Carrier Infrastructure & Payment Gateway Ecosystem Trust Strip */}
+          <div className="mt-8 rounded-2xl border border-slate-800/80 bg-[#0b101d]/70 px-5 py-4">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-300">
+                Verified Hardware &amp; Payment Ecosystem
+              </span>
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-xs text-slate-300">
+                <span className="inline-flex items-center gap-1.5">
+                  <Router className="h-3.5 w-3.5 text-amber-400" />
+                  MikroTik RouterOS v6/v7
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Server className="h-3.5 w-3.5 text-cyan-400" />
+                  Juniper MX/BNG + FreeRADIUS
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Network className="h-3.5 w-3.5 text-emerald-400" />
+                  VSOL · BDCOM · Huawei · ZTE OLT
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Receipt className="h-3.5 w-3.5 text-rose-400" />
+                  bKash · Nagad · SSLCommerz
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Tv className="h-3.5 w-3.5 text-amber-300" />
+                  BDIX · IIG · GGC · HLS IPTV
+                </span>
+              </div>
             </div>
           </div>
         </div>
@@ -840,6 +1200,18 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
           if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
         }}
       />
+
+      {/* Interactive Multi-Department Workspace Explorer & ROI Calculator */}
+      <HomeWorkspaceAndRoiShowcase
+        cleanSubdomain={cleanSubdomain}
+        onRequestDemo={(service, prefillNote) => openDemoModalWithService(service, prefillNote)}
+        onOpenCorporateClient={onOpenCorporateClient}
+        onOpenStaffErp={onOpenStaffErp}
+        onOpenMasterOwner={onOpenMasterOwner}
+      />
+
+      {/* Interactive Zone / Thana Coverage Checker & Speed-vs-Budget Package Explorer */}
+      <CoverageAndSpeedFinder onRequestAction={openDemoModalWithService} />
 
       {/* Section 2: Why Choose Us Over Legacy ISP Software */}
       <section id="comparison" className="scroll-mt-24 border-b border-slate-800/80 bg-[#080d19]">
@@ -857,10 +1229,10 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
           <div className="overflow-x-auto rounded-2xl border border-slate-800 bg-[#0c111e]">
             <table className="w-full min-w-[740px] border-collapse text-left text-xs sm:text-sm">
               <thead>
-                <tr className="border-b border-slate-800 bg-[#070b14] text-xs text-slate-400">
-                  <th className="px-5 py-4 font-semibold text-slate-300">Operational Layer</th>
-                  <th className="px-5 py-4 font-semibold text-slate-400">Legacy ISP Billing Tools</th>
-                  <th className="px-5 py-4 font-semibold text-amber-300">{vendorCompany}</th>
+                <tr className="theme-black-surface border-b border-[#c99b2e]/40 bg-[#14120e] text-xs text-slate-300">
+                  <th className="px-5 py-4 font-semibold text-[#faf7ee]">Operational Layer</th>
+                  <th className="px-5 py-4 font-semibold text-[#d6cdb8]">Legacy ISP Billing Tools</th>
+                  <th className="px-5 py-4 font-semibold text-[#f5d061]">{vendorCompany}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/80">
@@ -883,6 +1255,151 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                 ))}
               </tbody>
             </table>
+          </div>
+
+          {/* Claim-to-Proof Adjacency: 3 Deployment Outcome Benchmarks */}
+          <div className="grid gap-4 md:grid-cols-3 pt-2">
+            <div className="rounded-xl border border-slate-800 bg-[#0c111e] p-5 space-y-1.5">
+              <div className="font-mono text-xl font-bold tabular-nums text-amber-300">
+                1-Hour Cutover
+              </div>
+              <div className="text-xs font-semibold text-white">
+                Zero-Downtime CSV &amp; MikroTik Migration
+              </div>
+              <p className="text-xs leading-relaxed text-slate-400">
+                Import PPPoE subscribers via bulk CSV and run parallel router validation before switching DNS or Walled Garden redirects.
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-[#0c111e] p-5 space-y-1.5">
+              <div className="font-mono text-xl font-bold tabular-nums text-emerald-400">
+                99.4% Same-Minute
+              </div>
+              <div className="text-xs font-semibold text-white">
+                Automated bKash / Nagad CoA Reconnect
+              </div>
+              <p className="text-xs leading-relaxed text-slate-400">
+                Eliminate late-night support calls when suspended subscribers pay overdue bills—RADIUS/MikroTik unblocks automatically via signed webhook.
+              </p>
+            </div>
+            <div className="rounded-xl border border-slate-800 bg-[#0c111e] p-5 space-y-1.5">
+              <div className="font-mono text-xl font-bold tabular-nums text-cyan-300">
+                100% Audit Trail
+              </div>
+              <div className="text-xs font-semibold text-white">
+                Mushak 6.3 VAT, IPDR &amp; CBAS Serial Lock
+              </div>
+              <p className="text-xs leading-relaxed text-slate-400">
+                Every corporate VAT challan, CGNAT IPDR session, and internal conveyance requisition stays locked in immutable server audit logs.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Section 2B: Complete Platform Service Directory (All 12 Included Modules) */}
+      <section id="service-directory" className="scroll-mt-24 border-b border-slate-800/80 bg-[#060a14]">
+        <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 space-y-8">
+          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
+            <div className="max-w-2xl space-y-2">
+              <p className="text-xs font-medium text-amber-300">
+                Complete Platform Service Notes · 12 Production Modules
+              </p>
+              <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
+                Every Service Included Under One ISP Operating System
+              </h2>
+              <p className="text-sm text-slate-400">
+                From FreeRADIUS &amp; Live Demo Hardware Testing to MAC/Corporate DIA Sales &amp; Engineering, FTTx GIS, ABX Biometric ERP, CCTV, BDIX Movie Server, TR-069, and CPE Warranty RMA.
+              </p>
+            </div>
+
+            {/* Category Filter Tabs */}
+            <div
+              className="flex flex-wrap items-center gap-1 rounded-xl border border-slate-800 bg-[#0b101d] p-1"
+              role="tablist"
+              aria-label="Filter platform services by department"
+            >
+              {(
+                [
+                  'All Services',
+                  'Core & FTTx',
+                  'Sales & Resellers',
+                  'Billing & ERP',
+                  'Media, CCTV & Ops',
+                ] as ServiceCatalogCategory[]
+              ).map((cat) => (
+                <button
+                  key={cat}
+                  type="button"
+                  role="tab"
+                  aria-selected={serviceCatalogFilter === cat}
+                  onClick={() => setServiceCatalogFilter(cat)}
+                  className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer ${
+                    serviceCatalogFilter === cat
+                      ? 'theme-black-surface bg-[#14120e] text-[#f5d061] border border-[#c99b2e]/45'
+                      : 'text-slate-400 hover:text-slate-100'
+                  }`}
+                >
+                  {cat}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+            {COMPLETE_SERVICE_CATALOG.filter(
+              (svc) => serviceCatalogFilter === 'All Services' || svc.category === serviceCatalogFilter
+            ).map((svc) => {
+              const Icon = svc.icon;
+              return (
+                <article
+                  key={svc.num}
+                  className="group flex flex-col justify-between rounded-2xl border border-slate-800/90 bg-[#0c111e] p-5 transition hover:border-amber-400/45"
+                >
+                  <div className="space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2.5">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-slate-800 bg-[#070b14]">
+                          <Icon className={`h-4 w-4 ${svc.accentClass}`} />
+                        </div>
+                        <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                          {svc.category}
+                        </span>
+                      </div>
+                      <span className="font-mono text-xs font-bold tabular-nums text-slate-500">
+                        {svc.num}
+                      </span>
+                    </div>
+
+                    <h3 className="text-base font-bold leading-snug text-white">
+                      {svc.title}
+                    </h3>
+
+                    <p className="text-xs leading-relaxed text-slate-300">
+                      {svc.summary}
+                    </p>
+                  </div>
+
+                  <div className="mt-5 flex items-center justify-between gap-3 border-t border-slate-800/80 pt-3.5">
+                    <span className="font-mono text-[11px] text-slate-400 truncate">
+                      {svc.highlights}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        openDemoModalWithService(
+                          svc.demoService,
+                          `Service Note Inquiry [${svc.num}]: ${svc.title} (${svc.highlights})`
+                        )
+                      }
+                      className="inline-flex items-center gap-1 text-xs font-semibold text-amber-300 hover:text-amber-200 transition whitespace-nowrap shrink-0 cursor-pointer"
+                    >
+                      <span>Test Live</span>
+                      <ArrowRight className="h-3.5 w-3.5" />
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
           </div>
         </div>
       </section>
@@ -921,7 +1438,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                   licenseCadence === opt.key
                     ? opt.key === 'Lifetime'
                       ? 'bg-amber-400 text-slate-950'
-                      : 'bg-slate-800 text-white'
+                      : 'theme-black-surface bg-[#14120e] text-[#f5d061]'
                     : 'text-slate-400 hover:text-slate-100'
                 }`}
               >
@@ -1068,7 +1585,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                   className={`mt-6 inline-flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-bold transition whitespace-nowrap ${
                     tier.featured
                       ? 'bg-amber-400 text-slate-950 hover:bg-amber-300'
-                      : 'border border-slate-700 bg-[#070b14] text-white hover:border-amber-400/60'
+                      : 'theme-black-surface border border-[#c99b2e]/45 bg-[#14120e] text-[#faf7ee] hover:border-amber-400'
                   }`}
                 >
                   <span>Request /head &amp; /system Demo</span>
@@ -1083,7 +1600,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
         <div className="grid gap-6 lg:grid-cols-2">
           {/* Super Bundle 1: Complete ISP + FTTx GIS + ABX Bundle */}
           <div className="flex flex-col justify-between overflow-hidden rounded-2xl border border-amber-400/45 bg-gradient-to-br from-[#10182a] via-[#0c111e] to-[#080d18]">
-            <div className="relative h-44 overflow-hidden border-b border-slate-800 bg-[#070b14]">
+            <div className="theme-preserve-dark relative h-44 overflow-hidden border-b border-slate-800 bg-[#070b14]">
               <img
                 src={mikrotikCoreRackImg}
                 alt="Carrier-grade core router and single-mode optical patch rack"
@@ -1109,24 +1626,24 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
             <div className="p-6 flex-1 flex flex-col justify-between space-y-5">
               <div className="space-y-3">
                 <p className="text-xs sm:text-sm leading-relaxed text-slate-300">
-                  Everything a growing or national ISP needs on one white-label subdomain (<span className="font-mono text-amber-200">{cleanSubdomain}.skilcoreoss.com</span>): full 32-module Carrier OSS/BSS, Core BNG Manual Zone Mapping, 100% Keyless Esri/OSM FTTx GIS Plant, 1-Hour Express Migration Wizard, and complete ABX Biometric &amp; CBAS Accounting ERP.
+                  Everything a growing or national ISP needs on one white-label subdomain (<span className="font-mono text-amber-200">{cleanSubdomain}.skilcoreoss.com</span>): full 12-role Carrier OSS/BSS (incl. MAC &amp; Corporate Sales/Engr), Live RADIUS Sandbox Tester, Keyless Esri/OSM FTTx GIS, CCTV &amp; BDIX Movie Server, CPE Warranty RMA, 1-Hour Express Migration, and complete ABX Biometric &amp; CBAS Accounting ERP.
                 </p>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-300">
                   <div className="flex items-center gap-2">
                     <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                    <span>All 8 Role Portals + /staff-erp</span>
+                    <span>All 12 ISP Roles (incl. MAC &amp; Corp) + /staff-erp</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                    <span>Keyless Esri/OSM GIS + OTDR Map</span>
+                    <span>Keyless Esri/OSM GIS + OTDR + CCTV/FTP</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                    <span>ZKTeco/Hikvision ADMS + GPS Map</span>
+                    <span>ZKTeco/Hikvision ADMS + GPS + CPE RMA</span>
                   </div>
                   <div className="flex items-center gap-2">
                     <Check className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
-                    <span>Zero-Downtime Migration Concierge</span>
+                    <span>Zero-Downtime Migration + Live RADIUS Test</span>
                   </div>
                 </div>
               </div>
@@ -1207,10 +1724,10 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                     'Super Bundle 02: Standalone ABX Office & Biometric ERP Bundle (৳14,500/mo)'
                   )
                 }
-                className="inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-cyan-500/40 bg-[#070b14] px-4 py-3 text-xs font-semibold text-white hover:border-cyan-400 transition whitespace-nowrap"
+                className="theme-black-surface inline-flex flex-1 items-center justify-center gap-2 rounded-xl border border-[#c99b2e]/45 bg-[#14120e] px-4 py-3 text-xs font-semibold text-[#faf7ee] hover:border-amber-400 transition whitespace-nowrap"
               >
                 <span>Order Standalone ABX Bundle</span>
-                <ArrowRight className="h-3.5 w-3.5 text-cyan-300" />
+                <ArrowRight className="h-3.5 w-3.5 text-[#f5d061]" />
               </button>
             </div>
           </div>
@@ -1227,9 +1744,100 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
 
           <div className="grid gap-6 lg:grid-cols-12">
 
+          {/* 01. MAC & Corporate Enterprise Division + Live RADIUS Sandbox (7-col Card — fills grid cleanly beside 02.) */}
+          <div className="lg:col-span-7 flex flex-col justify-between overflow-hidden rounded-2xl border border-emerald-500/35 bg-gradient-to-br from-[#0b1724] via-[#0c111e] to-[#080d18]">
+            <div className="theme-preserve-dark relative h-52 overflow-hidden border-b border-slate-800 bg-[#070b14]">
+              <img
+                src={corporateB2bCommandImg}
+                alt="Enterprise MAC and Corporate DIA network operations command desk"
+                referrerPolicy="no-referrer"
+                className="h-full w-full object-cover"
+              />
+              <div className="absolute inset-0 bg-gradient-to-t from-[#0b1724] via-[#0b1724]/45 to-transparent" />
+              <div className="absolute bottom-4 left-6 right-6 flex flex-wrap items-end justify-between gap-2">
+                <div>
+                  <div className="text-xs font-medium text-emerald-300">
+                    01. Enterprise B2B Division &amp; Live Hardware Sandbox
+                  </div>
+                  <h3 className="text-xl font-bold text-white">
+                    MAC &amp; Corporate DIA Sales, Feasibility &amp; BGP Commissioning Hub
+                  </h3>
+                </div>
+                <span className="font-mono text-[11px] font-semibold text-amber-300">
+                  4 Dedicated B2B Roles
+                </span>
+              </div>
+            </div>
+
+            <div className="p-6 sm:p-7 flex-1 flex flex-col justify-between space-y-5">
+            <div className="space-y-3">
+              <p className="text-sm text-slate-300 leading-relaxed">
+                Built for scaling ISPs that run dedicated MAC Wholesale and Corporate DIA teams. Separate{' '}
+                <span className="font-mono text-emerald-200">MAC Marketing</span>,{' '}
+                <span className="font-mono text-emerald-200">MAC Engineer</span>,{' '}
+                <span className="font-mono text-cyan-200">Corporate Marketing</span>, and{' '}
+                <span className="font-mono text-cyan-200">Corporate Engineer</span> workspaces coordinate every B2B link from lead to live billing—backed by our SSRF-safe Live RADIUS/MikroTik/OLT Sandbox Tester.
+              </p>
+
+              <div className="grid gap-3 sm:grid-cols-2 pt-2">
+                <div className="rounded-xl border border-slate-800 bg-[#070b14] p-3.5 space-y-1">
+                  <div className="flex items-center gap-2 text-xs font-bold text-white">
+                    <Building2 className="h-3.5 w-3.5 text-emerald-400 shrink-0" />
+                    <span>Feasibility Survey → PO → UAT</span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-slate-400">
+                    Nearest POP distance, NTTN last-mile/fiber CAPEX, work order tracking, UAT sign-off &amp; auto-start MRC billing.
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-800 bg-[#070b14] p-3.5 space-y-1">
+                  <div className="flex items-center gap-2 text-xs font-bold text-white">
+                    <Cpu className="h-3.5 w-3.5 text-cyan-400 shrink-0" />
+                    <span>VLAN, /29 Public IP &amp; Dual-Path BGP</span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-slate-400">
+                    Assign DIA/IIG/BDIX/CDN mix, primary &amp; backup paths, public IPv4 blocks, and track KAM MRC/OTC commissions.
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-800 bg-[#070b14] p-3.5 space-y-1">
+                  <div className="flex items-center gap-2 text-xs font-bold text-white">
+                    <Radio className="h-3.5 w-3.5 text-amber-400 shrink-0" />
+                    <span>Live RADIUS &amp; Router Sandbox</span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-slate-400">
+                    Test your real FreeRADIUS (UDP 1812), MikroTik API, OLT SNMP, or MySQL safely inside the 48-hour demo.
+                  </p>
+                </div>
+                <div className="rounded-xl border border-slate-800 bg-[#070b14] p-3.5 space-y-1">
+                  <div className="flex items-center gap-2 text-xs font-bold text-white">
+                    <Camera className="h-3.5 w-3.5 text-violet-400 shrink-0" />
+                    <span>CCTV, BDIX Movie Server &amp; CPE RMA</span>
+                  </div>
+                  <p className="text-[11px] leading-relaxed text-slate-400">
+                    Includes live office CCTV archive, Jellyfin/Plex/FTP media portal, TR-069 remote Wi-Fi &amp; ONU warranty tracking.
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() =>
+                openDemoModalWithService(
+                  'Full Enterprise OSS/BSS + ERP Suite',
+                  'Standalone / Add-On Inquiry: MAC & Corporate Enterprise Division (4 Roles) + Live RADIUS Sandbox'
+                )
+              }
+              className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-emerald-500 px-5 py-3 text-xs font-bold text-slate-950 hover:bg-emerald-400 transition whitespace-nowrap"
+            >
+              <span>Test MAC &amp; Corporate Hub + Live RADIUS Sandbox</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+            </div>
+          </div>
+
           {/* 02. Custom FTTx Fiber GIS Mapping Service (5-col Card) */}
           <div className="lg:col-span-5 flex flex-col justify-between overflow-hidden rounded-2xl border border-slate-800 bg-[#0c111e]">
-            <div className="relative h-52 overflow-hidden border-b border-slate-800 bg-[#070b14]">
+            <div className="theme-preserve-dark relative h-52 overflow-hidden border-b border-slate-800 bg-[#070b14]">
               <img
                 src={fttxGisFiberMapImg}
                 alt="Dark cartographic FTTx optical fiber GIS network map"
@@ -1267,10 +1875,10 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
               <button
                 type="button"
                 onClick={() => openDemoModalWithService('Custom FTTx Fiber GIS Mapping Service')}
-                className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-slate-700 bg-[#070b14] px-4 py-2.5 text-xs font-semibold text-white hover:border-amber-400/60 transition whitespace-nowrap"
+                className="theme-black-surface inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#c99b2e]/45 bg-[#14120e] px-4 py-2.5 text-xs font-semibold text-[#faf7ee] hover:border-amber-400 transition whitespace-nowrap"
               >
                 <span>Order Custom FTTx GIS Mapping Service</span>
-                <ArrowRight className="h-3.5 w-3.5 text-amber-300" />
+                <ArrowRight className="h-3.5 w-3.5 text-[#f5d061]" />
               </button>
             </div>
           </div>
@@ -1303,10 +1911,10 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
               <button
                 type="button"
                 onClick={() => openDemoModalWithService('Standalone MAC/POP Reseller Portal')}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-[#070b14] px-5 py-3 text-xs font-semibold text-slate-100 hover:border-amber-400/50 transition whitespace-nowrap"
+                className="theme-black-surface inline-flex items-center justify-center gap-2 rounded-xl border border-[#c99b2e]/45 bg-[#14120e] px-5 py-3 text-xs font-semibold text-[#faf7ee] hover:border-amber-400 transition whitespace-nowrap"
               >
                 <span>Request Multi-Reseller Enterprise Demo</span>
-                <ArrowRight className="h-3.5 w-3.5 text-amber-300" />
+                <ArrowRight className="h-3.5 w-3.5 text-[#f5d061]" />
               </button>
             </div>
           </div>
@@ -1343,10 +1951,10 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
               <button
                 type="button"
                 onClick={() => openDemoModalWithService('ISP Internal HR, Installation & CBAS Accounting ERP')}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-[#070b14] px-5 py-3 text-xs font-semibold text-slate-100 hover:border-amber-400/50 transition whitespace-nowrap"
+                className="theme-black-surface inline-flex items-center justify-center gap-2 rounded-xl border border-[#c99b2e]/45 bg-[#14120e] px-5 py-3 text-xs font-semibold text-[#faf7ee] hover:border-amber-400 transition whitespace-nowrap"
               >
                 <span>Order Standalone Staff HR &amp; CBAS ERP Module</span>
-                <ArrowRight className="h-3.5 w-3.5 text-amber-300" />
+                <ArrowRight className="h-3.5 w-3.5 text-[#f5d061]" />
               </button>
             </div>
           </div>
@@ -1370,10 +1978,10 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
             <button
               type="button"
               onClick={onOpenPortalLogin}
-              className="inline-flex items-center gap-1.5 self-start rounded-xl border border-slate-700 bg-[#0c111e] px-4 py-2.5 text-xs font-semibold text-slate-200 hover:border-amber-400/50 transition whitespace-nowrap"
+              className="theme-black-surface inline-flex items-center gap-1.5 self-start rounded-xl border border-[#c99b2e]/45 bg-[#14120e] px-4 py-2.5 text-xs font-semibold text-[#faf7ee] hover:border-amber-400 transition whitespace-nowrap"
             >
               <span>Existing Reseller? Sign In</span>
-              <ArrowRight className="h-3.5 w-3.5 text-amber-300" />
+              <ArrowRight className="h-3.5 w-3.5 text-[#f5d061]" />
             </button>
           </div>
 
@@ -1427,7 +2035,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                     className={`mt-6 w-full rounded-xl px-4 py-2.5 text-xs font-bold transition ${
                       selected
                         ? 'bg-emerald-500 text-slate-950 hover:bg-emerald-400'
-                        : 'border border-slate-700 bg-[#070b14] text-slate-100 hover:border-emerald-400/50'
+                        : 'theme-black-surface border border-[#c99b2e]/45 bg-[#14120e] text-[#faf7ee] hover:border-amber-400'
                     }`}
                   >
                     {selected ? `Ordering ${card.tier}` : `Select ${card.tier}`}
@@ -1807,6 +2415,63 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
         </div>
       </section>
 
+      {/* Section 4A: International Internet Gateway (IIG) Hero, Core Services, Redundancy Diagram & BGP Quote */}
+      <IigGatewaySection
+        onOpenIigPortal={onOpenIigPortal}
+        locale={locale}
+        onChangeLocale={handleChangeLocale}
+        portalId={activeTenant?.id}
+        portalLabel={activeTenant?.companyName}
+        engineerName={portalSession?.actorName || masterOwnerSession?.actorName}
+        authToken={portalSession?.token}
+        onOpenHeadLogin={onOpenPortalLogin}
+        onEnterHeadPortalSession={(headSess) =>
+          onLaunchDemoSession?.({
+            token: headSess.token,
+            role: headSess.role,
+            actorId: headSess.actorId,
+            actorName: headSess.actorName,
+            userId: headSess.actorId,
+            employeeCode: headSess.employeeCode,
+            permissions: headSess.permissions,
+          })
+        }
+      />
+
+      {/* Section 4B: Public Free-to-Air Live TV & Smart TV Remote Showcase */}
+      <section
+        id="live-tv-showcase"
+        className="theme-preserve-dark scroll-mt-24 border-b border-slate-800/80 bg-[#060a14]"
+      >
+        <div className="mx-auto max-w-7xl space-y-6 px-4 py-16 sm:px-6">
+          <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
+            <div className="max-w-2xl space-y-2">
+              <p className="text-xs font-medium text-amber-300">
+                BDIX Live TV &amp; Smart TV Remote Experience
+              </p>
+              <h2 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">
+                <Tv className="h-7 w-7 text-amber-400" />
+                <span>Watch Free-to-Air Live TV Streams Instant</span>
+              </h2>
+              <p className="text-sm text-slate-400">
+                Plays HLS (.m3u8) and YouTube Live feeds smoothly with category filters, channel
+                search, custom M3U playlist import, favorites, and interactive TV Remote controls.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenPortalLogin}
+              className="inline-flex items-center gap-2 self-start rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-amber-300 whitespace-nowrap"
+            >
+              <span>Unlock Full BDIX TV Portal</span>
+              <ArrowRight className="h-3.5 w-3.5" />
+            </button>
+          </div>
+
+          <PublicLiveTvShowcaseSection onOpenPortalLogin={onOpenPortalLogin} />
+        </div>
+      </section>
+
       {/* Section 5: Live Demo Sandbox & Automated Email Dispatch */}
       <section id="demo-sandbox" className="scroll-mt-24 mx-auto max-w-6xl px-4 py-16 sm:px-6">
         <SoftGoldSplitCard
@@ -1819,13 +2484,13 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
           highlights={[
             {
               icon: <Server className="h-3.5 w-3.5" />,
-              title: 'Full FTTx GIS Map & OLT Telemetry',
-              description: 'Explore live splitter GPS pins, Multi-MikroTik pooling & optical Rx dBm diagnostics.',
+              title: 'Live RADIUS Sandbox, FTTx GIS, CCTV & Media Server',
+              description: 'Test FreeRADIUS UDP 1812, MikroTik/OLT, MAC & Corporate Hub, ABX ERP, CCTV archive, BDIX Movie Server & CPE Inventory.',
             },
             {
               icon: <Lock className="h-3.5 w-3.5" />,
-              title: 'Isolated 48-Hour Sandbox',
-              description: 'Dedicated temporary User IDs for /head & /system with instant 1-click launch.',
+              title: 'Isolated 48-Hour Sandbox + 1-Click License Order',
+              description: 'Instant /head & /system launch—ready to buy? Submit your bKash/Nagad/Bank TrxID directly inside the demo.',
             },
           ]}
           asideFooter={
@@ -1845,11 +2510,11 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
         </SoftGoldSplitCard>
       </section>
 
-      {/* Quiet Footer */}
-      <footer className="border-t border-slate-800/80 bg-[#050810] py-8">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-xs text-slate-400 sm:flex-row sm:px-6">
+      {/* Signature Obsidian Black & Gold Footer */}
+      <footer className="theme-black-surface border-t border-[#c99b2e]/35 bg-[#0e0c09] py-8">
+        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-xs text-[#cfc6b2] sm:flex-row sm:px-6">
           <div>
-            © {new Date().getFullYear()} <span className="font-semibold text-slate-200">{vendorCompany}</span> · Carrier OSS/BSS &amp; FTTx Automation
+            © {new Date().getFullYear()} <span className="font-semibold text-[#f5d061]">{vendorCompany}</span> · Carrier OSS/BSS &amp; FTTx Automation
           </div>
           <div className="flex flex-wrap items-center gap-5">
             <button
@@ -1859,11 +2524,29 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
             >
               Tenant Portal Sign In (/login)
             </button>
+            {onOpenCorporateClient && (
+              <button
+                type="button"
+                onClick={onOpenCorporateClient}
+                className="hover:text-[#f5d061] transition-colors"
+              >
+                Corporate B2B Portal (/corporate-client)
+              </button>
+            )}
+            {onOpenIigPortal && (
+              <button
+                type="button"
+                onClick={onOpenIigPortal}
+                className="hover:text-[#f5d061] transition-colors"
+              >
+                Multinational IIG Portal (/iig-portal)
+              </button>
+            )}
             {onOpenStaffErp && (
               <button
                 type="button"
                 onClick={onOpenStaffErp}
-                className="hover:text-amber-300 transition-colors"
+                className="hover:text-[#f5d061] transition-colors"
               >
                 Internal Staff ERP (/staff-erp)
               </button>
@@ -1879,11 +2562,33 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
               <button
                 type="button"
                 onClick={onOpenMasterOwner}
-                className="hover:text-amber-300 transition-colors"
+                className="hover:text-[#f5d061] transition-colors"
               >
                 Vendor Console (/master-owner)
               </button>
             )}
+            <div className="inline-flex items-center rounded-lg border border-slate-700 bg-[#14120e] p-0.5 text-[11px] font-bold">
+              <button
+                type="button"
+                onClick={() => handleChangeLocale('en')}
+                className={`rounded-md px-2 py-0.5 transition ${
+                  locale === 'en' ? 'bg-[#f5d061] text-[#14120e]' : 'text-[#cfc6b2] hover:text-white'
+                }`}
+              >
+                EN
+              </button>
+              <button
+                type="button"
+                onClick={() => handleChangeLocale('bn')}
+                className={`rounded-md px-2 py-0.5 transition ${
+                  locale === 'bn' ? 'bg-[#f5d061] text-[#14120e]' : 'text-[#cfc6b2] hover:text-white'
+                }`}
+              >
+                বাংলা
+              </button>
+            </div>
+            <ThemeTogglePill compact />
+            <PWAInstallButton compact />
           </div>
         </div>
       </footer>
@@ -1904,13 +2609,13 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
               highlights={[
                 {
                   icon: <Server className="h-3.5 w-3.5" />,
-                  title: '/head & /system Credentials',
-                  description: 'Test Multi-POP OLT monitoring, MikroTik pools, and reseller billing.',
+                  title: 'Live RADIUS, MAC/Corporate, FTTx, ABX, CCTV & FTP',
+                  description: 'Verify your own RADIUS/MikroTik/OLT in the isolated sandbox alongside all 12 ISP role workspaces.',
                 },
                 {
                   icon: <ShieldCheck className="h-3.5 w-3.5" />,
-                  title: 'Zero Production Impact',
-                  description: 'Fully isolated evaluation session with dedicated demo access codes.',
+                  title: 'Zero Production Impact + In-Demo Upgrade',
+                  description: 'Dedicated 48-hour demo session with 1-click Order License checkout whenever you are ready.',
                 },
               ]}
               asideFooter={
@@ -1930,3 +2635,55 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
     </div>
   );
 };
+
+const GUEST_LIVE_TV_SERVER: LiveTvServerConfig = {
+  enabled: true,
+  serverName: 'FiberCore Free-to-Air Live TV',
+  engine: 'HLS / M3U8 Playlist',
+  playlistUrl: 'https://test-streams.mux.dev/x36xhzz/x36xhzz.m3u8',
+  status: 'Online',
+  bdixBoostMbps: 150,
+  latencyMs: 2,
+  activeViewers: 148,
+  totalChannels: SAMPLE_FTA_CHANNELS.length,
+  managedByTeam: 'NOC Operations Team',
+  proxyEnabled: false,
+  lastCheckedAt: '2026-12-16T06:00:00.000Z',
+};
+
+const PublicLiveTvShowcaseSection: React.FC<{ onOpenPortalLogin: () => void }> = () => {
+  const [notice, setNotice] = useState<string | null>(null);
+
+  const handleToast = (msg: string) => {
+    setNotice(msg);
+    window.setTimeout(() => {
+      setNotice((prev) => (prev === msg ? null : prev));
+    }, 3200);
+  };
+
+  return (
+    <div className="space-y-3">
+      {notice && (
+        <div className="glass-toast-card rounded-2xl px-4 py-2.5 text-xs font-medium text-amber-200">
+          {notice}
+        </div>
+      )}
+      <LiveTvHub
+        token=""
+        liveTvServer={GUEST_LIVE_TV_SERVER}
+        liveTvChannels={SAMPLE_FTA_CHANNELS}
+        mediaAccess={{
+          allowed: true,
+          billingState: 'Active',
+          notice: '',
+          detail: 'Free-to-Air Live TV Preview',
+        }}
+        canManage={false}
+        compactGuestMode
+        onRefresh={async () => {}}
+        onToast={handleToast}
+      />
+    </div>
+  );
+};
+

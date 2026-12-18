@@ -364,7 +364,7 @@ export const CandidateInterviewPortal: React.FC<CandidateInterviewPortalProps> =
     return (
       <div className="portal-glass-3d-canvas min-h-screen text-slate-100">
         {/* Sticky Proctoring Top Bar */}
-        <header className="sticky top-0 z-30 border-b border-slate-800/90 bg-[#080e1c]/95 backdrop-blur-md">
+        <header className="theme-black-topbar sticky top-0 z-30 border-b border-slate-800/90 bg-[#080e1c]/95 backdrop-blur-md">
           <div className="mx-auto flex max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-3">
             <div>
               <div className="flex items-center gap-2 text-xs font-bold text-white">

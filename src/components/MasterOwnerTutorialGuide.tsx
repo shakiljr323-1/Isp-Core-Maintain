@@ -12,7 +12,9 @@ import {
   Clock,
   Copy,
   CreditCard,
+  Download,
   ExternalLink,
+  FileText,
   GitCompare,
   Globe,
   HelpCircle,
@@ -34,6 +36,8 @@ import {
   TrendingUp,
   Wrench,
 } from 'lucide-react';
+import { downloadCompleteSetupGuidePdf } from '../utils/deploymentGuidePdf';
+import { PrintableSetupGuideModal } from './PrintableSetupGuideModal';
 
 export type TutorialTargetTab =
   | 'tenants'
@@ -849,6 +853,7 @@ export const MasterOwnerTutorialGuide: React.FC<MasterOwnerTutorialGuideProps> =
   const [category, setCategory] = useState<GuideCategory>('all');
   const [openFaqIdx, setOpenFaqIdx] = useState<number | null>(0);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [guideHubOpen, setGuideHubOpen] = useState(false);
   const [completedSteps, setCompletedSteps] = useState<Record<string, boolean>>(() => {
     try {
       const saved = localStorage.getItem(CHECKLIST_STORAGE_KEY);
@@ -975,6 +980,24 @@ When you are ready to go live on your own domain (portal.yourisp.com), I will ha
           </div>
 
           <div className="flex flex-wrap items-center gap-2.5">
+            <button
+              type="button"
+              onClick={() => downloadCompleteSetupGuidePdf()}
+              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 transition-colors"
+            >
+              <Download className="h-3.5 w-3.5" />
+              <span>{isBn ? 'Setup Guide PDF (8 Pages)' : 'Download Guide PDF (8 Pages)'}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setGuideHubOpen(true)}
+              className="glass-noc-btn inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3.5 py-2 text-xs font-semibold text-amber-300"
+            >
+              <FileText className="h-3.5 w-3.5" />
+              <span>{isBn ? 'Print / Save বাংলা + EN PDF' : 'Print / Save Bilingual PDF'}</span>
+            </button>
+
             {/* Bangla / English Language Toggle */}
             <div className="neu-obsidian-well inline-flex rounded-xl p-1 text-xs font-semibold">
               <button
@@ -1775,6 +1798,11 @@ When you are ready to go live on your own domain (portal.yourisp.com), I will ha
           </div>
         </div>
       )}
+
+      <PrintableSetupGuideModal
+        open={guideHubOpen}
+        onClose={() => setGuideHubOpen(false)}
+      />
     </div>
   );
 };

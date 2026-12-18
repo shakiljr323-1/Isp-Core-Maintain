@@ -92,7 +92,28 @@ export function isInterviewPath(pathname: string): boolean {
 
 export function isPublicShowcasePath(pathname: string): boolean {
   const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
-  return clean === '/' || clean === '/showcase' || clean === '/pricing';
+  return (
+    clean === '/' ||
+    clean === '/showcase' ||
+    clean === '/pricing' ||
+    clean === '/iig' ||
+    clean === '/looking-glass' ||
+    clean === '/coverage'
+  );
+}
+
+export type PublicShowcaseSectionTarget =
+  | 'iig-gateway'
+  | 'iig-looking-glass'
+  | 'iig-coverage-finder'
+  | null;
+
+export function getPublicShowcaseSectionTarget(pathname: string): PublicShowcaseSectionTarget {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  if (clean === '/iig') return 'iig-gateway';
+  if (clean === '/looking-glass') return 'iig-looking-glass';
+  if (clean === '/coverage') return 'iig-coverage-finder';
+  return null;
 }
 
 export function isStaffErpPath(pathname: string): boolean {
@@ -103,6 +124,94 @@ export function isStaffErpPath(pathname: string): boolean {
 export function isBillingPortalPath(pathname: string): boolean {
   const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
   return clean === '/billing' || clean === '/billing-cycle';
+}
+
+export function isDarkFiberRoutePath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/dark-fiber';
+}
+
+export function isColocationRoutePath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/colocation';
+}
+
+export function isWholesaleIspRoutePath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/wholesale-isp';
+}
+
+export function isCapacityPoolRoutePath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/capacity-pool';
+}
+
+export function isCorporateDiaRoutePath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/corporate-dia';
+}
+
+export function isIpComplianceRoutePath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/ip-compliance';
+}
+
+export function isBandwidthShaperRoutePath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return (
+    clean === '/noc/bandwidth-shaper' ||
+    clean === '/system/bandwidth-shaper' ||
+    clean === '/bandwidth-shaper'
+  );
+}
+
+export function isSlaContractsRoutePath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/sla-contracts';
+}
+
+export function isBgpPeeringRoutePath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/noc/bgp-peering' || clean === '/bgp-peering';
+}
+
+export function isFieldDispatchRoutePath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/field-dispatch';
+}
+
+export function isExecutiveAnalyticsRoutePath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/executive-analytics';
+}
+
+export function isMikrotikBackupsRoutePath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/noc/mikrotik-backups' || clean === '/mikrotik-backups';
+}
+
+export function isNationalSuiteRoutePath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return (
+    clean === '/national-suite' ||
+    clean === '/commercial-suite' ||
+    clean === '/whitelabel'
+  );
+}
+
+export function isCorporatePortalRoutePath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/corporate-portal';
+}
+
+export function isCorporateClientPortalPath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/corporate-client' || clean === '/b2b-portal';
+}
+
+export function isIigPortalPath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return clean === '/iig-portal' || clean === '/multinational-iig';
 }
 
 export function parsePortalFromPath(pathname: string): PortalRole {

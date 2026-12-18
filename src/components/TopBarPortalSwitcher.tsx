@@ -1,21 +1,31 @@
 import React, { useState } from 'react';
 import {
   AlertTriangle,
+  Bell,
   Check,
   Copy,
   CreditCard,
   Globe,
   Info,
+  Keyboard,
+  Languages,
   Lock,
   LogOut,
   Menu,
+  Presentation,
+  Radio,
   Search,
   Server,
   ShieldCheck,
+  ShoppingBag,
 } from 'lucide-react';
 import { LoginBanner, PopStation, PortalRole, TenantBrandPublic } from '../types';
 import { PORTAL_META } from '../utils/portalRouting';
 import { AuthSession } from '../api/client';
+import { useLanguage } from '../contexts/LanguageContext';
+import { useTheme } from '../contexts/ThemeContext';
+import { PWAInstallButton } from './PWAInstallControls';
+import { ThemeTogglePill } from './ThemeTogglePill';
 
 interface TopBarPortalSwitcherProps {
   activeRole: PortalRole;
@@ -30,6 +40,14 @@ interface TopBarPortalSwitcherProps {
   onOpenPayBill: () => void;
   onOpenAuth: () => void;
   onOpenQuickSearch?: () => void;
+  onOpenNotifications?: () => void;
+  onOpenOutageHub?: () => void;
+  onOpenShortcuts?: () => void;
+  onOpenPresentation?: () => void;
+  onOpenPackageOrder?: () => void;
+  unreadAlertsCount?: number;
+  activeOutagesCount?: number;
+  openHandoversCount?: number;
   onLogout: () => void;
   popStations?: PopStation[];
   selectedPopId?: string;
@@ -61,6 +79,14 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
   onOpenPayBill,
   onOpenAuth,
   onOpenQuickSearch,
+  onOpenNotifications,
+  onOpenOutageHub,
+  onOpenShortcuts,
+  onOpenPresentation,
+  onOpenPackageOrder,
+  unreadAlertsCount = 0,
+  activeOutagesCount = 0,
+  openHandoversCount = 0,
   onLogout,
   popStations = [],
   selectedPopId = 'ALL',
@@ -68,6 +94,8 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
   onSelectPop,
 }) => {
   const [copied, setCopied] = useState(false);
+  const { lang, toggleLang, t } = useLanguage();
+  const { theme } = useTheme();
   const meta = PORTAL_META[activeRole];
   const brandColor = activeTenant?.primaryColor || '#06b6d4';
 
@@ -151,7 +179,7 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
                   title="Copy portal URL"
                 >
                   {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3" />}
-                  <span>{copied ? 'Copied' : 'Copy URL'}</span>
+                  <span>{copied ? t('topbar.copied') : t('topbar.copyUrl')}</span>
                 </button>
               )}
             </div>
@@ -174,7 +202,7 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
                     type="button"
                     onClick={() => onSwitchPortal(item.role)}
                     style={
-                      active
+                      active && theme === 'dark'
                         ? { borderColor: `${brandColor}66`, color: brandColor }
                         : undefined
                     }
@@ -182,7 +210,7 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
                       active ? 'glass-neu-key-active' : 'text-slate-400 hover:text-slate-100'
                     }`}
                   >
-                    <span>{item.label}</span>
+                    <span>{t(`role.${item.role}`, item.label)}</span>
                     <span className="ml-1 hidden font-mono text-[10px] opacity-65 xl:inline">
                       {item.route}
                     </span>
@@ -233,16 +261,123 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
               )
             )}
 
+          <PWAInstallButton compact />
+
+          <ThemeTogglePill compact />
+
+          <button
+            type="button"
+            onClick={toggleLang}
+            className="glass-neu-btn inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-semibold text-slate-200 hover:text-cyan-200 whitespace-nowrap shrink-0"
+            title={t('topbar.langTooltip')}
+            aria-label={t('topbar.langTooltip')}
+          >
+            <Languages className="h-3.5 w-3.5 text-cyan-400" />
+            <span className="font-mono text-[11px]">{lang === 'en' ? 'বাংলা' : 'EN'}</span>
+          </button>
+
           {activeRole !== 'client' && onOpenQuickSearch && (
             <button
               type="button"
               onClick={onOpenQuickSearch}
               className="glass-neu-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-medium text-slate-200 hover:text-cyan-200 whitespace-nowrap shrink-0"
-              title="Global Quick Search (Ctrl+K)"
+              title="Customer / MAC / PPPoE / IP Search (Ctrl+/)"
             >
               <Search className="h-3.5 w-3.5 text-cyan-400" />
-              <span className="hidden sm:inline">Search</span>
-              <span className="font-mono text-[10px] text-slate-400">Ctrl+K</span>
+              <span className="hidden sm:inline">{t('topbar.search')}</span>
+              <span className="font-mono text-[10px] text-slate-400">Ctrl+/</span>
+            </button>
+          )}
+
+          {activeRole !== 'client' && onOpenOutageHub && (
+            <button
+              type="button"
+              onClick={onOpenOutageHub}
+              className={`glass-neu-btn inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium whitespace-nowrap shrink-0 ${
+                activeOutagesCount > 0
+                  ? 'border-rose-500/55 bg-rose-950/50 text-rose-100 hover:text-white'
+                  : 'text-slate-200 hover:text-cyan-200'
+              }`}
+              title="POP Outage Broadcast & Shift Handover Log"
+            >
+              <Radio
+                className={`h-3.5 w-3.5 ${
+                  activeOutagesCount > 0 ? 'text-rose-400' : 'text-amber-400'
+                }`}
+              />
+              <span className="hidden xl:inline">
+                {activeOutagesCount > 0 ? t('topbar.outageLive') : t('topbar.outageShift')}
+              </span>
+              {(activeOutagesCount > 0 || openHandoversCount > 0) && (
+                <span
+                  className={`rounded px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums ${
+                    activeOutagesCount > 0
+                      ? 'bg-rose-600 text-white'
+                      : 'bg-slate-800 text-amber-300'
+                  }`}
+                >
+                  {activeOutagesCount > 0 ? activeOutagesCount : openHandoversCount}
+                </span>
+              )}
+            </button>
+          )}
+
+          {onOpenNotifications && (
+            <button
+              type="button"
+              onClick={onOpenNotifications}
+              className="glass-neu-btn relative inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs font-medium text-slate-200 hover:text-cyan-200 whitespace-nowrap shrink-0"
+              title="Unified Notifications & Live Alerts"
+              aria-label={`Notifications (${unreadAlertsCount} unread)`}
+            >
+              <Bell
+                className={`h-3.5 w-3.5 ${
+                  unreadAlertsCount > 0 ? 'text-cyan-300' : 'text-slate-400'
+                }`}
+              />
+              {unreadAlertsCount > 0 && (
+                <span className="rounded bg-rose-600 px-1.5 py-0.5 font-mono text-[10px] font-bold leading-none tabular-nums text-white">
+                  {unreadAlertsCount > 99 ? '99+' : unreadAlertsCount}
+                </span>
+              )}
+            </button>
+          )}
+
+          {onOpenPresentation && (
+            <button
+              type="button"
+              onClick={onOpenPresentation}
+              className="glass-neu-btn inline-flex items-center gap-1.5 rounded-xl border-emerald-500/40 px-2.5 py-1.5 text-xs font-semibold text-emerald-300 hover:border-emerald-400/60 hover:text-emerald-200 whitespace-nowrap shrink-0"
+              title="Open 10-Slide Executive Presentation & Download PDF"
+              aria-label="Open Presentation PDF Studio"
+            >
+              <Presentation className="h-3.5 w-3.5 text-emerald-400" />
+              <span className="font-mono text-[11px]">Deck PDF</span>
+            </button>
+          )}
+
+          {onOpenPackageOrder && (
+            <button
+              type="button"
+              onClick={onOpenPackageOrder}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-amber-400/50 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-500/25 whitespace-nowrap shrink-0"
+              title="Order a Live White-Label Portal Package Directly from Demo"
+              aria-label="Order Live Portal Package"
+            >
+              <ShoppingBag className="h-3.5 w-3.5 text-amber-400" />
+              <span>Order License</span>
+            </button>
+          )}
+
+          {onOpenShortcuts && (
+            <button
+              type="button"
+              onClick={onOpenShortcuts}
+              className="glass-neu-btn hidden items-center justify-center rounded-xl p-1.5 text-slate-300 hover:text-cyan-200 sm:inline-flex shrink-0"
+              title="Keyboard Shortcuts (Shift+?)"
+              aria-label="Keyboard Shortcuts"
+            >
+              <Keyboard className="h-3.5 w-3.5" />
             </button>
           )}
 
@@ -257,7 +392,7 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
               className="glass-neu-cta inline-flex items-center gap-1.5 rounded-xl bg-gradient-to-br from-[#f01b79] to-[#c40f5d] px-3.5 py-1.5 text-xs font-bold text-white whitespace-nowrap shrink-0"
             >
               <CreditCard className="h-3.5 w-3.5" />
-              <span>Pay Bill (bKash / Nagad)</span>
+              <span>{t('topbar.payBill')}</span>
             </button>
           )}
 
@@ -276,7 +411,7 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
                 className="glass-neu-btn inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-rose-500/45 hover:text-rose-300 whitespace-nowrap shrink-0"
               >
                 <LogOut className="h-3.5 w-3.5" />
-                <span>Logout</span>
+                <span>{t('topbar.logout')}</span>
               </button>
             </div>
           ) : (
@@ -286,7 +421,7 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
               className="glass-neu-btn inline-flex items-center gap-1.5 rounded-xl border-cyan-500/40 px-3 py-1.5 text-xs font-semibold text-cyan-300 whitespace-nowrap shrink-0"
             >
               <Lock className="h-3.5 w-3.5" />
-              <span>{previewMode ? 'Sign In' : 'Portal Login'}</span>
+              <span>{previewMode ? t('topbar.signIn') : t('topbar.portalLogin')}</span>
             </button>
           )}
         </div>

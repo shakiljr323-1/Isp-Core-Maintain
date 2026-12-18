@@ -52,6 +52,7 @@ import {
 } from '../types';
 import { EnterpriseNavKey } from './EnterpriseSidebar';
 import { BillingAutomationReversalPanel } from './BillingAutomationReversalPanel';
+import { BillingSchedulerPanel } from './BillingSchedulerPanel';
 import { MiniGpsMapPicker } from './MiniGpsMapPicker';
 import { SplitterBoxManager } from './SplitterBoxManager';
 import { ConnectionMixChart, RevenueCollectionChart } from './TelemetryCharts';
@@ -381,23 +382,23 @@ export const EnterpriseModules: React.FC<EnterpriseModuleProps> = ({
           })}
         </div>
 
-        <div className="noc-card rounded-xl p-6">
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+        <div className="glass-sheet-frame overflow-hidden">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 px-4 py-3">
             <div>
-              <h3 className="font-display text-sm font-bold text-slate-100">
+              <h3 className="font-display text-sm font-bold text-emerald-400">
                 {nav === 'online-users'
                   ? `Active PPPoE & Static Sessions (${list.length})`
                   : `Subscribers by Router Interface (${selectedIface})`}
               </h3>
-              <p className="text-xs text-slate-400">
-                Live VLAN ID, Framed IP, ONU MAC binding, Uptime, and throughput
+              <p className="text-[11px] text-slate-400">
+                Live VLAN ID, Framed IP, ONU MAC binding, Uptime, and optical signal
               </p>
             </div>
             {nav === 'users-interface' && (
               <select
                 value={selectedIface}
                 onChange={(e) => setSelectedIface(e.target.value)}
-                className="rounded-lg border border-slate-700 bg-[#090d16] px-3 py-1.5 font-mono text-xs text-slate-100"
+                className="rounded-md border border-slate-700 bg-[#090d16] px-3 py-1.5 font-mono text-xs text-slate-100"
               >
                 <option value="ALL">All Interfaces</option>
                 {interfaces.map((i) => (
@@ -409,42 +410,45 @@ export const EnterpriseModules: React.FC<EnterpriseModuleProps> = ({
             )}
           </div>
 
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-800 text-slate-400">
-                  <th className="py-2.5 pr-3 font-medium">User / PPPoE</th>
-                  <th className="py-2.5 pr-3 font-medium">Interface / VLAN</th>
-                  <th className="py-2.5 pr-3 font-medium">Live IP / ONU MAC</th>
-                  <th className="py-2.5 pr-3 font-medium">Uptime</th>
-                  <th className="py-2.5 pr-3 font-medium text-right">Rx / Tx Mbps</th>
-                  <th className="py-2.5 text-right font-medium">dBm</th>
+          <div className="max-h-[600px] overflow-auto">
+            <table className="glass-sheet-table min-w-[960px] text-left">
+              <thead className="sticky top-0 z-20">
+                <tr>
+                  <th className="w-11 text-center">SN</th>
+                  <th className="whitespace-nowrap">User ID</th>
+                  <th className="whitespace-nowrap">Customer / PPPoE</th>
+                  <th className="whitespace-nowrap">Interface / VLAN</th>
+                  <th className="whitespace-nowrap">Live IP / ONU MAC</th>
+                  <th className="whitespace-nowrap">Uptime</th>
+                  <th className="whitespace-nowrap text-right">Rx / Tx Mbps</th>
+                  <th className="whitespace-nowrap text-right">Optical (dBm)</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-800/70 font-mono tabular-nums">
-                {list.map((s) => (
-                  <tr key={s.id} className="hover:bg-slate-800/35">
-                    <td className="py-2.5 pr-3 font-sans">
-                      <span className="font-mono font-bold text-cyan-300">{s.userId}</span> ·{' '}
-                      <span className="text-slate-100">{s.fullName}</span>
-                      <div className="font-mono text-[11px] text-slate-400">{s.pppoeUsername}</div>
+              <tbody className="font-mono tabular-nums">
+                {list.map((s, idx) => (
+                  <tr key={s.id} className="glass-sheet-row">
+                    <td className="text-center text-[11px] text-slate-400">{idx + 1}</td>
+                    <td className="whitespace-nowrap font-bold text-sky-300">{s.userId}</td>
+                    <td className="whitespace-nowrap font-sans">
+                      <div className="font-semibold text-slate-100">{s.fullName}</div>
+                      <div className="font-mono text-[11px] text-cyan-300">{s.pppoeUsername}</div>
                     </td>
-                    <td className="py-2.5 pr-3 text-slate-300">
+                    <td className="whitespace-nowrap text-slate-300">
                       <div>{s.interfaceName || 'sfp-plus1-OLT'}</div>
-                      <div className="text-[11px] text-slate-500">VLAN {s.vlanId}</div>
+                      <div className="text-[11px] text-slate-400">VLAN {s.vlanId}</div>
                     </td>
-                    <td className="py-2.5 pr-3 text-slate-300">
+                    <td className="whitespace-nowrap text-slate-300">
                       <div>{s.liveIp}</div>
-                      <div className="text-[11px] text-slate-500">{s.onuMac}</div>
+                      <div className="text-[11px] text-slate-400">{s.onuMac}</div>
                     </td>
-                    <td className="py-2.5 pr-3 text-slate-300">{s.uptime}</td>
-                    <td className="py-2.5 pr-3 text-right">
+                    <td className="whitespace-nowrap text-slate-300">{s.uptime}</td>
+                    <td className="whitespace-nowrap text-right">
                       <span className="text-emerald-400">{s.currentRxMbps}</span>
                       <span className="text-slate-500"> / </span>
                       <span className="text-cyan-400">{s.currentTxMbps}</span>
                     </td>
                     <td
-                      className={`py-2.5 text-right font-semibold ${
+                      className={`whitespace-nowrap text-right font-semibold ${
                         s.opticalHealth === 'Optimal'
                           ? 'text-emerald-400'
                           : s.opticalHealth === 'Weak Signal'
@@ -676,128 +680,146 @@ export const EnterpriseModules: React.FC<EnterpriseModuleProps> = ({
             </div>
           )}
 
-          <div className="mt-4 overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead>
-                <tr className="border-b border-slate-800 text-slate-400">
-                  <th className="py-2.5 pr-2 w-7">
-                    <input
-                      type="checkbox"
-                      aria-label="Select all filtered subscribers"
-                      checked={filtered.length > 0 && filtered.every((s) => selectedSubIds.includes(s.id))}
-                      onChange={(e) => {
-                        if (e.target.checked) {
-                          setSelectedSubIds(filtered.map((s) => s.id));
-                        } else {
-                          setSelectedSubIds([]);
-                        }
-                      }}
-                      className="accent-cyan-500"
-                    />
-                  </th>
-                  <th className="py-2.5 pr-3 font-medium">User ID / Customer</th>
-                  <th className="py-2.5 pr-3 font-medium">Package / Type</th>
-                  <th className="py-2.5 pr-3 font-medium text-right">Due</th>
-                  <th className="py-2.5 pr-3 font-medium">Bill Date</th>
-                  <th className="py-2.5 pr-3 font-medium">Status / Cause</th>
-                  <th className="py-2.5 text-right font-medium">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-800/70">
-                {filtered.map((s) => (
-                  <tr key={s.id} className="hover:bg-slate-800/35">
-                    <td className="py-2.5 pr-2">
+          <div className="glass-sheet-frame mt-4 overflow-hidden">
+            <div className="max-h-[600px] overflow-auto">
+              <table className="glass-sheet-table min-w-[1040px] text-left">
+                <thead className="sticky top-0 z-20">
+                  <tr>
+                    <th className="w-9 text-center">
                       <input
                         type="checkbox"
-                        checked={selectedSubIds.includes(s.id)}
+                        aria-label="Select all filtered subscribers"
+                        checked={filtered.length > 0 && filtered.every((s) => selectedSubIds.includes(s.id))}
                         onChange={(e) => {
-                          setSelectedSubIds((prev) =>
-                            e.target.checked ? [...prev, s.id] : prev.filter((id) => id !== s.id)
-                          );
+                          if (e.target.checked) {
+                            setSelectedSubIds(filtered.map((s) => s.id));
+                          } else {
+                            setSelectedSubIds([]);
+                          }
                         }}
-                        className="accent-cyan-500"
+                        className="accent-cyan-300"
                       />
-                    </td>
-                    <td className="py-2.5 pr-3">
-                      <div className="font-mono font-bold text-cyan-300">{s.userId}</div>
-                      <div className="font-medium text-slate-100">{s.fullName}</div>
-                      <div className="font-mono text-[11px] text-slate-400">{s.phone}</div>
-                    </td>
-                    <td className="py-2.5 pr-3">
-                      <div className="text-slate-200">{s.packageName}</div>
-                      <div className="font-mono text-[11px] text-slate-400">
-                        {s.connectionType} · {s.pppoeUsername}
-                      </div>
-                    </td>
-                    <td
-                      className={`py-2.5 pr-3 text-right font-mono font-bold tabular-nums ${
-                        s.dueAmount > 0 ? 'text-amber-400' : 'text-emerald-400'
-                      }`}
+                    </th>
+                    <th className="w-11 text-center">SN</th>
+                    <th className="whitespace-nowrap">User ID</th>
+                    <th className="whitespace-nowrap">Customer / Mobile</th>
+                    <th className="whitespace-nowrap">Package / PPPoE</th>
+                    <th className="whitespace-nowrap text-right">Due (BDT)</th>
+                    <th className="whitespace-nowrap">Bill Date</th>
+                    <th className="whitespace-nowrap text-center">Status / Cause</th>
+                    <th className="whitespace-nowrap text-center">Actions</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {filtered.map((s, idx) => (
+                    <tr
+                      key={s.id}
+                      className={`glass-sheet-row ${selectedSubIds.includes(s.id) ? 'glass-sheet-row-selected' : ''}`}
                     >
-                      ৳{s.dueAmount.toLocaleString()}
-                    </td>
-                    <td className="py-2.5 pr-3 font-mono text-slate-300 tabular-nums">
-                      {s.nextBillingDate}
-                    </td>
-                    <td className="py-2.5 pr-3">
-                      <div
-                        className={`font-semibold ${
-                          s.status === 'Active'
-                            ? 'text-emerald-400'
-                            : s.status === 'Due'
-                              ? 'text-amber-400'
-                              : 'text-rose-400'
-                        }`}
-                      >
-                        {s.status}
-                      </div>
-                      {s.disconnectReason && (
-                        <div className="text-[11px] text-rose-300">{s.disconnectReason}</div>
-                      )}
-                      {s.reconnectedAt && (
-                        <div className="font-mono text-[10px] text-cyan-400">
-                          Reconnected {new Date(s.reconnectedAt).toLocaleDateString()}
-                        </div>
-                      )}
-                    </td>
-                    <td className="py-2.5 text-right">
-                      <div className="inline-flex items-center gap-1.5">
-                        <button
-                          type="button"
-                          onClick={() => onOpenPayBill(s.userId)}
-                          className="rounded border border-pink-500/40 bg-pink-500/10 px-2 py-1 text-[11px] font-semibold text-pink-300 hover:bg-pink-500/20"
-                        >
-                          Pay
-                        </button>
-                        {(role === 'system' || role === 'admin') && (
-                          <button
-                            type="button"
-                            onClick={() => onOpenAdjustBill(s.userId)}
-                            className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:border-cyan-500/40"
-                          >
-                            Adjust
-                          </button>
-                        )}
-                        <button
-                          type="button"
-                          onClick={() => onOpenInvoice(s, transactions.find((t) => t.userId === s.userId) || null)}
-                          className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-cyan-300 hover:border-cyan-500/40"
-                        >
-                          Invoice
-                        </button>
+                      <td className="text-center">
+                        <input
+                          type="checkbox"
+                          checked={selectedSubIds.includes(s.id)}
+                          onChange={(e) => {
+                            setSelectedSubIds((prev) =>
+                              e.target.checked ? [...prev, s.id] : prev.filter((id) => id !== s.id)
+                            );
+                          }}
+                          className="accent-cyan-400"
+                        />
+                      </td>
+                      <td className="text-center font-mono text-[11px] tabular-nums text-slate-400">
+                        {idx + 1}
+                      </td>
+                      <td className="whitespace-nowrap font-mono font-bold text-sky-300">
                         <button
                           type="button"
                           onClick={() => onEditSubscriber(s)}
-                          className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:border-cyan-500/40"
+                          className="underline decoration-sky-400/65 underline-offset-2 hover:text-cyan-200 cursor-pointer"
                         >
-                          Edit
+                          {s.userId}
                         </button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+                      </td>
+                      <td className="whitespace-nowrap">
+                        <div className="font-medium text-slate-100">{s.fullName}</div>
+                        <div className="font-mono text-[11px] text-slate-400">{s.phone}</div>
+                      </td>
+                      <td className="whitespace-nowrap">
+                        <div className="text-slate-200">{s.packageName}</div>
+                        <div className="font-mono text-[11px] text-cyan-300">
+                          {s.connectionType} · {s.pppoeUsername}
+                        </div>
+                      </td>
+                      <td
+                        className={`whitespace-nowrap text-right font-mono font-bold tabular-nums ${
+                          s.dueAmount > 0 ? 'text-amber-400' : 'text-emerald-400'
+                        }`}
+                      >
+                        ৳{s.dueAmount.toLocaleString()}
+                      </td>
+                      <td className="whitespace-nowrap font-mono text-slate-300 tabular-nums">
+                        {s.nextBillingDate}
+                      </td>
+                      <td className="whitespace-nowrap text-center">
+                        <div
+                          className={`font-semibold ${
+                            s.status === 'Active'
+                              ? 'text-emerald-400'
+                              : s.status === 'Due'
+                                ? 'text-amber-400'
+                                : 'text-rose-400'
+                          }`}
+                        >
+                          {s.status}
+                        </div>
+                        {s.disconnectReason && (
+                          <div className="text-[11px] text-rose-300">{s.disconnectReason}</div>
+                        )}
+                        {s.reconnectedAt && (
+                          <div className="font-mono text-[10px] text-cyan-400">
+                            Reconnected {new Date(s.reconnectedAt).toLocaleDateString()}
+                          </div>
+                        )}
+                      </td>
+                      <td className="whitespace-nowrap text-center">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            type="button"
+                            onClick={() => onOpenPayBill(s.userId)}
+                            className="rounded border border-pink-500/40 bg-pink-500/12 px-2 py-1 text-[11px] font-semibold text-pink-300 hover:bg-pink-500/22"
+                          >
+                            Pay
+                          </button>
+                          {(role === 'system' || role === 'admin') && (
+                            <button
+                              type="button"
+                              onClick={() => onOpenAdjustBill(s.userId)}
+                              className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:border-cyan-500/40"
+                            >
+                              Adjust
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => onOpenInvoice(s, transactions.find((t) => t.userId === s.userId) || null)}
+                            className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-cyan-300 hover:border-cyan-500/40"
+                          >
+                            Invoice
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => onEditSubscriber(s)}
+                            className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:border-cyan-500/40"
+                          >
+                            Edit
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
         </div>
       </div>
@@ -1455,6 +1477,12 @@ export const EnterpriseModules: React.FC<EnterpriseModuleProps> = ({
             </div>
           </form>
         </div>
+
+        <BillingSchedulerPanel
+          token={token}
+          onNotify={onNotify}
+          onRefreshMain={onRefresh}
+        />
 
         <BillingAutomationReversalPanel
           token={token}

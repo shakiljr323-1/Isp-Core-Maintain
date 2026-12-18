@@ -6,11 +6,13 @@ import {
   ChevronDown,
   ChevronRight,
   Copy,
+  CreditCard,
   Database,
   Download,
   Eye,
   EyeOff,
   Lock,
+  Network,
   Radio,
   RefreshCw,
   Router as RouterIcon,
@@ -19,8 +21,16 @@ import {
   Terminal,
   Webhook,
 } from 'lucide-react';
-import { ispApi } from '../api/client';
+import { gatewayTestApi, ispApi } from '../api/client';
 import type { HardwareConnectionStatus, HardwareIntegrationSettings, PortalRole } from '../types';
+import { RadiusSandboxTesterPanel } from './RadiusSandboxTesterPanel';
+
+const BANGLADESH_SMS_PRESETS: Array<{ name: string; url: string; note: string }> = [
+  { name: 'BulkSMSBD', url: 'https://bulksmsbd.net/api/smsapi', note: 'Popular Masking & Non-Masking' },
+  { name: 'SSL Wireless', url: 'https://smsplus.sslwireless.com/api/v3/send-sms', note: 'Enterprise Telco Grade' },
+  { name: 'GreenWeb', url: 'https://api.greenweb.com.bd/api.php', note: 'Fast BTRC Approved' },
+  { name: 'MiMSMS', url: 'https://api.mimsms.com/api/SmsSending/SMS', note: 'High-Volume OTP & Billing' },
+];
 
 interface SystemSettingsPanelProps {
   token: string;
@@ -162,6 +172,63 @@ export const SystemSettingsPanel: React.FC<SystemSettingsPanelProps> = ({
   const [rosAllowedCidrs, setRosAllowedCidrs] = useState('103.145.120.10/32,10.200.0.1/32');
   const [rosEnableSslApi, setRosEnableSslApi] = useState(false);
   const [copiedRosScript, setCopiedRosScript] = useState(false);
+
+  // Card 7: Bangladesh Payment Gateway Profile (bKash, Nagad, SSLCommerz, ShurjoPay)
+  type BdPaymentProvider = 'bKash PGW' | 'Nagad' | 'SSLCommerz' | 'ShurjoPay';
+  const PGW_STORAGE_KEY = 'fibercore_pgw_profile_v1';
+  const [pgwProvider, setPgwProvider] = useState<BdPaymentProvider>(() => {
+    if (typeof window === 'undefined') return 'bKash PGW';
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(PGW_STORAGE_KEY) || '{}');
+      return parsed.provider || 'bKash PGW';
+    } catch {
+      return 'bKash PGW';
+    }
+  });
+  const [pgwMode, setPgwMode] = useState<'sandbox' | 'production'>(() => {
+    if (typeof window === 'undefined') return 'sandbox';
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(PGW_STORAGE_KEY) || '{}');
+      return parsed.mode === 'production' ? 'production' : 'sandbox';
+    } catch {
+      return 'sandbox';
+    }
+  });
+  const [pgwMerchantId, setPgwMerchantId] = useState<string>(() => {
+    if (typeof window === 'undefined') return 'FC_MERCHANT_2026';
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(PGW_STORAGE_KEY) || '{}');
+      return parsed.merchantId || 'FC_MERCHANT_2026';
+    } catch {
+      return 'FC_MERCHANT_2026';
+    }
+  });
+  const [pgwAppKey, setPgwAppKey] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(PGW_STORAGE_KEY) || '{}');
+      return parsed.appKey || '';
+    } catch {
+      return '';
+    }
+  });
+  const [pgwVerifiedAt, setPgwVerifiedAt] = useState<string>(() => {
+    if (typeof window === 'undefined') return '';
+    try {
+      const parsed = JSON.parse(window.localStorage.getItem(PGW_STORAGE_KEY) || '{}');
+      return parsed.verifiedAt || '';
+    } catch {
+      return '';
+    }
+  });
+  const [copiedPgwCallback, setCopiedPgwCallback] = useState(false);
+
+  // Card 8: Local MikroTik & OLT WireGuard + Docker Bridge Agent
+  const [wgCloudEndpoint, setWgCloudEndpoint] = useState('noc.fibercore.com.bd:51820');
+  const [wgTunnelIp, setWgTunnelIp] = useState('10.200.0.2/32');
+  const [wgLocalMkIp, setWgLocalMkIp] = useState('192.168.88.1');
+  const [wgLocalOltIp, setWgLocalOltIp] = useState('172.16.10.2');
+  const [copiedBridgeYaml, setCopiedBridgeYaml] = useState(false);
 
   const fetchSettings = useCallback(async () => {
     if (!isAuthorized) return;
@@ -375,10 +442,100 @@ export const SystemSettingsPanel: React.FC<SystemSettingsPanelProps> = ({
     onNotify(`Downloaded fibercore-routeros-${rosVersion}-setup.rsc`);
   };
 
+  const pgwEnvVarsByProvider: Record<BdPaymentProvider, string[]> = {
+    'bKash PGW': ['BKASH_APP_KEY', 'BKASH_APP_SECRET', 'BKASH_USERNAME', 'BKASH_PASSWORD'],
+    Nagad: ['NAGAD_MERCHANT_ID', 'NAGAD_MERCHANT_PRIVATE_KEY', 'NAGAD_PGW_PUBLIC_KEY'],
+    SSLCommerz: ['SSLCOMMERZ_STORE_ID', 'SSLCOMMERZ_STORE_PASS'],
+    ShurjoPay: ['SHURJOPAY_USERNAME', 'SHURJOPAY_PASSWORD', 'SHURJOPAY_PREFIX'],
+  };
+
+  const handleSavePgwProfile = () => {
+    const merchant = pgwMerchantId.trim();
+    if (!merchant) {
+      onNotify('Enter Merchant / Store ID before saving the gateway profile.');
+      return;
+    }
+    const verifiedAt = new Date().toISOString();
+    setPgwVerifiedAt(verifiedAt);
+    try {
+      window.localStorage.setItem(
+        PGW_STORAGE_KEY,
+        JSON.stringify({
+          provider: pgwProvider,
+          mode: pgwMode,
+          merchantId: merchant,
+          appKey: pgwAppKey.trim(),
+          verifiedAt,
+        })
+      );
+    } catch {
+      // Ignore storage quota errors
+    }
+    onNotify(`${pgwProvider} (${pgwMode.toUpperCase()}) gateway profile saved for Merchant ${merchant}.`);
+  };
+
+  const buildWireGuardBridgeBundle = () => {
+    const safeEndpoint = wgCloudEndpoint.replace(/[\r\n\s]/g, '') || 'noc.fibercore.com.bd:51820';
+    const safeTunnel = wgTunnelIp.replace(/[\r\n\s]/g, '') || '10.200.0.2/32';
+    const safeMkIp = wgLocalMkIp.replace(/[\r\n\s]/g, '') || '192.168.88.1';
+    const safeOltIp = wgLocalOltIp.replace(/[\r\n\s]/g, '') || '172.16.10.2';
+
+    return [
+      `# ==============================================================================`,
+      `# FiberCore Local LAN Bridge Agent (Docker Compose + WireGuard Tunnel)`,
+      `# Bridges CGNAT / Private MikroTik (${safeMkIp}:8728) & OLT (${safeOltIp}:161)`,
+      `# ==============================================================================`,
+      `services:`,
+      `  fibercore-wg-bridge:`,
+      `    image: linuxserver/wireguard:latest`,
+      `    container_name: fibercore-local-agent`,
+      `    cap_add: [NET_ADMIN, SYS_MODULE]`,
+      `    network_mode: host`,
+      `    restart: unless-stopped`,
+      `    environment:`,
+      `      - PUID=1000`,
+      `      - PGID=1000`,
+      `      - TZ=Asia/Dhaka`,
+      `      - NOC_ENDPOINT=${safeEndpoint}`,
+      `      - MIKROTIK_TARGET=${safeMkIp}:8728`,
+      `      - OLT_SNMP_TARGET=${safeOltIp}:161`,
+      `    volumes:`,
+      `      - ./wg0.conf:/config/wg_confs/wg0.conf:ro`,
+      ``,
+      `# --- Save as ./wg0.conf alongside docker-compose.yml ---`,
+      `[Interface]`,
+      `Address = ${safeTunnel}`,
+      `PrivateKey = <GENERATE_WITH_wg_genkey>`,
+      `PostUp = iptables -t nat -A PREROUTING -i wg0 -p tcp --dport 8728 -j DNAT --to-destination ${safeMkIp}:8728; iptables -t nat -A PREROUTING -i wg0 -p udp --dport 161 -j DNAT --to-destination ${safeOltIp}:161; iptables -t nat -A POSTROUTING -j MASQUERADE`,
+      ``,
+      `[Peer]`,
+      `PublicKey = <CLOUD_NOC_SERVER_PUBLIC_KEY>`,
+      `Endpoint = ${safeEndpoint}`,
+      `AllowedIPs = 10.200.0.1/32`,
+      `PersistentKeepalive = 25`,
+    ].join('\n');
+  };
+
+  const generatedBridgeBundle = buildWireGuardBridgeBundle();
+
+  const handleDownloadBridgeBundle = () => {
+    const blob = new Blob([generatedBridgeBundle], { type: 'text/yaml;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'fibercore-local-bridge-docker.yml';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    onNotify('Downloaded fibercore-local-bridge-docker.yml');
+  };
+
   const inputCls =
     'mt-1 w-full rounded-lg border border-slate-700 bg-[#090d16] px-3 py-2 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none';
 
   return (
+    <div className="space-y-6">
     <form onSubmit={handleSaveAll} className="space-y-6">
       {/* Header Bar */}
       <div className="noc-card flex flex-wrap items-center justify-between gap-4 rounded-xl p-5">
@@ -1042,11 +1199,95 @@ export const SystemSettingsPanel: React.FC<SystemSettingsPanelProps> = ({
                   </div>
                 </div>
               </div>
+
+              {/* Bangladesh Live SMS Gateway 1-Click Presets */}
+              <div className="rounded-xl border border-slate-800 bg-[#070b14] p-3.5 space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-cyan-300">
+                    Bangladesh SMS Gateway 1-Click Presets
+                  </span>
+                  <span className="font-mono text-[10px] text-slate-400">
+                    Auto-fills official HTTPS endpoint
+                  </span>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {BANGLADESH_SMS_PRESETS.map((preset) => (
+                    <button
+                      key={preset.name}
+                      type="button"
+                      onClick={() => {
+                        setSettings((p) => ({
+                          ...p,
+                          webhookSms: { ...p.webhookSms, smsApiUrl: preset.url },
+                        }));
+                        onNotify(`Applied ${preset.name} SMS gateway URL (${preset.note}).`);
+                      }}
+                      className={`rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition whitespace-nowrap ${
+                        settings.webhookSms.smsApiUrl === preset.url
+                          ? 'border-cyan-400 bg-cyan-500/15 text-cyan-200'
+                          : 'border-slate-700 bg-[#0c111e] text-slate-300 hover:border-cyan-500/50'
+                      }`}
+                    >
+                      {preset.name}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              {/* Live HMAC Webhook & SMS Gateway Diagnostic Bench */}
+              <div className="flex flex-wrap items-center gap-2 pt-1">
+                {(['bKash', 'Nagad', 'SSLCommerz'] as const).map((provider) => (
+                  <button
+                    key={provider}
+                    type="button"
+                    onClick={async () => {
+                      if (!token) {
+                        onOpenAuth?.();
+                        return;
+                      }
+                      try {
+                        const res = await gatewayTestApi.testPaymentWebhook(token, { provider });
+                        onNotify(`${res.message} · Sig ${res.signaturePreview} (${res.secretSource})`);
+                      } catch (err) {
+                        onNotify(err instanceof Error ? err.message : `${provider} webhook test failed`);
+                      }
+                    }}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-950/30 px-3 py-1.5 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-950/60 transition whitespace-nowrap"
+                  >
+                    <ShieldCheck className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>Test {provider} HMAC Webhook</span>
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={async () => {
+                    if (!token) {
+                      onOpenAuth?.();
+                      return;
+                    }
+                    const matched = BANGLADESH_SMS_PRESETS.find((p) => p.url === settings.webhookSms.smsApiUrl);
+                    try {
+                      const res = await gatewayTestApi.testSmsGateway(token, {
+                        smsApiUrl: settings.webhookSms.smsApiUrl,
+                        smsApiKey: settings.webhookSms.smsApiKey,
+                        presetName: matched?.name || 'Custom Bangladesh SMS',
+                      });
+                      onNotify(`${res.mode}: ${res.message}`);
+                    } catch (err) {
+                      onNotify(err instanceof Error ? err.message : 'SMS Gateway test failed');
+                    }
+                  }}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-950/30 px-3 py-1.5 text-[11px] font-semibold text-cyan-200 hover:bg-cyan-950/60 transition whitespace-nowrap"
+                >
+                  <Radio className="h-3.5 w-3.5 text-cyan-400" />
+                  <span>Verify SMS Gateway</span>
+                </button>
+              </div>
             </div>
           </div>
 
           <div className="mt-5 border-t border-slate-800 pt-4 font-mono text-[11px] text-slate-400">
-            Configure Android SMS Forwarder app to POST JSON with header X-Webhook-Secret.
+            Configure Android SMS Forwarder or live bKash/Nagad/SSLCommerz callback to POST signed JSON to /api/webhook/payment.
           </div>
         </section>
       </div>
@@ -1287,5 +1528,223 @@ export const SystemSettingsPanel: React.FC<SystemSettingsPanelProps> = ({
         </pre>
       </section>
     </form>
+
+    {/* Card 7: Bangladesh Real Payment Gateway Profile */}
+    <section className="noc-card rounded-xl p-6 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+        <div className="flex items-center gap-2.5">
+          <CreditCard className="h-4 w-4 text-pink-400" />
+          <div>
+            <h3 className="text-sm font-bold text-slate-100">
+              7. Bangladesh Real Payment Gateway Profile (bKash / Nagad / SSLCommerz / ShurjoPay)
+            </h3>
+            <p className="text-xs text-slate-400">
+              Configure active mobile banking &amp; merchant IPN callback routing. Store API secrets in server environment variables.
+            </p>
+          </div>
+        </div>
+        <div className="inline-flex rounded-lg border border-slate-700 bg-[#080d18] p-1">
+          {(['sandbox', 'production'] as const).map((mode) => (
+            <button
+              key={mode}
+              type="button"
+              onClick={() => setPgwMode(mode)}
+              className={`rounded-md px-3 py-1 font-mono text-xs font-bold transition-colors whitespace-nowrap ${
+                pgwMode === mode
+                  ? mode === 'production'
+                    ? 'bg-emerald-600 text-white'
+                    : 'bg-amber-600 text-white'
+                  : 'text-slate-400 hover:text-slate-100'
+              }`}
+            >
+              {mode.toUpperCase()}
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center gap-2">
+        {(['bKash PGW', 'Nagad', 'SSLCommerz', 'ShurjoPay'] as const).map((prov) => (
+          <button
+            key={prov}
+            type="button"
+            onClick={() => setPgwProvider(prov)}
+            className={`rounded-lg border px-3.5 py-2 text-xs font-bold transition-colors whitespace-nowrap ${
+              pgwProvider === prov
+                ? 'border-pink-500/60 bg-pink-500/15 text-pink-300'
+                : 'border-slate-700 bg-[#090d16] text-slate-300 hover:border-slate-500'
+            }`}
+          >
+            {prov}
+          </button>
+        ))}
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-3">
+        <div>
+          <label className="block text-xs font-semibold text-slate-300">
+            Merchant / Store ID
+          </label>
+          <input
+            type="text"
+            value={pgwMerchantId}
+            onChange={(e) => setPgwMerchantId(e.target.value)}
+            placeholder="e.g. fibercore_live_01"
+            className={`${inputCls} font-mono`}
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-300">
+            Public App Key / Wallet Label
+          </label>
+          <input
+            type="text"
+            value={pgwAppKey}
+            onChange={(e) => setPgwAppKey(e.target.value)}
+            placeholder="Merchant App Key or Wallet No."
+            className={`${inputCls} font-mono`}
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-300">
+            IPN / Callback Webhook Endpoint
+          </label>
+          <div className="mt-1 flex items-center gap-2">
+            <input
+              type="text"
+              readOnly
+              value={webhookUrl}
+              className="w-full rounded-lg border border-slate-700 bg-[#080d18] px-3 py-2 font-mono text-[11px] text-cyan-300"
+            />
+            <button
+              type="button"
+              onClick={() => {
+                void navigator.clipboard?.writeText(webhookUrl);
+                setCopiedPgwCallback(true);
+                setTimeout(() => setCopiedPgwCallback(false), 1800);
+                onNotify('Copied Payment IPN Webhook URL');
+              }}
+              className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800 px-3 py-2 text-xs font-semibold text-slate-200 hover:border-cyan-500/40 whitespace-nowrap shrink-0"
+            >
+              {copiedPgwCallback ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+              <span>{copiedPgwCallback ? 'Copied' : 'Copy'}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-slate-800 bg-[#080d18] px-4 py-3 text-xs">
+        <div className="space-y-1 text-slate-300">
+          <div>
+            Required server <span className="font-mono text-cyan-300">.env</span> keys for{' '}
+            <span className="font-semibold text-white">{pgwProvider}</span>:{' '}
+            <span className="font-mono text-[11px] text-amber-300">
+              {pgwEnvVarsByProvider[pgwProvider].join(', ')}
+            </span>
+          </div>
+          {pgwVerifiedAt && (
+            <div className="font-mono text-[11px] text-emerald-400">
+              Active profile saved ({new Date(pgwVerifiedAt).toLocaleString()})
+            </div>
+          )}
+        </div>
+        <button
+          type="button"
+          onClick={handleSavePgwProfile}
+          className="inline-flex items-center gap-1.5 rounded-lg bg-pink-600 px-4 py-2 text-xs font-bold text-white hover:bg-pink-500 whitespace-nowrap shrink-0"
+        >
+          <Save className="h-3.5 w-3.5" />
+          <span>Save Gateway Profile</span>
+        </button>
+      </div>
+    </section>
+
+    {/* Card 8: 1-Click Local MikroTik & OLT WireGuard + Docker Bridge Agent */}
+    <section className="noc-card rounded-xl p-6 space-y-5">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
+        <div className="flex items-center gap-2.5">
+          <Network className="h-4 w-4 text-cyan-400" />
+          <div>
+            <h3 className="text-sm font-bold text-slate-100">
+              8. 1-Click Local MikroTik &amp; OLT WireGuard + Docker Bridge Agent
+            </h3>
+            <p className="text-xs text-slate-400">
+              Connect private-LAN MikroTik (8728) and OLT SNMP (161) behind CGNAT/firewalls directly to the Cloud NOC server
+            </p>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={handleDownloadBridgeBundle}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3 py-1.5 text-xs font-semibold text-slate-200 hover:border-cyan-500/40 whitespace-nowrap shrink-0"
+          >
+            <Download className="h-3.5 w-3.5" />
+            <span>Download .yml</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              void navigator.clipboard?.writeText(generatedBridgeBundle);
+              setCopiedBridgeYaml(true);
+              setTimeout(() => setCopiedBridgeYaml(false), 1800);
+              onNotify('Copied Docker + WireGuard Bridge Agent config.');
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-600 px-3.5 py-1.5 text-xs font-bold text-white hover:bg-cyan-500 whitespace-nowrap shrink-0"
+          >
+            {copiedBridgeYaml ? <Check className="h-3.5 w-3.5" /> : <Copy className="h-3.5 w-3.5" />}
+            <span>{copiedBridgeYaml ? 'Copied Bridge Config!' : 'Copy Bridge Config'}</span>
+          </button>
+        </div>
+      </div>
+
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div>
+          <label className="block text-xs font-semibold text-slate-300">Cloud NOC WireGuard Endpoint</label>
+          <input
+            type="text"
+            value={wgCloudEndpoint}
+            onChange={(e) => setWgCloudEndpoint(e.target.value)}
+            className={`${inputCls} font-mono`}
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-300">Agent Tunnel IP / CIDR</label>
+          <input
+            type="text"
+            value={wgTunnelIp}
+            onChange={(e) => setWgTunnelIp(e.target.value)}
+            className={`${inputCls} font-mono tabular-nums`}
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-300">Local MikroTik LAN IP</label>
+          <input
+            type="text"
+            value={wgLocalMkIp}
+            onChange={(e) => setWgLocalMkIp(e.target.value)}
+            className={`${inputCls} font-mono tabular-nums`}
+          />
+        </div>
+        <div>
+          <label className="block text-xs font-semibold text-slate-300">Local OLT SNMP LAN IP</label>
+          <input
+            type="text"
+            value={wgLocalOltIp}
+            onChange={(e) => setWgLocalOltIp(e.target.value)}
+            className={`${inputCls} font-mono tabular-nums`}
+          />
+        </div>
+      </div>
+
+      <pre className="overflow-x-auto rounded-lg border border-slate-800 bg-[#050912] p-4 font-mono text-[11px] leading-relaxed text-cyan-300">
+        {generatedBridgeBundle}
+      </pre>
+    </section>
+
+    <section className="noc-card rounded-xl p-6">
+      <RadiusSandboxTesterPanel token={token || null} onNotify={onNotify} />
+    </section>
+    </div>
   );
 };

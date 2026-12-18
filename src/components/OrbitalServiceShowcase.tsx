@@ -718,31 +718,31 @@ export const OrbitalServiceShowcase: React.FC<OrbitalServiceShowcaseProps> = ({
       aria-label="Interactive Real Female Hand & 3D Orbital Package Showcase"
       onMouseMove={handleStageMouseMove}
       onMouseLeave={handleStageMouseLeave}
-      className="relative scroll-mt-20 border-b border-violet-500/20 bg-[#0d071e] lg:min-h-[215vh]"
+      className="theme-preserve-dark relative scroll-mt-20 border-y border-[#c99b2e]/35 bg-[#0b0816] lg:min-h-[215vh]"
     >
       {/* Sticky Full-Viewport Interactive Stage on Desktop */}
       <div
         ref={stageRef}
         className="relative lg:sticky lg:top-0 lg:min-h-screen flex items-center overflow-hidden py-16 sm:py-20 lg:py-24"
       >
-        {/* 1. Cosmic Royal Indigo-Violet Backdrop */}
+        {/* 1. Cosmic Obsidian & Royal Indigo-Gold Backdrop */}
         <div
           aria-hidden="true"
           className="pointer-events-none absolute inset-0"
           style={{
             background:
-              'radial-gradient(ellipse 72% 68% at 68% 46%, rgba(124, 58, 237, 0.44) 0%, rgba(67, 24, 138, 0.46) 38%, rgba(18, 10, 42, 0.95) 78%, #070512 100%)',
+              'radial-gradient(ellipse 72% 68% at 68% 46%, rgba(124, 58, 237, 0.36) 0%, rgba(56, 32, 92, 0.38) 38%, rgba(16, 13, 24, 0.96) 78%, #090807 100%)',
           }}
         />
 
-        {/* Smooth seamless top & bottom blend with site canvas */}
+        {/* Subtle Obsidian edge frame */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 top-0 h-24 bg-gradient-to-b from-[#060912] to-transparent"
+          className="pointer-events-none absolute inset-x-0 top-0 h-16 bg-gradient-to-b from-[#090807]/75 to-transparent"
         />
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-x-0 bottom-0 h-24 bg-gradient-to-t from-[#080d19] to-transparent"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-16 bg-gradient-to-t from-[#090807]/75 to-transparent"
         />
 
         {/* 2. Volumetric Starburst Light Rays radiating from behind her fingertip */}

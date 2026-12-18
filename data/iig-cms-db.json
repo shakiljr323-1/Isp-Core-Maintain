@@ -1,0 +1,324 @@
+{
+  "version": 3,
+  "sectionConfig": {
+    "id": "primary-iig-section",
+    "isSectionVisible": true,
+    "showIigPortalButton": true,
+    "showRedundancyDiagram": true,
+    "showQuoteForm": true,
+    "showLookingGlass": true,
+    "showPeeringPolicy": true,
+    "showBackboneMap": true,
+    "showColocationDarkFiber": true,
+    "showComplianceSla": true,
+    "showCoverageFinder": true,
+    "showMaintenanceRfo": true,
+    "showMrcCalculator": true,
+    "eyebrow": "Carrier Backbone · Subsea & Terrestrial ITC Infrastructure",
+    "headline": "International Internet Gateway (IIG)",
+    "subtitle": "High-capacity wholesale IP Transit powered by redundant submarine cables (SMW-4, SMW-5) and terrestrial ITC routes with 99.99% SLA.",
+    "quickStats": [
+      {
+        "label": "Availability Guarantee",
+        "value": "99.99% Uptime",
+        "detail": "Redundant SMW-4, SMW-5 & ITC paths"
+      },
+      {
+        "label": "Transit Architecture",
+        "value": "Tier-1 Global Upstreams",
+        "detail": "Arelion · NTT · TATA · Hurricane Electric"
+      },
+      {
+        "label": "Engineering Operations",
+        "value": "24/7 NOC Support",
+        "detail": "Proactive BGP & optical telemetry desk"
+      },
+      {
+        "label": "Protocol Readiness",
+        "value": "Dual-Stack IPv4/IPv6",
+        "detail": "RPKI strict ROA & full global tables"
+      }
+    ],
+    "updatedAt": "2026-12-18T07:44:18.030Z",
+    "updatedBy": "SYSTEM-SEED"
+  },
+  "services": [
+    {
+      "id": "svc-ip-transit",
+      "title": "Wholesale IP Transit",
+      "subtitle": "High-volume international bandwidth engineered for ISPs and enterprises.",
+      "iconKey": "network",
+      "accentColor": "amber",
+      "tierLabel": "Tier-1 Full BGP",
+      "slaCommitment": "99.99% SLA",
+      "specs": [
+        "Full BGP routing with custom community traffic engineering",
+        "Multiple Tier-1 upstreams across Eastbound and Westbound corridors",
+        "Automatic failover between submarine and terrestrial gateways"
+      ],
+      "sortOrder": 1,
+      "isActive": true,
+      "updatedAt": "2026-12-18T07:44:18.029Z",
+      "updatedBy": "SYSTEM-SEED"
+    },
+    {
+      "id": "svc-iplc-global",
+      "title": "IPLC & Global Connectivity",
+      "subtitle": "Dedicated point-to-point international private leased circuits.",
+      "iconKey": "globe",
+      "accentColor": "cyan",
+      "tierLabel": "10G – 400G OTN",
+      "slaCommitment": "99.99% Protected",
+      "specs": [
+        "Dedicated point-to-point international private leased circuits (10G–400G)",
+        "Deterministic low-jitter L1/L2 Ethernet and OTN protected wavelengths",
+        "Wet-to-dry path diversity across SMW-4, SMW-5, and border ITC fibers"
+      ],
+      "sortOrder": 2,
+      "isActive": true,
+      "updatedAt": "2026-12-18T07:44:18.029Z",
+      "updatedBy": "SYSTEM-SEED"
+    },
+    {
+      "id": "svc-peering-cdn",
+      "title": "Peering & CDN Caching",
+      "subtitle": "Ultra-low-latency direct content delivery and IXP aggregation.",
+      "iconKey": "zap",
+      "accentColor": "emerald",
+      "tierLabel": "BDIX & IXP Mesh",
+      "slaCommitment": "Sub-2ms Local",
+      "specs": [
+        "Direct peering with BDIX, Google GGC, Meta FNA, Akamai",
+        "Private PNI links to Equinix SG1, SGIX, and DE-CIX Frankfurt",
+        "On-net local CDN offload reducing international transit congestion"
+      ],
+      "sortOrder": 3,
+      "isActive": true,
+      "updatedAt": "2026-12-18T07:44:18.029Z",
+      "updatedBy": "SYSTEM-SEED"
+    },
+    {
+      "id": "svc-anti-ddos",
+      "title": "Gateway Anti-DDoS Protection",
+      "subtitle": "Carrier-grade upstream threat mitigation at the international edge.",
+      "iconKey": "shield",
+      "accentColor": "amber",
+      "tierLabel": "Clean-Pipe Scrubbing",
+      "slaCommitment": "< 5s Mitigation",
+      "specs": [
+        "Real-time volumetric attack scrubbing and mitigation",
+        "Automated BGP FlowSpec & RTBH filtering within sub-5 seconds",
+        "Zero-impact clean pipe inspection for gaming, banking & ISP traffic"
+      ],
+      "sortOrder": 4,
+      "isActive": true,
+      "updatedAt": "2026-12-18T07:44:18.029Z",
+      "updatedBy": "SYSTEM-SEED"
+    }
+  ],
+  "pops": [
+    {
+      "id": "pop-sg1",
+      "popName": "Singapore",
+      "facility": "Equinix SG1 / Global Switch",
+      "routeType": "Submarine (SMW-5 / SMW-4)",
+      "routeCategory": "Submarine",
+      "backupPath": "Terrestrial ITC via Kolkata",
+      "avgLatencyMs": 35,
+      "avgLatency": "~35ms",
+      "jitter": "< 0.4ms",
+      "slaTarget": "99.99%",
+      "sortOrder": 1,
+      "isActive": true,
+      "updatedAt": "2026-12-18T07:44:18.029Z",
+      "updatedBy": "SYSTEM-SEED"
+    },
+    {
+      "id": "pop-hk1",
+      "popName": "Hong Kong",
+      "facility": "MEGA-i / Equinix HK1",
+      "routeType": "Submarine (SMW-5 + APAC Transit)",
+      "routeCategory": "Submarine",
+      "backupPath": "ITC + Singapore Protected Ring",
+      "avgLatencyMs": 54,
+      "avgLatency": "~54ms",
+      "jitter": "< 0.7ms",
+      "slaTarget": "99.99%",
+      "sortOrder": 2,
+      "isActive": true,
+      "updatedAt": "2026-12-18T07:44:18.029Z",
+      "updatedBy": "SYSTEM-SEED"
+    },
+    {
+      "id": "pop-mrs2",
+      "popName": "Marseille",
+      "facility": "Interxion MRS2 European Hub",
+      "routeType": "Submarine (Westbound SMW-4/5)",
+      "routeCategory": "Submarine",
+      "backupPath": "ITC Terrestrial Westbound Mesh",
+      "avgLatencyMs": 118,
+      "avgLatency": "~118ms",
+      "jitter": "< 1.1ms",
+      "slaTarget": "99.99%",
+      "sortOrder": 3,
+      "isActive": true,
+      "updatedAt": "2026-12-18T07:44:18.029Z",
+      "updatedBy": "SYSTEM-SEED"
+    },
+    {
+      "id": "pop-lon1",
+      "popName": "London",
+      "facility": "Telehouse North / LINX LON1",
+      "routeType": "Submarine (Westbound Express)",
+      "routeCategory": "Submarine",
+      "backupPath": "Benapole ITC + Dual EU Core",
+      "avgLatencyMs": 136,
+      "avgLatency": "~136ms",
+      "jitter": "< 1.4ms",
+      "slaTarget": "99.99%",
+      "sortOrder": 4,
+      "isActive": true,
+      "updatedAt": "2026-12-18T07:44:18.029Z",
+      "updatedBy": "SYSTEM-SEED"
+    },
+    {
+      "id": "pop-ccu-itc",
+      "popName": "Kolkata & Chennai",
+      "facility": "Benapole-Petrapole Cross-Border Hub",
+      "routeType": "ITC Backup (Terrestrial Fiber)",
+      "routeCategory": "ITC Backup",
+      "backupPath": "Akhaura Terrestrial Diversity",
+      "avgLatencyMs": 14,
+      "avgLatency": "~14ms",
+      "jitter": "< 0.2ms",
+      "slaTarget": "99.99%",
+      "sortOrder": 5,
+      "isActive": true,
+      "updatedAt": "2026-12-18T07:44:18.029Z",
+      "updatedBy": "SYSTEM-SEED"
+    }
+  ],
+  "quotes": [
+    {
+      "id": "qt-sample-1",
+      "referenceId": "IIG-BGP-482910",
+      "companyName": "Delta Metro Fiber ISP Ltd.",
+      "contactName": "Mahmudul Hasan",
+      "businessEmail": "noc@deltametro.net.bd",
+      "phoneNumber": "+880 1711-224488",
+      "asnNumber": "AS139420",
+      "serviceType": "IP Transit",
+      "requiredCapacityGbps": 40,
+      "preferredPop": "Singapore (Equinix SG1)",
+      "status": "New",
+      "adminNotes": "Awaiting optical cross-connect rack confirmation at Equinix SG1.",
+      "submittedAt": "2026-12-18T04:44:18.030Z",
+      "updatedAt": "2026-12-18T04:44:18.030Z"
+    },
+    {
+      "id": "qt-sample-2",
+      "referenceId": "IIG-BGP-731504",
+      "companyName": "Apex FinTech Clearing Corp.",
+      "contactName": "Nadia Rahman",
+      "businessEmail": "infra@apexfintech.io",
+      "phoneNumber": "+880 1819-550112",
+      "asnNumber": "AS141022",
+      "serviceType": "IPLC",
+      "requiredCapacityGbps": 10,
+      "preferredPop": "London (Telehouse North)",
+      "status": "LOA Issued",
+      "adminNotes": "Dual 1+1 wet+dry SMW-5 + Benapole ITC diversity quote dispatched.",
+      "reviewedBy": "NOC Head",
+      "submittedAt": "2026-12-17T03:44:18.030Z",
+      "updatedAt": "2026-12-17T13:44:18.030Z"
+    }
+  ],
+  "connectors": {
+    "lookingGlassMode": "simulated",
+    "lookingGlassProxyUrl": "",
+    "peeringDbLiveEnabled": true,
+    "autoEmailEnabled": true,
+    "nocNotifyEmail": "noc@skilcoreoss.com",
+    "updatedAt": "2026-12-18T07:44:18.030Z",
+    "updatedBy": "SYSTEM-SEED"
+  },
+  "maintenanceEvents": [
+    {
+      "id": "mnt-smw5-sg1",
+      "eventCode": "MNT-2026-108",
+      "kind": "Planned Maintenance",
+      "title": "SEA-ME-WE-5 Tuas Repeaters Scheduled Optical Power Equalization",
+      "affectedPath": "Kuakata CLS <-> Equinix SG1 (Segment S4)",
+      "windowStart": "2026-12-22 02:00 UTC",
+      "windowEnd": "2026-12-22 05:30 UTC",
+      "impactSummary": "Zero Packet Loss — Traffic pre-shifted 100% onto SMW-4 & Benapole-Kolkata ITC.",
+      "status": "Scheduled",
+      "updatedAt": "2026-12-18T07:44:18.029Z",
+      "updatedBy": "SYSTEM-SEED"
+    },
+    {
+      "id": "mnt-akhaura-itc",
+      "eventCode": "MNT-2026-112",
+      "kind": "Planned Maintenance",
+      "title": "Akhaura-Agartala Cross-Border ITC 400G DWDM Transponder Upgrade",
+      "affectedPath": "Dhaka Karwan Bazar <-> Akhaura ITC Gateway",
+      "windowStart": "2026-12-27 00:00 UTC",
+      "windowEnd": "2026-12-27 03:00 UTC",
+      "impactSummary": "Sub-50ms ASON failover active via Benapole ITC and SMW-5 Kuakata.",
+      "status": "Scheduled",
+      "updatedAt": "2026-12-18T07:44:18.029Z",
+      "updatedBy": "SYSTEM-SEED"
+    },
+    {
+      "id": "rfo-2026-041",
+      "eventCode": "RFO-2026-041",
+      "kind": "Incident RFO",
+      "title": "Benapole Terrestrial Fiber Splicing Re-route Completed",
+      "affectedPath": "Jashore <-> Benapole-Petrapole ITC",
+      "windowStart": "2026-12-08 18:10 UTC",
+      "windowEnd": "2026-12-08 19:25 UTC",
+      "impactSummary": "0s downtime on protected 1+1 circuits; +18ms temporary RTT shift on Westbound backups.",
+      "rootCause": "Highway culvert excavation damaged secondary armored duct at km 19; primary subsea unaffected.",
+      "status": "Resolved",
+      "updatedAt": "2026-12-18T07:44:18.029Z",
+      "updatedBy": "NOC Head"
+    },
+    {
+      "id": "rfo-2026-039",
+      "eventCode": "RFO-2026-039",
+      "kind": "Incident RFO",
+      "title": "BGP RPKI Origin Validation & SGIX Session Hardening",
+      "affectedPath": "Singapore Equinix SG1 Border Router",
+      "windowStart": "2026-11-29 01:00 UTC",
+      "windowEnd": "2026-11-29 01:45 UTC",
+      "impactSummary": "No customer traffic drop; graceful BGP restart kept all transit sessions ESTABLISHED.",
+      "rootCause": "Scheduled RPKI Routinator VRP cache expansion to support stricter 2027 MANRS rules.",
+      "status": "Completed",
+      "updatedAt": "2026-12-18T07:44:18.029Z",
+      "updatedBy": "BGP Architect"
+    }
+  ],
+  "accessPolicy": {
+    "allowIigToHeadAccess": true,
+    "allowHeadToRequestIig": true,
+    "allowHeadInstantDemo": true,
+    "defaultDemoDays": 7,
+    "iigMonthlyPackageBdt": 25000,
+    "updatedAt": "2026-12-18T09:11:47.059Z",
+    "updatedBy": "MASTER-OWNER"
+  },
+  "tenantGrants": {
+    "tnt-bdhub-01": {
+      "tenantId": "tnt-bdhub-01",
+      "tenantName": "BDHUB Communications",
+      "iigPackageStatus": "Disabled",
+      "headAccessFromIig": "Disabled",
+      "packageTier": "IIG Section & NTTN Suite",
+      "monthlyFeeBdt": 25000,
+      "updatedBy": "SYSTEM-DEFAULT",
+      "updatedAt": "2026-12-18T09:11:47.059Z"
+    }
+  },
+  "packageRequests": [],
+  "updatedAt": "2026-12-18T09:11:47.059Z"
+}

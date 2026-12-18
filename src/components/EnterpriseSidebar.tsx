@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import {
   Activity,
   AlertOctagon,
@@ -13,6 +13,7 @@ import {
   Calculator,
   CalendarClock,
   CheckSquare,
+  ChevronDown,
   ChevronLeft,
   ChevronRight,
   ClipboardPlus,
@@ -38,6 +39,7 @@ import {
   Package,
   Phone,
   PhoneCall,
+  Pin,
   PlusCircle,
   PowerOff,
   Presentation,
@@ -59,6 +61,7 @@ import {
   Tags,
   Ticket,
   TrendingUp,
+  Tv,
   UserCheck,
   UserMinus,
   UserPlus,
@@ -70,7 +73,8 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { PortalRole, StaffPermission } from '../types';
+import { useTheme } from '../contexts/ThemeContext';
+import { PortalRole, StaffPermission, StaffTier } from '../types';
 
 export type EnterpriseNavKey =
   | 'dashboard'
@@ -149,6 +153,7 @@ export type EnterpriseNavKey =
   | 'client-overview'
   | 'client-growth'
   | 'client-media'
+  | 'client-livetv'
   | 'client-speedtest'
   | 'client-invoices'
   | 'media-server-admin'
@@ -167,7 +172,27 @@ export type EnterpriseNavKey =
   | 'office-cctv'
   | 'sip-callcenter-ai'
   | 'pop-zone-matrix'
-  | 'subscriber-directory';
+  | 'subscriber-directory'
+  | 'fttx-suite'
+  | 'dark-fiber'
+  | 'colocation'
+  | 'wholesale-bandwidth'
+  | 'capacity-pool'
+  | 'corporate-dia'
+  | 'ip-compliance'
+  | 'bandwidth-shaper'
+  | 'sla-contracts'
+  | 'bgp-peering'
+  | 'field-dispatch'
+  | 'executive-analytics'
+  | 'mikrotik-backups'
+  | 'national-commercial-suite'
+  | 'corporate-b2b-portal'
+  | 'mac-corporate-hub'
+  | 'collector-desk'
+  | 'cpe-warranty'
+  | 'submarine-cable'
+  | 'iig-cms';
 
 interface NavItem {
   key: EnterpriseNavKey;
@@ -191,6 +216,9 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
     title: 'TOP / NOC OVERVIEW',
     items: [
       { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['system', 'admin', 'noc', 'engineer', 'reseller'] },
+      { key: 'mac-corporate-hub', label: 'MAC & Corporate Division Hub', icon: Briefcase, roles: ['system', 'admin', 'noc', 'engineer', 'marketing'] },
+      { key: 'national-commercial-suite', label: 'National ISP Commercial Suite', icon: Sparkles, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'corporate-b2b-portal', label: 'B2B Corporate MRTG & SLA', icon: Building2, roles: ['system', 'admin', 'noc'] },
       { key: 'pop-zone-matrix', label: 'POP & Zone Summary Matrix', icon: Layers, roles: ['system', 'admin', 'noc'] },
       { key: 'subscriber-directory', label: 'Subscriber & Client Directory', icon: Users, roles: ['system', 'admin', 'noc'] },
       { key: 'express-migration', label: 'Express ISP Migration Wizard', icon: GitCompare, roles: ['system', 'admin'] },
@@ -214,18 +242,39 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
       { key: 'online-users', label: 'Online Users (All)', icon: Wifi, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'users-interface', label: 'Users by Interface', icon: Router, roles: ['system', 'admin', 'noc'] },
       { key: 'mikrotik-router-pool', label: 'MikroTik Router Pool', icon: Router, roles: ['system', 'admin', 'noc'] },
+      { key: 'mikrotik-backups', label: 'MikroTik AES-256 Backups', icon: DatabaseBackup, roles: ['system', 'admin', 'noc'] },
+      { key: 'bandwidth-shaper', label: 'Smart Bandwidth & Cache Shaper', icon: Sliders, roles: ['system', 'admin', 'noc'] },
+      { key: 'bgp-peering', label: 'BGP Looking Glass & Failover', icon: Network, roles: ['system', 'admin', 'noc'] },
       { key: 'core-bng-zones', label: 'Core BNG & Zone Mapping', icon: Layers, roles: ['system', 'admin', 'noc'] },
+      { key: 'media-server-admin', label: 'FTP Movie & Live TV Server', icon: Film, roles: ['noc', 'system', 'admin'] },
+    ],
+  },
+  {
+    id: 'fttx-services',
+    title: 'FTTx SERVICES',
+    items: [
+      { key: 'fttx-suite', label: 'FTTx Planning & Field Suite', icon: Cable, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'dark-fiber', label: 'Dark Fiber & Core Leasing', icon: Cable, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'colocation', label: 'PoP Colocation & 42U Racks', icon: Server, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'wholesale-bandwidth', label: 'Wholesale & Sub-ISP Bandwidth', icon: Share2, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'capacity-pool', label: 'Upstream IIG & Cache Pool', icon: HardDrive, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'corporate-dia', label: 'Corporate DIA & Feasibility', icon: Building2, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'ip-compliance', label: 'IP Allocation & BTRC Vault', icon: ShieldCheck, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'sla-contracts', label: 'SLA, Contracts & Renewals', icon: CalendarClock, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'field-dispatch', label: 'Fiber Cut Dispatch & Job Sheet', icon: Wrench, roles: ['system', 'admin', 'noc', 'engineer'] },
     ],
   },
   {
     id: 'nisp-core',
     title: 'NISP CORE & CARRIER',
     items: [
+      { key: 'submarine-cable', label: 'Submarine Cable & MNC (Extra)', icon: Globe, roles: ['system', 'admin', 'noc'], badge: 'EXTRA' },
+      { key: 'iig-cms', label: 'IIG Packages, PoPs & Quotes', icon: Layers, roles: ['system', 'admin', 'noc'] },
       { key: 'national-backbone', label: 'National Backbone & NTTN', icon: Network, roles: ['system', 'admin', 'noc', 'engineer'] },
-      { key: 'dark-fiber-lease', label: 'Dark Fiber Core Leases', icon: Cable, roles: ['system', 'admin', 'noc'] },
-      { key: 'corporate-tunnels', label: 'Corporate Data Tunnels', icon: Building2, roles: ['system', 'admin', 'noc', 'engineer'] },
-      { key: 'wholesale-isp', label: 'Wholesale & Partner ISPs', icon: Share2, roles: ['system', 'admin', 'noc', 'engineer'] },
-      { key: 'btrc-ipdr', label: 'BTRC Compliance & IPDR', icon: ShieldCheck, roles: ['system', 'admin', 'noc'] },
+      { key: 'dark-fiber-lease', label: 'Dark Fiber Leases (NISP)', icon: Cable, roles: ['system', 'admin', 'noc'] },
+      { key: 'corporate-tunnels', label: 'Corporate Data Tunnels (L2/MPLS)', icon: Building2, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'wholesale-isp', label: 'Wholesale Partners (NISP)', icon: Share2, roles: ['system', 'admin', 'noc', 'engineer'] },
+      { key: 'btrc-ipdr', label: 'BTRC IPDR & Carrier Audit', icon: ShieldCheck, roles: ['system', 'admin', 'noc'] },
       { key: 'nat-log-server', label: 'NAT Log Server & IP Tracer', icon: FileSearch, roles: ['system', 'admin', 'noc'] },
       { key: 'firewall-ddos-manager', label: 'Firewall & DDoS Manager', icon: ShieldAlert, roles: ['system', 'admin', 'noc'] },
       { key: 'powerdns-rpz', label: 'PowerDNS + RPZ Manager', icon: Globe, roles: ['system', 'admin', 'noc'] },
@@ -278,6 +327,7 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
       { key: 'inactive-customer-count', label: 'Inactive Customer Count', icon: UserMinus, roles: ['system', 'admin'] },
       { key: 'pop-inactive', label: 'POP Inactive', icon: Server, roles: ['system', 'admin'] },
       { key: 'inventory', label: 'Fiber & Hardware Stock', icon: HardDrive, roles: ['system', 'admin', 'engineer'] },
+      { key: 'cpe-warranty', label: 'CPE QR & Hardware Warranty', icon: QrCode, roles: ['system', 'admin', 'engineer', 'noc'] },
     ],
   },
   {
@@ -319,6 +369,8 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
       { key: 'staff-erp', label: 'Staff ERP & CBAS Approvals', icon: Briefcase, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'marketing'] },
       { key: 'revenue-omnichannel', label: 'SSLCommerz, OTT, Hotspot & WA', icon: CreditCard, roles: ['system', 'admin', 'noc', 'reseller', 'callcenter'] },
       { key: 'finance-erp', label: 'ISP Finance ERP & Mushak 6.3', icon: Calculator, roles: ['system', 'admin'] },
+      { key: 'executive-analytics', label: 'Executive P&L & Margin CFO', icon: TrendingUp, roles: ['system', 'admin'] },
+      { key: 'collector-desk', label: 'Zone Cash Collector & Handover', icon: Wallet, roles: ['system', 'admin', 'engineer', 'reseller'] },
       { key: 'payment-search', label: 'Payment Search', icon: FileSearch, roles: ['system', 'admin', 'callcenter', 'reseller'], requiredPermission: 'view_billing' },
     ],
   },
@@ -329,6 +381,7 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
       { key: 'client-overview', label: 'My Connection & Pay', icon: LayoutDashboard, roles: ['client'] },
       { key: 'client-growth', label: 'Fix Line, Referral & Turbo', icon: Zap, roles: ['client'] },
       { key: 'client-media', label: 'Movie & FTP Server', icon: Film, roles: ['client'] },
+      { key: 'client-livetv', label: 'Live TV (BDIX IPTV)', icon: Tv, roles: ['client'] },
       { key: 'client-speedtest', label: 'Speed Check & Optical dBm', icon: Activity, roles: ['client'] },
       { key: 'network-status', label: 'Live POP Status & Notices', icon: Globe, roles: ['client'] },
       { key: 'client-invoices', label: 'Invoices & Ledger', icon: Receipt, roles: ['client'] },
@@ -340,9 +393,8 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
     items: [
       { key: 'portal-secrets', label: 'Portal Secrets & Gateway Keys', icon: KeyRound, roles: ['system', 'admin', 'noc'] },
       { key: 'hardware-settings', label: 'Server & Hardware Integration', icon: Settings, roles: ['system', 'admin'] },
-      { key: 'media-server-admin', label: 'Movie & FTP Media Server', icon: Film, roles: ['system', 'admin'] },
       { key: 'alert-bot', label: 'Telegram / WhatsApp Alerts', icon: MessageSquare, roles: ['system', 'admin'] },
-      { key: 'backup-restore', label: '1-Click Backup & Restore', icon: DatabaseBackup, roles: ['system'] },
+      { key: 'backup-restore', label: 'Full System DB Backup & Restore', icon: DatabaseBackup, roles: ['system'] },
       { key: 'change-pass', label: 'Change Pass', icon: KeyRound, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller', 'marketing', 'client'] },
       { key: 'authenticator-app', label: 'Authenticator App', icon: QrCode, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller'] },
       { key: 'rustdesk-bdix', label: 'Download RustDesk (BDIX)', icon: Download, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller', 'marketing', 'client'] },
@@ -361,6 +413,7 @@ interface EnterpriseSidebarProps {
   brandDomain?: string;
   actorName: string;
   employeeCode?: string;
+  staffTier?: StaffTier;
   marketingLevel?: 'officer' | 'leader';
   permissions?: StaffPermission[];
   mobileOpen: boolean;
@@ -368,7 +421,21 @@ interface EnterpriseSidebarProps {
   openTicketsCount?: number;
   dueCount?: number;
   pendingInstallsCount?: number;
+  pinnedKeys?: EnterpriseNavKey[];
+  onTogglePin?: (key: EnterpriseNavKey) => void;
+  onOpenCommandPalette?: () => void;
 }
+
+const DEFAULT_EXPANDED_GROUP_IDS = new Set([
+  'top',
+  'fttx-services',
+  'home',
+  'tickets',
+  'reports',
+  'client-portal',
+  'sdt',
+  'marketing-crm',
+]);
 
 export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
   activeRole,
@@ -381,6 +448,7 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
   brandDomain,
   actorName,
   employeeCode,
+  staffTier,
   marketingLevel,
   permissions,
   mobileOpen,
@@ -388,8 +456,20 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
   openTicketsCount = 0,
   dueCount = 0,
   pendingInstallsCount = 0,
+  pinnedKeys = [],
+  onTogglePin,
+  onOpenCommandPalette,
 }) => {
+  const { theme } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
+  const [navSearch, setNavSearch] = useState('');
+  const [expandedGroups, setExpandedGroups] = useState<Record<string, boolean>>(() => {
+    const init: Record<string, boolean> = {};
+    for (const grp of ENTERPRISE_NAV_GROUPS) {
+      init[grp.id] = DEFAULT_EXPANDED_GROUP_IDS.has(grp.id);
+    }
+    return init;
+  });
 
   const shouldEnforcePerms =
     Array.isArray(permissions) &&
@@ -398,27 +478,134 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
       activeRole === 'callcenter' ||
       (activeRole === 'marketing' && marketingLevel !== 'leader'));
 
+  const SPECIALIZED_TIER_ALLOWLIST: Partial<Record<StaffTier, Set<EnterpriseNavKey>>> = {
+    'bill-collector': new Set<EnterpriseNavKey>([
+      'collector-desk',
+      'due-report',
+      'customer-payments',
+      'search-customer',
+      'network-status',
+      'change-pass',
+    ]),
+    'accounts-officer': new Set<EnterpriseNavKey>([
+      'finance-erp',
+      'revenue-omnichannel',
+      'billing-cycle',
+      'due-report',
+      'customer-payments',
+      'payment-search',
+      'reseller-payments',
+      'executive-analytics',
+      'collector-desk',
+      'change-pass',
+    ]),
+    'store-keeper': new Set<EnterpriseNavKey>([
+      'inventory',
+      'cpe-warranty',
+      'box',
+      'pending-installs',
+      'network-status',
+      'change-pass',
+    ]),
+    'media-operator': new Set<EnterpriseNavKey>([
+      'media-server-admin',
+      'client-media',
+      'client-livetv',
+      'network-status',
+      'tickets-my',
+      'change-pass',
+    ]),
+    'compliance-auditor': new Set<EnterpriseNavKey>([
+      'btrc-ipdr',
+      'nat-log-server',
+      'ip-compliance',
+      'audit-logs',
+      'sla-contracts',
+      'executive-analytics',
+      'network-status',
+      'change-pass',
+    ]),
+    'hr-payroll-admin': new Set<EnterpriseNavKey>([
+      'staff-erp',
+      'recruitment-hub',
+      'staff-roles',
+      'audit-logs',
+      'todo-list',
+      'change-pass',
+    ]),
+  };
+
+  const tierAllowlist = staffTier ? SPECIALIZED_TIER_ALLOWLIST[staffTier] : undefined;
+
   const resolveItemLabel = (item: NavItem): string => {
     if (item.key === 'staff-roles') {
-      if (activeRole === 'system' || activeRole === 'admin') return 'User Management (8 Roles)';
+      if (activeRole === 'system' || activeRole === 'admin') return 'User Management (18 Roles)';
       if (activeRole === 'marketing') return 'Marketing Team Manager';
     }
     return item.label;
   };
 
-  const visibleGroups = ENTERPRISE_NAV_GROUPS.map((grp) => ({
-    ...grp,
-    items: grp.items.filter((item) => {
-      if (!item.roles.includes(activeRole)) return false;
-      if (item.leaderOnlyForMarketing && activeRole === 'marketing' && marketingLevel !== 'leader') {
-        return false;
+  const permittedGroups = useMemo(
+    () =>
+      ENTERPRISE_NAV_GROUPS.map((grp) => ({
+        ...grp,
+        items: grp.items.filter((item) => {
+          if (tierAllowlist) {
+            return tierAllowlist.has(item.key);
+          }
+          if (!item.roles.includes(activeRole)) return false;
+          if (item.leaderOnlyForMarketing && activeRole === 'marketing' && marketingLevel !== 'leader') {
+            return false;
+          }
+          if (shouldEnforcePerms && item.requiredPermission && !permissions!.includes(item.requiredPermission)) {
+            return false;
+          }
+          return true;
+        }),
+      })).filter((grp) => grp.items.length > 0),
+    [activeRole, marketingLevel, permissions, shouldEnforcePerms, tierAllowlist]
+  );
+
+  // Always auto-expand whichever group contains the currently active nav item
+  useEffect(() => {
+    const ownerGroup = permittedGroups.find((g) => g.items.some((i) => i.key === activeNav));
+    if (ownerGroup) {
+      setExpandedGroups((prev) => (prev[ownerGroup.id] ? prev : { ...prev, [ownerGroup.id]: true }));
+    }
+  }, [activeNav, permittedGroups]);
+
+  const query = navSearch.trim().toLowerCase();
+  const visibleGroups = useMemo(() => {
+    if (!query) return permittedGroups;
+    const tokens = query.split(/\s+/).filter(Boolean);
+    return permittedGroups
+      .map((grp) => ({
+        ...grp,
+        items: grp.items.filter((item) => {
+          const label = resolveItemLabel(item);
+          const hay = `${label} ${grp.title} ${item.key}`.toLowerCase();
+          return tokens.every((t) => hay.includes(t));
+        }),
+      }))
+      .filter((grp) => grp.items.length > 0);
+  }, [permittedGroups, query]);
+
+  const pinnedItems = useMemo(() => {
+    if (pinnedKeys.length === 0) return [];
+    const byKey = new Map<EnterpriseNavKey, NavItem>();
+    for (const grp of permittedGroups) {
+      for (const item of grp.items) {
+        if (!byKey.has(item.key)) byKey.set(item.key, item);
       }
-      if (shouldEnforcePerms && item.requiredPermission && !permissions!.includes(item.requiredPermission)) {
-        return false;
-      }
-      return true;
-    }),
-  })).filter((grp) => grp.items.length > 0);
+    }
+    return pinnedKeys.map((k) => byKey.get(k)).filter((x): x is NavItem => Boolean(x));
+  }, [pinnedKeys, permittedGroups]);
+
+  const pinnedSet = useMemo(() => new Set(pinnedKeys), [pinnedKeys]);
+
+  const toggleGroup = (id: string) => {
+    setExpandedGroups((prev) => ({ ...prev, [id]: !prev[id] }));
+  };
 
   const monogram =
     brandMonogram ||
@@ -432,23 +619,109 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
     'IS';
 
   const roleCaption =
-    activeRole === 'system'
-      ? 'Head of Operations'
-      : activeRole === 'admin'
-        ? 'System Engineer'
-        : activeRole === 'noc'
-          ? 'NOC Operator Desk'
-          : activeRole === 'engineer'
-            ? 'POP / Field Engineer'
-            : activeRole === 'callcenter'
-              ? 'Call Center Desk'
-              : activeRole === 'reseller'
-                ? 'Zone Reseller'
-                : activeRole === 'marketing'
-                  ? marketingLevel === 'leader'
-                    ? 'Marketing Team Leader'
-                    : 'Field Marketing Exec'
-                  : 'Client Selfcare';
+    staffTier === 'bill-collector'
+      ? 'Field Bill Collector'
+      : staffTier === 'accounts-officer'
+        ? 'Accounts & Billing Officer'
+        : staffTier === 'store-keeper'
+          ? 'Store & Inventory Keeper'
+          : staffTier === 'media-operator'
+            ? 'Media & IPTV Operator'
+            : staffTier === 'compliance-auditor'
+              ? 'BTRC & Security Auditor'
+              : staffTier === 'hr-payroll-admin'
+                ? 'HR & Attendance Admin'
+                : activeRole === 'system'
+                  ? 'Head of Operations'
+                  : activeRole === 'admin'
+                    ? 'System Engineer'
+                    : activeRole === 'noc'
+                      ? 'NOC Operator Desk'
+                      : activeRole === 'engineer'
+                        ? 'POP / Field Engineer'
+                        : activeRole === 'callcenter'
+                          ? 'Call Center Desk'
+                          : activeRole === 'reseller'
+                            ? 'Zone Reseller'
+                            : activeRole === 'marketing'
+                              ? marketingLevel === 'leader'
+                                ? 'Marketing Team Leader'
+                                : 'Field Marketing Exec'
+                              : 'Client Selfcare';
+
+  const renderNavItemButton = (item: NavItem, keyPrefix: string) => {
+    const Icon = item.icon;
+    const isActive = activeNav === item.key;
+    const displayLabel = resolveItemLabel(item);
+    const isPinned = pinnedSet.has(item.key);
+    const dynamicCount =
+      item.key === 'tickets-all' || item.key === 'tickets-my' || item.key === 'sla-escalation'
+        ? openTicketsCount
+        : item.key === 'due-report'
+          ? dueCount
+          : item.key === 'pending-installs'
+            ? pendingInstallsCount
+            : 0;
+
+    return (
+      <div
+        key={`${keyPrefix}-${item.key}`}
+        className="group relative flex items-center"
+      >
+        <button
+          type="button"
+          onClick={() => {
+            onSelectNav(item.key);
+            onCloseMobile();
+          }}
+          title={collapsed ? displayLabel : undefined}
+          style={
+            isActive && theme === 'dark'
+              ? {
+                  borderColor: `${brandColor}66`,
+                  color: brandColor,
+                }
+              : undefined
+          }
+          className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-all duration-150 ${
+            isActive
+              ? 'glass-neu-key-active font-semibold'
+              : 'border border-transparent text-slate-400 hover:border-slate-700/50 hover:bg-slate-800/45 hover:text-slate-100'
+          } ${!collapsed && onTogglePin ? 'pr-7' : ''}`}
+        >
+          <span className="flex min-w-0 items-center gap-2.5">
+            <Icon
+              className={`h-4 w-4 shrink-0 ${isActive ? 'text-current' : 'text-slate-500'}`}
+            />
+            {!collapsed && <span className="truncate">{displayLabel}</span>}
+          </span>
+          {!collapsed && dynamicCount > 0 && (
+            <span className="font-mono text-[10px] font-bold text-amber-400 tabular-nums">
+              {dynamicCount}
+            </span>
+          )}
+        </button>
+        {!collapsed && onTogglePin && (
+          <button
+            type="button"
+            onClick={(e) => {
+              e.stopPropagation();
+              onTogglePin(item.key);
+            }}
+            title={isPinned ? 'Unpin shortcut' : 'Pin to top'}
+            aria-label={isPinned ? `Unpin ${displayLabel}` : `Pin ${displayLabel}`}
+            className={`absolute right-1.5 rounded p-1 transition-opacity ${
+              isPinned
+                ? 'text-amber-400 opacity-85 hover:opacity-100'
+                : 'text-slate-500 opacity-0 hover:text-slate-200 group-hover:opacity-100 focus:opacity-100'
+            }`}
+          >
+            <Pin className="h-3 w-3" />
+          </button>
+        )}
+      </div>
+    );
+  };
 
   const content = (
     <div className="glass-neu-sidebar flex h-full flex-col">
@@ -500,68 +773,107 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
         </button>
       </div>
 
+      {/* Instant Sidebar Module Search + Ctrl+K Quick Launcher */}
+      <div className="border-b border-slate-700/35 px-2.5 py-2.5">
+        {collapsed ? (
+          onOpenCommandPalette && (
+            <button
+              type="button"
+              onClick={onOpenCommandPalette}
+              title="Quick Jump (Ctrl+K)"
+              className="mx-auto flex h-9 w-9 items-center justify-center rounded-xl border border-slate-700/60 bg-slate-900/70 text-slate-300 transition-colors hover:border-cyan-500/50 hover:text-cyan-300"
+            >
+              <Search className="h-4 w-4" />
+            </button>
+          )
+        ) : (
+          <div className="relative flex items-center">
+            <Search className="pointer-events-none absolute left-2.5 h-3.5 w-3.5 text-slate-500" />
+            <input
+              type="text"
+              value={navSearch}
+              onChange={(e) => setNavSearch(e.target.value)}
+              placeholder="Filter modules..."
+              aria-label="Filter sidebar modules"
+              className="w-full rounded-lg border border-slate-700/60 bg-slate-950/75 py-1.5 pl-8 pr-12 text-xs text-slate-100 placeholder-slate-500 focus:border-cyan-500/70 focus:outline-none"
+            />
+            {navSearch ? (
+              <button
+                type="button"
+                onClick={() => setNavSearch('')}
+                aria-label="Clear filter"
+                className="absolute right-2 rounded p-0.5 text-slate-400 hover:text-slate-100"
+              >
+                <X className="h-3.5 w-3.5" />
+              </button>
+            ) : (
+              onOpenCommandPalette && (
+                <button
+                  type="button"
+                  onClick={onOpenCommandPalette}
+                  title="Open Command Palette (Ctrl+K)"
+                  className="absolute right-1.5 rounded border border-slate-700/70 bg-slate-900 px-1.5 py-0.5 font-mono text-[9px] font-medium text-slate-400 transition-colors hover:border-cyan-500/60 hover:text-cyan-300"
+                >
+                  Ctrl+K
+                </button>
+              )
+            )}
+          </div>
+        )}
+      </div>
+
       {/* Scrollable Navigation */}
-      <nav className="flex-1 space-y-5 overflow-y-auto px-2.5 py-4">
-        {visibleGroups.map((group) => (
-          <div key={group.id}>
+      <nav className="flex-1 space-y-4 overflow-y-auto px-2.5 py-3.5">
+        {/* Pinned Shortcuts */}
+        {!query && pinnedItems.length > 0 && (
+          <div className="border-b border-slate-800/70 pb-3">
             {!collapsed && (
-              <div className="mb-1.5 px-2.5 text-[10px] font-bold tracking-widest text-slate-400/80">
-                {group.title}
+              <div className="mb-1.5 flex items-center justify-between px-2.5 text-[10px] font-bold tracking-widest text-amber-400/90">
+                <span>PINNED SHORTCUTS</span>
+                <span className="font-mono tabular-nums">{pinnedItems.length}</span>
               </div>
             )}
             <div className="space-y-1">
-              {group.items.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeNav === item.key;
-                const displayLabel = resolveItemLabel(item);
-                const dynamicCount =
-                  item.key === 'tickets-all' || item.key === 'tickets-my' || item.key === 'sla-escalation'
-                    ? openTicketsCount
-                    : item.key === 'due-report'
-                      ? dueCount
-                      : item.key === 'pending-installs'
-                        ? pendingInstallsCount
-                        : 0;
-                return (
-                  <button
-                    key={item.key}
-                    type="button"
-                    onClick={() => {
-                      onSelectNav(item.key);
-                      onCloseMobile();
-                    }}
-                    title={collapsed ? displayLabel : undefined}
-                    style={
-                      isActive
-                        ? {
-                            borderColor: `${brandColor}66`,
-                            color: brandColor,
-                          }
-                        : undefined
-                    }
-                    className={`flex w-full items-center justify-between gap-2 rounded-xl px-2.5 py-2 text-left text-xs font-medium transition-all duration-150 ${
-                      isActive
-                        ? 'glass-neu-key-active font-semibold'
-                        : 'border border-transparent text-slate-400 hover:border-slate-700/50 hover:bg-slate-800/45 hover:text-slate-100'
-                    }`}
-                  >
-                    <span className="flex min-w-0 items-center gap-2.5">
-                      <Icon
-                        className={`h-4 w-4 shrink-0 ${isActive ? 'text-current' : 'text-slate-500'}`}
-                      />
-                      {!collapsed && <span className="truncate">{displayLabel}</span>}
-                    </span>
-                    {!collapsed && dynamicCount > 0 && (
-                      <span className="font-mono text-[10px] font-bold text-amber-400 tabular-nums">
-                        {dynamicCount}
-                      </span>
-                    )}
-                  </button>
-                );
-              })}
+              {pinnedItems.map((item) => renderNavItemButton(item, 'pin'))}
             </div>
           </div>
-        ))}
+        )}
+
+        {visibleGroups.length === 0 ? (
+          <div className="px-3 py-6 text-center text-xs text-slate-500">
+            No module matches &ldquo;{navSearch}&rdquo;
+          </div>
+        ) : (
+          visibleGroups.map((group) => {
+            const isOpen = Boolean(query) || collapsed || Boolean(expandedGroups[group.id]);
+            return (
+              <div key={group.id}>
+                {!collapsed && (
+                  <button
+                    type="button"
+                    onClick={() => toggleGroup(group.id)}
+                    className="mb-1 flex w-full items-center justify-between rounded-lg px-2.5 py-1 text-left text-[10px] font-bold tracking-widest text-slate-400/85 transition-colors hover:bg-slate-800/40 hover:text-slate-200"
+                  >
+                    <span className="truncate">{group.title}</span>
+                    <span className="flex items-center gap-1.5 shrink-0 font-mono text-[10px] text-slate-500 tabular-nums">
+                      <span>{group.items.length}</span>
+                      {isOpen ? (
+                        <ChevronDown className="h-3 w-3" />
+                      ) : (
+                        <ChevronRight className="h-3 w-3" />
+                      )}
+                    </span>
+                  </button>
+                )}
+                {isOpen && (
+                  <div className="space-y-1">
+                    {group.items.map((item) => renderNavItemButton(item, group.id))}
+                  </div>
+                )}
+              </div>
+            );
+          })
+        )}
       </nav>
 
       {/* Bottom Identity Footer */}
@@ -599,11 +911,13 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
       {mobileOpen && (
         <div className="no-print fixed inset-0 z-50 flex lg:hidden">
           <div
-            className="fixed inset-0 bg-slate-950/75 backdrop-blur-sm"
+            className="noc-drawer-backdrop fixed inset-0 bg-slate-950/25 backdrop-blur-[6px] transition-opacity"
             onClick={onCloseMobile}
             aria-hidden="true"
           />
-          <aside className="relative z-10 h-full w-[264px] max-w-[85vw]">{content}</aside>
+          <aside className="glass-neu-sidebar-drawer relative z-10 h-full w-[264px] max-w-[85vw]">
+            {content}
+          </aside>
         </div>
       )}
     </>

@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity,
   Ban,
@@ -26,7 +26,7 @@ import {
   Wand2,
   X,
 } from 'lucide-react';
-import { oltEmsApi } from '../api/client';
+import { ispApi, oltEmsApi } from '../api/client';
 import { usePWAInstall } from '../hooks/usePWAInstall';
 import {
   OltAutoSyncLogEntry,
@@ -36,13 +36,27 @@ import {
   OnuBlacklistEntry,
   OnuDisconnectReason,
   OpticalHealth,
+  OpticalSfpTelemetry,
   OpticalSplitter,
   Subscriber,
 } from '../types';
+import {
+  buildFallbackOltOptical,
+  evaluateOltOpticalAlert,
+  useOpticalAlertThresholds,
+} from '../utils/opticalThresholdAlerts';
+import {
+  OpticalPowerCardAlert,
+  OpticalThresholdSettingsBar,
+} from './OpticalPowerAlertPanel';
 import { FieldOpticalCalculatorsSuite } from './FieldOpticalCalculatorsSuite';
 import { disconnectReasonTone, OnuRadarDrawer } from './OnuRadarDrawer';
 import { OltFiberCutAnalyzerPanel } from './enterprise-noc/OltFiberCutAnalyzerPanel';
 import { VirtualOtdrPinpointPanel } from './carrier-grade/VirtualOtdrPinpointPanel';
+import {
+  computeOltPortUtilization,
+  OltPortUtilizationChart,
+} from './OltPortUtilizationChart';
 
 const FALLBACK_22_VENDORS: OltVendorBrand[] = [
   'HUAWEI',
@@ -240,6 +254,96 @@ export const OltOnuMonitor: React.FC<OltOnuMonitorProps> = ({
   }, [token]);
 
   const activeOlts = emsOlts.length > 0 ? emsOlts : olts;
+
+  // Real-time OLT PON laser & downstream optical power threshold alerts
+  const [liveOltOpticalEnabled, setLiveOltOpticalEnabled] = useState(true);
+  const [pollingOltOptical, setPollingOltOptical] = useState(false);
+  const [oltOpticalSampleAt, setOltOpticalSampleAt] = useState<string | null>(null);
+  const [liveOpticalByOlt, setLiveOpticalByOlt] = useState<Record<string, OpticalSfpTelemetry>>({});
+  const [onlyDegradedOlts, setOnlyDegradedOlts] = useState(false);
+  const {
+    thresholds: opticalThresholds,
+    updateThresholds: updateOpticalThresholds,
+    resetThresholds: resetOpticalThresholds,
+    ackedMap: opticalAckedMap,
+    toggleAcknowledge: toggleOpticalAcknowledge,
+  } = useOpticalAlertThresholds();
+
+  const pollOltOpticalTelemetry = useCallback(async () => {
+    if (!token) return;
+    setPollingOltOptical(true);
+    try {
+      const snap = await ispApi.getMikrotikThroughput(token);
+      setOltOpticalSampleAt(snap.sampledAt);
+      const next: Record<string, OpticalSfpTelemetry> = {};
+      Object.entries(snap.olts || {}).forEach(([oltId, metric]) => {
+        if (metric.optical) next[oltId] = metric.optical;
+      });
+      setLiveOpticalByOlt(next);
+    } catch {
+      // Keep last known optical snapshot on transient failure
+    } finally {
+      setPollingOltOptical(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    void pollOltOpticalTelemetry();
+    if (!liveOltOpticalEnabled) return;
+    const timer = window.setInterval(() => {
+      void pollOltOpticalTelemetry();
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [token, liveOltOpticalEnabled, pollOltOpticalTelemetry]);
+
+  const oltOpticalSummary = useMemo(() => {
+    const byId: Record<
+      string,
+      {
+        optical: OpticalSfpTelemetry;
+        evaluation: ReturnType<typeof evaluateOltOpticalAlert>;
+      }
+    > = {};
+    let critical = 0;
+    let warning = 0;
+    let nominal = 0;
+
+    activeOlts.forEach((olt, idx) => {
+      const oltSubs = subscribers.filter((s) => s.oltId === olt.id);
+      const optical =
+        liveOpticalByOlt[olt.id] || buildFallbackOltOptical(olt, oltSubs, idx);
+      const evaluation = evaluateOltOpticalAlert(olt, oltSubs, optical, opticalThresholds);
+      byId[olt.id] = { optical, evaluation };
+      if (evaluation.severity === 'critical') critical += 1;
+      else if (evaluation.severity === 'warning') warning += 1;
+      else nominal += 1;
+    });
+
+    return { byId, critical, warning, nominal };
+  }, [activeOlts, subscribers, liveOpticalByOlt, opticalThresholds]);
+
+  const visibleOlts = useMemo(() => {
+    if (!onlyDegradedOlts) return activeOlts;
+    return activeOlts.filter((olt) => {
+      const ev = oltOpticalSummary.byId[olt.id]?.evaluation;
+      return ev ? ev.severity !== 'nominal' : false;
+    });
+  }, [activeOlts, onlyDegradedOlts, oltOpticalSummary]);
+
+  const oltPortUtilizationRows = useMemo(
+    () => computeOltPortUtilization(activeOlts, splitters, subscribers),
+    [activeOlts, splitters, subscribers]
+  );
+
+  const oltPortUtilizationById = useMemo(() => {
+    const map: Record<string, (typeof oltPortUtilizationRows)[number]> = {};
+    oltPortUtilizationRows.forEach((row) => {
+      map[row.olt.id] = row;
+    });
+    return map;
+  }, [oltPortUtilizationRows]);
+
   const availableVendors = useMemo(() => {
     const present = Array.from(new Set(activeOlts.map((o) => o.vendor)));
     return present.length > 0 ? present : ['VSOL', 'BDCOM', 'TBS'];
@@ -893,93 +997,215 @@ export const OltOnuMonitor: React.FC<OltOnuMonitorProps> = ({
       {/* TAB: MAIN OLT & ONU MONITOR */}
       {emsTab === 'monitor' && (
         <>
+          {/* Real-Time OLT Optical Power Threshold Alert Strip */}
+          <OpticalThresholdSettingsBar
+            scope="olt"
+            criticalCount={oltOpticalSummary.critical}
+            warningCount={oltOpticalSummary.warning}
+            nominalCount={oltOpticalSummary.nominal}
+            thresholds={opticalThresholds}
+            onUpdateThresholds={updateOpticalThresholds}
+            onResetThresholds={resetOpticalThresholds}
+            showOnlyAlerts={onlyDegradedOlts}
+            onToggleOnlyAlerts={() => setOnlyDegradedOlts((v) => !v)}
+            liveEnabled={liveOltOpticalEnabled}
+            onToggleLive={() => setLiveOltOpticalEnabled((v) => !v)}
+            polling={pollingOltOptical}
+            onPollNow={() => void pollOltOpticalTelemetry()}
+            lastSampleAt={oltOpticalSampleAt}
+          />
+
+          {/* Visual OLT PON Port Utilization Breakdown Chart (Active vs Spare PON) */}
+          <OltPortUtilizationChart
+            rows={oltPortUtilizationRows}
+            selectedOltName={search}
+            pollingOltId={busyOltId}
+            lastSampleAt={oltOpticalSampleAt}
+            onSelectOlt={(olt, ponPortLabel) => {
+              setVendorFilter(olt.vendor);
+              setHealthFilter('All');
+              setSearch(olt.name);
+              if (ponPortLabel) {
+                onNotify?.(`Filtered ONU view to ${olt.name} (${ponPortLabel}).`);
+              }
+            }}
+          />
+
           {/* Multi-Brand OLT Chassis Strip */}
-          <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
-            {activeOlts.map((olt) => (
-              <div key={olt.id} className="noc-card rounded-xl border border-slate-800 bg-[#0b1220] p-4">
-                <div className="flex items-start justify-between gap-2">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-cyan-500/30 bg-cyan-500/10">
-                      <Server className="h-4 w-4 text-cyan-400" />
+          {visibleOlts.length === 0 ? (
+            <div className="noc-card rounded-xl border border-slate-800 bg-[#0b1220] px-5 py-8 text-center text-xs text-slate-400">
+              All OLT chassis are currently within optical power thresholds.{' '}
+              <button
+                type="button"
+                onClick={() => setOnlyDegradedOlts(false)}
+                className="font-semibold text-cyan-300 hover:underline"
+              >
+                Show all OLT chassis
+              </button>
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+              {visibleOlts.map((olt) => {
+                const opticalBundle = oltOpticalSummary.byId[olt.id];
+                const opticalSeverity = opticalBundle?.evaluation.severity || 'nominal';
+                const opticalAckedAt = opticalAckedMap[`olt:${olt.id}`];
+                const cardBorderTone =
+                  opticalSeverity === 'critical' && !opticalAckedAt
+                    ? 'border-rose-500/55'
+                    : opticalSeverity === 'warning' && !opticalAckedAt
+                      ? 'border-amber-500/45'
+                      : 'border-slate-800';
+
+                return (
+                  <div
+                    key={olt.id}
+                    className={`noc-card rounded-xl border bg-[#0b1220] p-4 transition-colors ${cardBorderTone}`}
+                  >
+                    <div className="flex items-start justify-between gap-2">
+                      <div className="flex items-center gap-2.5 min-w-0">
+                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-cyan-500/30 bg-cyan-500/10">
+                          <Server className="h-4 w-4 text-cyan-400" />
+                        </div>
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-2">
+                            <span className="truncate text-sm font-bold text-slate-100">{olt.name}</span>
+                            <span className="font-mono text-[11px] font-semibold text-cyan-400 shrink-0">
+                              {olt.vendor}
+                            </span>
+                          </div>
+                          <div className="truncate font-mono text-[11px] text-slate-400">
+                            {olt.ipAddress} · {olt.model} · {olt.ponType} ({olt.totalPonPorts} PON)
+                          </div>
+                        </div>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => triggerOltPoll(olt.id)}
+                        disabled={busyOltId === olt.id}
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-cyan-500/50 whitespace-nowrap shrink-0"
+                      >
+                        <RefreshCw className={`h-3 w-3 ${busyOltId === olt.id ? 'animate-spin' : ''}`} />
+                        <span>Poll</span>
+                      </button>
                     </div>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="truncate text-sm font-bold text-slate-100">{olt.name}</span>
-                        <span className="font-mono text-[11px] font-semibold text-cyan-400 shrink-0">
-                          {olt.vendor}
-                        </span>
+
+                    <div className="mt-3 flex items-center justify-between border-t border-slate-800 pt-2.5 font-mono text-xs tabular-nums">
+                      <span className="text-slate-400">
+                        Tx: <strong className="text-emerald-400">+{olt.txPowerDbm.toFixed(1)} dBm</strong>
+                      </span>
+                      <span className="text-slate-400">
+                        ONUs: <strong className="text-slate-100">{olt.activeOnus}</strong>
+                      </span>
+                      <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
+                        <Lock className="h-3 w-3" />
+                        <span>{olt.consoleProtocol || 'SSH'} Vault</span>
+                      </span>
+                    </div>
+
+                    {/* Per-Chassis Active vs Spare PON Utilization Micro-Bar */}
+                    {oltPortUtilizationById[olt.id] && (
+                      <div className="mt-2.5 space-y-1 font-mono text-[11px] tabular-nums">
+                        <div className="flex items-center justify-between text-slate-400">
+                          <span>
+                            PON Ports:{' '}
+                            <strong className="text-cyan-300">
+                              {oltPortUtilizationById[olt.id].activePorts} Active
+                            </strong>{' '}
+                            / <strong className="text-emerald-400">{oltPortUtilizationById[olt.id].sparePorts} Spare</strong>
+                          </span>
+                          <span className="text-slate-300 font-semibold">
+                            {oltPortUtilizationById[olt.id].utilizationPct}%
+                          </span>
+                        </div>
+                        <div className="flex h-1.5 w-full overflow-hidden rounded bg-slate-800">
+                          <div
+                            className={`pon-bar-segment h-full bg-cyan-400 ${
+                              busyOltId === olt.id || pollingOltOptical ? 'pon-bar-segment-pulse' : ''
+                            }`}
+                            style={{
+                              width: `${(oltPortUtilizationById[olt.id].healthyActivePorts / oltPortUtilizationById[olt.id].totalPorts) * 100}%`,
+                            }}
+                          />
+                          {oltPortUtilizationById[olt.id].degradedPorts > 0 && (
+                            <div
+                              className={`pon-bar-segment h-full bg-amber-400 ${
+                                busyOltId === olt.id || pollingOltOptical ? 'pon-bar-segment-pulse' : ''
+                              }`}
+                              style={{
+                                width: `${(oltPortUtilizationById[olt.id].degradedPorts / oltPortUtilizationById[olt.id].totalPorts) * 100}%`,
+                              }}
+                            />
+                          )}
+                        </div>
                       </div>
-                      <div className="truncate font-mono text-[11px] text-slate-400">
-                        {olt.ipAddress} · {olt.model} · {olt.ponType} ({olt.totalPonPorts} PON)
+                    )}
+
+                    {/* Real-Time Optical Power Threshold Alert Strip */}
+                    {opticalBundle && (
+                      <div className="mt-3">
+                        <OpticalPowerCardAlert
+                          mode="olt"
+                          optical={opticalBundle.optical}
+                          evaluation={opticalBundle.evaluation}
+                          acknowledgedAt={opticalAckedAt}
+                          onToggleAcknowledge={() => toggleOpticalAcknowledge(`olt:${olt.id}`)}
+                          onInspectDegradedOnus={() => {
+                            setVendorFilter(olt.vendor);
+                            setHealthFilter(
+                              (opticalBundle.evaluation.criticalOnuCount ?? 0) > 0
+                                ? 'LOS / Critical'
+                                : 'Weak Signal'
+                            );
+                            setSearch(olt.name);
+                          }}
+                        />
                       </div>
+                    )}
+
+                    {/* Seamless 1-Click Console Login + Export .JSON / .CFG */}
+                    <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-800/70 pt-2.5">
+                      <button
+                        type="button"
+                        disabled={busyOltId === olt.id}
+                        onClick={() => void handleConsoleLogin(olt)}
+                        className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1.5 text-[11px] font-bold text-cyan-200 hover:bg-cyan-500/25 whitespace-nowrap"
+                      >
+                        <Terminal className="h-3 w-3" />
+                        <span>1-Click Console</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleExportProfile(olt, 'json')}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-[11px] font-semibold text-slate-300 hover:border-cyan-500/40 whitespace-nowrap"
+                        title="Export OLT JSON profile for backup/cloning"
+                      >
+                        <Download className="h-3 w-3" />
+                        <span>.JSON</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleExportProfile(olt, 'cfg')}
+                        className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-[11px] font-semibold text-slate-300 hover:border-cyan-500/40 whitespace-nowrap"
+                        title="Export OLT CLI .cfg config backup"
+                      >
+                        <Download className="h-3 w-3" />
+                        <span>.CFG</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleAutoSyncDescriptions(olt.id)}
+                        className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-1.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20 whitespace-nowrap"
+                        title="Auto-Sync ONU descriptions on this OLT"
+                      >
+                        <Wand2 className="h-3 w-3" />
+                        <span>Sync</span>
+                      </button>
                     </div>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => triggerOltPoll(olt.id)}
-                    disabled={busyOltId === olt.id}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/80 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-cyan-500/50 whitespace-nowrap shrink-0"
-                  >
-                    <RefreshCw className={`h-3 w-3 ${busyOltId === olt.id ? 'animate-spin' : ''}`} />
-                    <span>Poll</span>
-                  </button>
-                </div>
-
-                <div className="mt-3 flex items-center justify-between border-t border-slate-800 pt-2.5 font-mono text-xs tabular-nums">
-                  <span className="text-slate-400">
-                    Tx: <strong className="text-emerald-400">+{olt.txPowerDbm.toFixed(1)} dBm</strong>
-                  </span>
-                  <span className="text-slate-400">
-                    ONUs: <strong className="text-slate-100">{olt.activeOnus}</strong>
-                  </span>
-                  <span className="inline-flex items-center gap-1 text-[11px] text-emerald-400">
-                    <Lock className="h-3 w-3" />
-                    <span>{olt.consoleProtocol || 'SSH'} Vault</span>
-                  </span>
-                </div>
-
-                {/* Seamless 1-Click Console Login + Export .JSON / .CFG */}
-                <div className="mt-3 flex flex-wrap items-center gap-1.5 border-t border-slate-800/70 pt-2.5">
-                  <button
-                    type="button"
-                    disabled={busyOltId === olt.id}
-                    onClick={() => void handleConsoleLogin(olt)}
-                    className="inline-flex flex-1 items-center justify-center gap-1 rounded-md border border-cyan-500/40 bg-cyan-500/15 px-2.5 py-1.5 text-[11px] font-bold text-cyan-200 hover:bg-cyan-500/25 whitespace-nowrap"
-                  >
-                    <Terminal className="h-3 w-3" />
-                    <span>1-Click Console</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleExportProfile(olt, 'json')}
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-[11px] font-semibold text-slate-300 hover:border-cyan-500/40 whitespace-nowrap"
-                    title="Export OLT JSON profile for backup/cloning"
-                  >
-                    <Download className="h-3 w-3" />
-                    <span>.JSON</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleExportProfile(olt, 'cfg')}
-                    className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-900 px-2 py-1.5 text-[11px] font-semibold text-slate-300 hover:border-cyan-500/40 whitespace-nowrap"
-                    title="Export OLT CLI .cfg config backup"
-                  >
-                    <Download className="h-3 w-3" />
-                    <span>.CFG</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => void handleAutoSyncDescriptions(olt.id)}
-                    className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-1.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20 whitespace-nowrap"
-                    title="Auto-Sync ONU descriptions on this OLT"
-                  >
-                    <Wand2 className="h-3 w-3" />
-                    <span>Sync</span>
-                  </button>
-                </div>
-              </div>
-            ))}
-          </div>
+                );
+              })}
+            </div>
+          )}
 
           {/* ONU Monitoring Grid + Range Sliders + Bulk Ops */}
           <div className="noc-card rounded-xl border border-slate-800 bg-[#0b1220] p-5">

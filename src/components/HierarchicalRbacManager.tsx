@@ -138,6 +138,16 @@ const DEFAULT_PERMS_BY_TIER: Record<StaffTier, StaffPermission[]> = {
   'field-engineer': ['view_olt_dbm', 'create_customer', 'edit_splitter_map', 'manage_tickets'],
   'call-center': ['view_olt_dbm', 'view_billing', 'manage_tickets'],
   'marketing-executive': ['mkt_add_leads', 'mkt_upload_csv', 'mkt_edit_remarks'],
+  'mac-marketing': ['mkt_add_leads', 'mkt_upload_csv', 'mkt_edit_remarks', 'view_billing'],
+  'mac-engineer': ['view_olt_dbm', 'reboot_onu', 'edit_splitter_map', 'toggle_pppoe', 'manage_tickets'],
+  'corporate-marketing': ['mkt_add_leads', 'mkt_upload_csv', 'mkt_edit_remarks', 'view_billing'],
+  'corporate-engineer': ['view_olt_dbm', 'reboot_onu', 'edit_splitter_map', 'toggle_pppoe', 'manage_tickets'],
+  'bill-collector': ['view_billing'],
+  'accounts-officer': ['view_billing', 'toggle_pppoe'],
+  'store-keeper': ['edit_splitter_map'],
+  'media-operator': ['manage_tickets'],
+  'compliance-auditor': ['view_olt_dbm', 'view_billing'],
+  'hr-payroll-admin': ['view_billing', 'manage_tickets'],
   reseller: ['create_customer', 'view_billing'],
   client: [],
 };
@@ -151,6 +161,16 @@ const TIER_META: Record<StaffTier, { label: string; route: string; prefix: strin
   reseller: { label: 'Reseller', route: '/reseller', prefix: 'RES' },
   'marketing-leader': { label: 'Marketing Lead', route: '/marketing', prefix: 'MKT-TL' },
   'marketing-executive': { label: 'Marketing Exec', route: '/marketing', prefix: 'MKT' },
+  'mac-marketing': { label: 'MAC Marketing (KAM)', route: '/marketing', prefix: 'MAC-KAM' },
+  'mac-engineer': { label: 'MAC Engineer', route: '/engineer', prefix: 'MAC-ENG' },
+  'corporate-marketing': { label: 'Corporate Marketing (KAM)', route: '/marketing', prefix: 'CORP-KAM' },
+  'corporate-engineer': { label: 'Corporate Engineer', route: '/engineer', prefix: 'CORP-ENG' },
+  'bill-collector': { label: 'Field Bill Collector', route: '/engineer', prefix: 'COL' },
+  'accounts-officer': { label: 'Accounts & Billing Officer', route: '/system-engr', prefix: 'ACC' },
+  'store-keeper': { label: 'Store & Inventory Keeper', route: '/engineer', prefix: 'STR' },
+  'media-operator': { label: 'Media & IPTV Operator', route: '/noc', prefix: 'MED' },
+  'compliance-auditor': { label: 'BTRC & Security Auditor', route: '/noc', prefix: 'AUD' },
+  'hr-payroll-admin': { label: 'HR & Attendance Admin', route: '/system-engr', prefix: 'HR' },
   client: { label: 'Client Portal', route: '/client', prefix: 'CLI' },
 };
 
@@ -240,10 +260,22 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
         'reseller',
         'marketing-leader',
         'marketing-executive',
+        'mac-marketing',
+        'mac-engineer',
+        'corporate-marketing',
+        'corporate-engineer',
+        'bill-collector',
+        'accounts-officer',
+        'store-keeper',
+        'media-operator',
+        'compliance-auditor',
+        'hr-payroll-admin',
         'client',
       ];
     }
-    if (activeRole === 'marketing' && marketingLevel === 'leader') return ['marketing-executive'];
+    if (activeRole === 'marketing' && marketingLevel === 'leader') {
+      return ['marketing-executive', 'mac-marketing', 'corporate-marketing'];
+    }
     return [];
   }, [activeRole, marketingLevel]);
 
@@ -251,19 +283,26 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
 
   const managerTitle =
     activeRole === 'system'
-      ? 'User Credential & 8-Role RBAC Manager'
+      ? 'User Credential & 18-Role RBAC Manager'
       : activeRole === 'admin'
-        ? 'User Credential & 8-Role RBAC Manager'
+        ? 'User Credential & 18-Role RBAC Manager'
         : 'Marketing Team Member Manager';
 
   const managerSubtitle =
     isSuperAdminView
-      ? 'Super Admin Authority — Create User IDs, set or reset passwords, assign any of the 8 portal roles, and activate or deactivate accounts.'
-      : 'Team Leader Authority — Create individual User IDs, assign Target POP zones, and control marketing permissions for Field Marketing Executives (/marketing).';
+      ? 'Super Admin Authority — Create User IDs, set or reset passwords, assign any portal role including MAC & Corporate Marketing/Engineers, and activate or lock accounts.'
+      : 'Team Leader Authority — Create individual User IDs, assign Target POP zones, and control marketing permissions for Field, MAC & Corporate Marketing KAMs.';
 
   const getPermissionDefsForTier = (tier: StaffTier): PermissionDef[] => {
     if (tier === 'client') return [];
-    if (tier === 'marketing-leader' || tier === 'marketing-executive') return MARKETING_PERMISSION_DEFS;
+    if (
+      tier === 'marketing-leader' ||
+      tier === 'marketing-executive' ||
+      tier === 'mac-marketing' ||
+      tier === 'corporate-marketing'
+    ) {
+      return MARKETING_PERMISSION_DEFS;
+    }
     if (tier === 'head-ops') return [...TECH_PERMISSION_DEFS, ...MARKETING_PERMISSION_DEFS];
     return TECH_PERMISSION_DEFS;
   };
@@ -361,10 +400,26 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
       'field-engineer': 'engineer',
       'call-center': 'callcenter',
       'marketing-executive': 'marketing',
+      'mac-marketing': 'marketing',
+      'mac-engineer': 'engineer',
+      'corporate-marketing': 'marketing',
+      'corporate-engineer': 'engineer',
+      'bill-collector': 'engineer',
+      'accounts-officer': 'admin',
+      'store-keeper': 'engineer',
+      'media-operator': 'noc',
+      'compliance-auditor': 'noc',
+      'hr-payroll-admin': 'admin',
       reseller: 'reseller',
       client: 'client',
     };
     const finalPerms = selectedPerms;
+    const resolvedMarketingLevel =
+      newTier === 'marketing-leader'
+        ? 'leader'
+        : newTier === 'marketing-executive' || newTier === 'mac-marketing' || newTier === 'corporate-marketing'
+          ? 'officer'
+          : undefined;
 
     if (!token && onPreviewMutate) {
       const pop = popList.find((p) => p.id === popId);
@@ -375,12 +430,7 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
         fullName: fullName.trim(),
         role: tierRoleMap[newTier],
         staffTier: newTier,
-        marketingLevel:
-          newTier === 'marketing-leader'
-            ? 'leader'
-            : newTier === 'marketing-executive'
-              ? 'officer'
-              : undefined,
+        marketingLevel: resolvedMarketingLevel,
         permissions: finalPerms,
         zone: zone.trim() || pop?.zone || 'Dhaka Core',
         popId,
@@ -424,12 +474,7 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
         fullName: fullName.trim(),
         role: tierRoleMap[newTier],
         staffTier: newTier,
-        marketingLevel:
-          newTier === 'marketing-leader'
-            ? 'leader'
-            : newTier === 'marketing-executive'
-              ? 'officer'
-              : undefined,
+        marketingLevel: resolvedMarketingLevel,
         permissions: finalPerms,
         password,
         zone: zone.trim() || 'Dhaka Core',
@@ -937,7 +982,10 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
                   const meta = TIER_META[tier];
                   const perms = s.permissions || DEFAULT_PERMS_BY_TIER[tier];
                   const allDefsForTier =
-                    tier === 'marketing-executive' || tier === 'marketing-leader'
+                    tier === 'marketing-executive' ||
+                    tier === 'marketing-leader' ||
+                    tier === 'mac-marketing' ||
+                    tier === 'corporate-marketing'
                       ? MARKETING_PERMISSION_DEFS
                       : TECH_PERMISSION_DEFS;
                   return (

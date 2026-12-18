@@ -1,0 +1,672 @@
+{
+  "entities": {
+    "AdminUser": {
+      "title": "AdminUser",
+      "description": "Trusted administrator registry for Firestore RBAC verification.",
+      "type": "object",
+      "properties": {
+        "email": {
+          "type": "string",
+          "format": "email",
+          "maxLength": 160
+        },
+        "role": {
+          "type": "string",
+          "enum": ["super_admin", "noc_admin"]
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": ["email", "role", "createdAt"]
+    },
+    "IspTenant": {
+      "title": "IspTenant",
+      "description": "White-label ISP tenant branding and commercial license entitlement.",
+      "type": "object",
+      "properties": {
+        "brandName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 100
+        },
+        "customDomain": {
+          "type": "string",
+          "maxLength": 140
+        },
+        "accentColor": {
+          "type": "string",
+          "pattern": "^#[0-9a-fA-F]{6}$",
+          "maxLength": 7
+        },
+        "btrcLicenseNo": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "invoiceHeader": {
+          "type": "string",
+          "maxLength": 180
+        },
+        "licenseTier": {
+          "type": "string",
+          "enum": ["Regional ISP", "National ISP", "Carrier NISP"]
+        },
+        "maxSubscribers": {
+          "type": "number"
+        },
+        "maxPops": {
+          "type": "number"
+        },
+        "licenseKey": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Active", "Trial", "Suspended"]
+        },
+        "expiresAt": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "brandName",
+        "customDomain",
+        "accentColor",
+        "btrcLicenseNo",
+        "invoiceHeader",
+        "licenseTier",
+        "maxSubscribers",
+        "maxPops",
+        "licenseKey",
+        "status",
+        "expiresAt",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "CorporateAccount": {
+      "title": "CorporateAccount",
+      "description": "B2B enterprise DIA / MPLS corporate account with 95th-percentile MRTG and SLA metrics.",
+      "type": "object",
+      "properties": {
+        "companyName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "industry": {
+          "type": "string",
+          "maxLength": 60
+        },
+        "circuitId": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "committedMbps": {
+          "type": "number"
+        },
+        "burstableMbps": {
+          "type": "number"
+        },
+        "p95Mbps": {
+          "type": "number"
+        },
+        "slaTargetPct": {
+          "type": "number"
+        },
+        "currentUptimePct": {
+          "type": "number"
+        },
+        "branchesCount": {
+          "type": "number"
+        },
+        "monthlyBdt": {
+          "type": "number"
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Active", "Degraded", "Maintenance"]
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "companyName",
+        "industry",
+        "circuitId",
+        "committedMbps",
+        "burstableMbps",
+        "p95Mbps",
+        "slaTargetPct",
+        "currentUptimePct",
+        "branchesCount",
+        "monthlyBdt",
+        "status",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "NttnLink": {
+      "title": "NttnLink",
+      "description": "NTTN and upstream IIG capacity link tracked for POP margin bill reconciliation.",
+      "type": "object",
+      "properties": {
+        "vendor": {
+          "type": "string",
+          "enum": ["Summit", "Fiber@Home", "Bahon", "BTCL", "IIG"]
+        },
+        "circuitCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "popName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "capacityGbps": {
+          "type": "number"
+        },
+        "monthlyCostBdt": {
+          "type": "number"
+        },
+        "popRevenueBdt": {
+          "type": "number"
+        },
+        "invoiceRef": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "reconciliationStatus": {
+          "type": "string",
+          "enum": ["Matched", "Disputed", "Pending"]
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "vendor",
+        "circuitCode",
+        "popName",
+        "capacityGbps",
+        "monthlyCostBdt",
+        "popRevenueBdt",
+        "invoiceRef",
+        "reconciliationStatus",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "FieldWorkOrder": {
+      "title": "FieldWorkOrder",
+      "description": "Offline-capable field technician installation and fiber-cut restoration job sheet.",
+      "type": "object",
+      "properties": {
+        "ticketCode": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 48
+        },
+        "technicianName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 80
+        },
+        "targetName": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 120
+        },
+        "zone": {
+          "type": "string",
+          "maxLength": 80
+        },
+        "taskType": {
+          "type": "string",
+          "enum": ["Fiber Cut Restore", "New ONU Install", "Splitter Swap", "POP Power Check"]
+        },
+        "onuMac": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "splitterPort": {
+          "type": "string",
+          "maxLength": 32
+        },
+        "gpsCoords": {
+          "type": "string",
+          "maxLength": 64
+        },
+        "status": {
+          "type": "string",
+          "enum": ["Assigned", "In Progress", "Completed"]
+        },
+        "notes": {
+          "type": "string",
+          "maxLength": 500
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time"
+        }
+      },
+      "required": [
+        "ticketCode",
+        "technicianName",
+        "targetName",
+        "zone",
+        "taskType",
+        "onuMac",
+        "splitterPort",
+        "gpsCoords",
+        "status",
+        "notes",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "LiveTvCustomChannel": {
+      "title": "LiveTvCustomChannel",
+      "description": "User or NOC custom Live TV channel synced across devices in Firestore.",
+      "type": "object",
+      "properties": {
+        "channelNo": { "type": "number" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 72 },
+        "category": {
+          "type": "string",
+          "enum": ["Bangla", "News", "Sports", "Entertainment", "Kids", "Movies", "Documentary", "Islamic", "Music", "Custom"]
+        },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "streamUrl": { "type": "string", "minLength": 8, "maxLength": 1024 },
+        "quality": {
+          "type": "string",
+          "enum": ["4K", "FHD 1080p", "HD 720p", "SD"]
+        },
+        "currentProgram": { "type": "string", "maxLength": 80 },
+        "nextProgram": { "type": "string", "maxLength": 80 },
+        "language": { "type": "string", "maxLength": 40 },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "channelNo",
+        "name",
+        "category",
+        "logoUrl",
+        "streamUrl",
+        "quality",
+        "currentProgram",
+        "nextProgram",
+        "language",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "TvViewerPref": {
+      "title": "TvViewerPref",
+      "description": "Viewer Live TV favorites, last watched channel ID, and volume preference.",
+      "type": "object",
+      "properties": {
+        "favoriteIds": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 128 }
+        },
+        "lastChannelId": { "type": "string", "maxLength": 128 },
+        "volume": { "type": "number" },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "favoriteIds",
+        "lastChannelId",
+        "volume",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "IigServicePackage": {
+      "title": "IigServicePackage",
+      "description": "Manageable IIG wholesale service package card displayed in the IIG portal and website.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 2, "maxLength": 90 },
+        "subtitle": { "type": "string", "minLength": 2, "maxLength": 220 },
+        "iconKey": {
+          "type": "string",
+          "enum": ["network", "globe", "zap", "shield"]
+        },
+        "accentColor": {
+          "type": "string",
+          "enum": ["amber", "cyan", "emerald"]
+        },
+        "specs": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 180 }
+        },
+        "tierLabel": { "type": "string", "maxLength": 48 },
+        "slaCommitment": { "type": "string", "maxLength": 48 },
+        "sortOrder": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "title",
+        "subtitle",
+        "iconKey",
+        "accentColor",
+        "specs",
+        "tierLabel",
+        "slaCommitment",
+        "sortOrder",
+        "isActive",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "IigPopLatencyEntry": {
+      "title": "IigPopLatencyEntry",
+      "description": "Manageable International PoP latency, route diversity, jitter, and SLA telemetry row.",
+      "type": "object",
+      "properties": {
+        "popName": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "facility": { "type": "string", "minLength": 2, "maxLength": 140 },
+        "routeType": { "type": "string", "minLength": 2, "maxLength": 90 },
+        "routeCategory": {
+          "type": "string",
+          "enum": ["Submarine", "ITC Backup"]
+        },
+        "backupPath": { "type": "string", "maxLength": 120 },
+        "avgLatencyMs": { "type": "number" },
+        "avgLatency": { "type": "string", "maxLength": 24 },
+        "jitter": { "type": "string", "maxLength": 32 },
+        "slaTarget": { "type": "string", "maxLength": 24 },
+        "sortOrder": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "popName",
+        "facility",
+        "routeType",
+        "routeCategory",
+        "backupPath",
+        "avgLatencyMs",
+        "avgLatency",
+        "jitter",
+        "slaTarget",
+        "sortOrder",
+        "isActive",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "IigQuoteRequest": {
+      "title": "IigQuoteRequest",
+      "description": "Submitted B2B wholesale bandwidth and BGP transit quote inquiry with admin review workflow.",
+      "type": "object",
+      "properties": {
+        "referenceId": { "type": "string", "minLength": 4, "maxLength": 32 },
+        "companyName": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "contactName": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "businessEmail": { "type": "string", "format": "email", "maxLength": 160 },
+        "phoneNumber": { "type": "string", "minLength": 7, "maxLength": 40 },
+        "asnNumber": { "type": "string", "maxLength": 24 },
+        "serviceType": {
+          "type": "string",
+          "enum": ["IP Transit", "IPLC", "Peering", "Anti-DDoS"]
+        },
+        "requiredCapacityGbps": { "type": "number" },
+        "preferredPop": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "status": {
+          "type": "string",
+          "enum": ["New", "In Review", "LOA Issued", "Quoted", "Provisioned", "Archived"]
+        },
+        "adminNotes": { "type": "string", "maxLength": 800 },
+        "estimatedMonthlyUsd": { "type": "number" },
+        "protectionMode": {
+          "type": "string",
+          "enum": ["Unprotected Wet", "Protected 1+1", "Diversity Trio"]
+        },
+        "contractTermMonths": { "type": "number" },
+        "burstPolicy": {
+          "type": "string",
+          "enum": ["Flat CIR", "+50% 95th Burst"]
+        },
+        "emailDispatchStatus": { "type": "string", "maxLength": 120 },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "referenceId",
+        "companyName",
+        "contactName",
+        "businessEmail",
+        "phoneNumber",
+        "asnNumber",
+        "serviceType",
+        "requiredCapacityGbps",
+        "preferredPop",
+        "status",
+        "adminNotes",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "IigSectionConfig": {
+      "title": "IigSectionConfig",
+      "description": "Master Owner visibility toggles, hero banner copy, and quick stats for the public IIG section.",
+      "type": "object",
+      "properties": {
+        "isSectionVisible": { "type": "boolean" },
+        "showIigPortalButton": { "type": "boolean" },
+        "showRedundancyDiagram": { "type": "boolean" },
+        "showQuoteForm": { "type": "boolean" },
+        "showLookingGlass": { "type": "boolean" },
+        "showPeeringPolicy": { "type": "boolean" },
+        "showBackboneMap": { "type": "boolean" },
+        "showColocationDarkFiber": { "type": "boolean" },
+        "showComplianceSla": { "type": "boolean" },
+        "showCoverageFinder": { "type": "boolean" },
+        "showMaintenanceRfo": { "type": "boolean" },
+        "showMrcCalculator": { "type": "boolean" },
+        "eyebrow": { "type": "string", "minLength": 2, "maxLength": 100 },
+        "headline": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "subtitle": { "type": "string", "minLength": 4, "maxLength": 320 },
+        "quickStats": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": { "type": "string", "maxLength": 60 },
+              "value": { "type": "string", "maxLength": 80 },
+              "detail": { "type": "string", "maxLength": 120 }
+            },
+            "required": ["label", "value", "detail"]
+          }
+        },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "isSectionVisible",
+        "showIigPortalButton",
+        "showRedundancyDiagram",
+        "showQuoteForm",
+        "showLookingGlass",
+        "showPeeringPolicy",
+        "showBackboneMap",
+        "showColocationDarkFiber",
+        "showComplianceSla",
+        "showCoverageFinder",
+        "showMaintenanceRfo",
+        "showMrcCalculator",
+        "eyebrow",
+        "headline",
+        "subtitle",
+        "quickStats",
+        "ownerId",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "IigInfraPortal": {
+      "title": "IigInfraPortal",
+      "description": "Portal-scoped IIG Core Hardware Inventory, Interface/Port Mappings, IPAM Pools, and ASN/BGP Peer Registry synced to Cloud Firestore.",
+      "type": "object",
+      "properties": {
+        "portalId": { "type": "string", "minLength": 2, "maxLength": 80 },
+        "devices": { "type": "array", "items": { "type": "object" } },
+        "ipamPools": { "type": "array", "items": { "type": "object" } },
+        "asnPeers": { "type": "array", "items": { "type": "object" } },
+        "updatedBy": { "type": "string", "minLength": 2, "maxLength": 120 },
+        "ownerId": {
+          "type": "string",
+          "pattern": "^[a-zA-Z0-9_\\-]+$",
+          "maxLength": 128
+        },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["portalId", "devices", "ipamPools", "asnPeers", "updatedBy", "ownerId", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{userId}": {
+      "schema": { "$ref": "#/entities/AdminUser" },
+      "description": "Trusted administrator user documents."
+    },
+    "/ispTenants/{tenantId}": {
+      "schema": { "$ref": "#/entities/IspTenant" },
+      "description": "White-label ISP tenant configurations and commercial license entitlements."
+    },
+    "/corporateAccounts/{accountId}": {
+      "schema": { "$ref": "#/entities/CorporateAccount" },
+      "description": "B2B enterprise DIA/MPLS corporate accounts with MRTG and SLA targets."
+    },
+    "/nttnLinks/{linkId}": {
+      "schema": { "$ref": "#/entities/NttnLink" },
+      "description": "NTTN and IIG vendor link lease costs reconciled against POP revenue."
+    },
+    "/fieldWorkOrders/{orderId}": {
+      "schema": { "$ref": "#/entities/FieldWorkOrder" },
+      "description": "Field technician offline-synced job sheets with GPS, ONU MAC, and splitter port records."
+    },
+    "/tvCustomChannels/{channelId}": {
+      "schema": { "$ref": "#/entities/LiveTvCustomChannel" },
+      "description": "User/NOC custom Live TV channels and imported M3U entries synced to the cloud."
+    },
+    "/tvViewerPrefs/{userId}": {
+      "schema": { "$ref": "#/entities/TvViewerPref" },
+      "description": "Per-user Live TV favorites, last-watched channel recall, and audio volume."
+    },
+    "/iigServices/{serviceId}": {
+      "schema": { "$ref": "#/entities/IigServicePackage" },
+      "description": "Admin-managed IIG service package catalog synced with Cloud Firestore."
+    },
+    "/iigPopLatencies/{popId}": {
+      "schema": { "$ref": "#/entities/IigPopLatencyEntry" },
+      "description": "Admin-managed International PoP latency benchmark table."
+    },
+    "/iigQuoteRequests/{quoteId}": {
+      "schema": { "$ref": "#/entities/IigQuoteRequest" },
+      "description": "PII-protected B2B wholesale ISP bandwidth and BGP quote inquiries."
+    },
+    "/iigSectionConfig/{configId}": {
+      "schema": { "$ref": "#/entities/IigSectionConfig" },
+      "description": "Master Owner visibility toggles, hero copy, and quick stats for the public IIG section."
+    },
+    "/iigInfraPortals/{portalId}": {
+      "schema": { "$ref": "#/entities/IigInfraPortal" },
+      "description": "Shared server/cloud-synced IIG Core Hardware, Port Maps, IPAM Pools, and ASN Registry scoped by portal."
+    }
+  }
+}

@@ -124,7 +124,7 @@ export const LoginPage3D: React.FC<LoginPage3DProps> = ({
       </Suspense>
 
       {/* Top HUD Bar */}
-      <header className="relative z-10 flex items-center justify-between px-5 py-4 lg:px-8">
+      <header className="theme-black-topbar relative z-10 flex items-center justify-between border-b border-transparent px-5 py-4 lg:px-8">
         <div className="flex items-center gap-3">
           {activeTenant?.logoUrl ? (
             <img

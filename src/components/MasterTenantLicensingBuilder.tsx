@@ -46,6 +46,7 @@ const MODULE_ORDER: TenantCoreModuleKey[] = [
   'hrWebAttendance',
   'abxBiometricAttendance',
   'cbasSequentialApproval',
+  'submarineCableMonitor',
 ];
 
 const FALLBACK_CATALOG: Record<TenantCoreModuleKey, { label: string; monthlyBdt: number; desc: string }> = {
@@ -113,6 +114,11 @@ const FALLBACK_CATALOG: Record<TenantCoreModuleKey, { label: string; monthlyBdt:
     label: 'CBAS Accounting & Serial Approval Engine',
     monthlyBdt: 9500,
     desc: 'Bill Entry, General/Cash/Conveyance requisitions, employee ledger & strict System Admin -> Accounts -> DGM lock.',
+  },
+  submarineCableMonitor: {
+    label: 'Submarine Cable Map & MNC Carrier Suite (Extra)',
+    monthlyBdt: 35000,
+    desc: 'Global subsea CLS/repeater COTDR fault map, consortium MIU/IRU DWDM ledger, wet-to-dry BGP failover & multi-currency MNC portal.',
   },
 };
 
@@ -263,6 +269,7 @@ export const MasterTenantLicensingBuilder: React.FC<MasterTenantLicensingBuilder
     hrWebAttendance: true,
     abxBiometricAttendance: true,
     cbasSequentialApproval: true,
+    submarineCableMonitor: false,
   });
   const [draftChain, setDraftChain] = useState<ApprovalChainStepConfig[]>(APPROVAL_PRESETS[0].steps);
   const [syncMonthlyFee, setSyncMonthlyFee] = useState(true);
@@ -319,7 +326,7 @@ export const MasterTenantLicensingBuilder: React.FC<MasterTenantLicensingBuilder
     [draftModules]
   );
 
-  const applyModulePreset = (preset: 'full' | 'gis' | 'reseller' | 'erp') => {
+  const applyModulePreset = (preset: 'full' | 'gis' | 'reseller' | 'erp' | 'carrier') => {
     if (preset === 'full') {
       setDraftModules({
         networkOss: true,
@@ -335,6 +342,24 @@ export const MasterTenantLicensingBuilder: React.FC<MasterTenantLicensingBuilder
         hrWebAttendance: true,
         abxBiometricAttendance: true,
         cbasSequentialApproval: true,
+        submarineCableMonitor: false,
+      });
+    } else if (preset === 'carrier') {
+      setDraftModules({
+        networkOss: true,
+        coreBngZoneMapping: true,
+        autoBilling: true,
+        resellerPortal: false,
+        fttxGisMap: true,
+        expressMigrationWizard: true,
+        ottVoucherAddons: false,
+        hotspotVoucherEngine: true,
+        whatsappQrOmnichannel: true,
+        installationWorkflow: true,
+        hrWebAttendance: true,
+        abxBiometricAttendance: false,
+        cbasSequentialApproval: true,
+        submarineCableMonitor: true,
       });
     } else if (preset === 'gis') {
       setDraftModules({
@@ -351,6 +376,7 @@ export const MasterTenantLicensingBuilder: React.FC<MasterTenantLicensingBuilder
         hrWebAttendance: false,
         abxBiometricAttendance: false,
         cbasSequentialApproval: false,
+        submarineCableMonitor: false,
       });
     } else if (preset === 'reseller') {
       setDraftModules({
@@ -367,6 +393,7 @@ export const MasterTenantLicensingBuilder: React.FC<MasterTenantLicensingBuilder
         hrWebAttendance: false,
         abxBiometricAttendance: false,
         cbasSequentialApproval: false,
+        submarineCableMonitor: false,
       });
     } else {
       setDraftModules({
@@ -383,6 +410,7 @@ export const MasterTenantLicensingBuilder: React.FC<MasterTenantLicensingBuilder
         hrWebAttendance: true,
         abxBiometricAttendance: true,
         cbasSequentialApproval: true,
+        submarineCableMonitor: false,
       });
     }
   };
@@ -533,6 +561,7 @@ export const MasterTenantLicensingBuilder: React.FC<MasterTenantLicensingBuilder
               {(
                 [
                   { id: 'full', label: 'Full OSS+ERP' },
+                  { id: 'carrier', label: 'Subsea + MNC Carrier' },
                   { id: 'gis', label: 'GIS + Install' },
                   { id: 'reseller', label: 'MAC Reseller' },
                   { id: 'erp', label: 'HR & CBAS ERP' },
@@ -554,6 +583,7 @@ export const MasterTenantLicensingBuilder: React.FC<MasterTenantLicensingBuilder
             {MODULE_ORDER.map((key) => {
               const info = catalog[key] || FALLBACK_CATALOG[key];
               const enabled = Boolean(draftModules[key]);
+              const isExtraAddon = key === 'submarineCableMonitor';
               return (
                 <button
                   key={key}
@@ -561,15 +591,24 @@ export const MasterTenantLicensingBuilder: React.FC<MasterTenantLicensingBuilder
                   onClick={() => handleToggleModule(key)}
                   className={`group flex flex-col justify-between rounded-xl border p-3.5 text-left transition ${
                     enabled
-                      ? 'border-emerald-500/45 bg-emerald-500/[0.07]'
+                      ? isExtraAddon
+                        ? 'border-cyan-400/55 bg-cyan-500/[0.08]'
+                        : 'border-emerald-500/45 bg-emerald-500/[0.07]'
                       : 'border-slate-800 bg-[#080d18] opacity-75 hover:border-slate-700 hover:opacity-100'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="text-xs font-bold text-white">{info.label}</span>
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <span className="text-xs font-bold text-white">{info.label}</span>
+                      {isExtraAddon && (
+                        <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wider text-cyan-300">
+                          EXTRA ADD-ON
+                        </span>
+                      )}
+                    </div>
                     <span
                       className={`relative inline-flex h-5 w-9 shrink-0 items-center rounded-full transition ${
-                        enabled ? 'bg-emerald-500' : 'bg-slate-700'
+                        enabled ? (isExtraAddon ? 'bg-cyan-500' : 'bg-emerald-500') : 'bg-slate-700'
                       }`}
                     >
                       <span
@@ -586,10 +625,14 @@ export const MasterTenantLicensingBuilder: React.FC<MasterTenantLicensingBuilder
                     </span>
                     <span
                       className={`text-[10px] font-bold uppercase tracking-wider ${
-                        enabled ? 'text-emerald-400' : 'text-slate-500'
+                        enabled
+                          ? isExtraAddon
+                            ? 'text-cyan-300'
+                            : 'text-emerald-400'
+                          : 'text-slate-500'
                       }`}
                     >
-                      {enabled ? 'Licensed' : 'Disabled'}
+                      {enabled ? 'Licensed' : isExtraAddon ? 'Optional' : 'Disabled'}
                     </span>
                   </div>
                 </button>

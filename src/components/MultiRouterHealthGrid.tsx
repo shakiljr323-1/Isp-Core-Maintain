@@ -3,23 +3,28 @@ import {
   Activity,
   ArrowDownLeft,
   ArrowUpRight,
+  CheckCircle2,
   Globe,
+  MessageSquareWarning,
   Pause,
   Play,
   RefreshCw,
   Router as RouterIcon,
+  Send,
   Shield,
   Users,
   Wifi,
   WifiOff,
+  X,
 } from 'lucide-react';
-import { ispApi } from '../api/client';
-import type { MikrotikRouter, MikrotikThroughputSnapshot, PopStation } from '../types';
+import { ispApi, portalOpsApi } from '../api/client';
+import type { MikrotikRouter, MikrotikThroughputSnapshot, PopStation, Subscriber } from '../types';
 
 interface MultiRouterHealthGridProps {
   token: string;
   routers: MikrotikRouter[];
   popStations: PopStation[];
+  subscribers?: Subscriber[];
   onRefreshWorkspace: () => void;
   onNotify: (msg: string) => void;
   onOpenPoolManager?: () => void;
@@ -34,6 +39,7 @@ export const MultiRouterHealthGrid: React.FC<MultiRouterHealthGridProps> = ({
   token,
   routers,
   popStations,
+  subscribers = [],
   onRefreshWorkspace,
   onNotify,
   onOpenPoolManager,
@@ -43,6 +49,15 @@ export const MultiRouterHealthGrid: React.FC<MultiRouterHealthGridProps> = ({
   const [livePolling, setLivePolling] = useState(true);
   const [popFilter, setPopFilter] = useState<string>('ALL');
   const [testingId, setTestingId] = useState<string | null>(null);
+  const [syncPulse, setSyncPulse] = useState(false);
+
+  // Offline Router Outage SMS Broadcast Modal state
+  const [broadcastRouter, setBroadcastRouter] = useState<MikrotikRouter | null>(null);
+  const [broadcastChannel, setBroadcastChannel] = useState<'SMS' | 'WhatsApp'>('SMS');
+  const [broadcastEta, setBroadcastEta] = useState('1 hour');
+  const [broadcastMessage, setBroadcastMessage] = useState('');
+  const [broadcastSending, setBroadcastSending] = useState(false);
+  const [sentAlertCounts, setSentAlertCounts] = useState<Record<string, number>>({});
 
   const pollNow = useCallback(async () => {
     if (!token) return;
@@ -50,12 +65,19 @@ export const MultiRouterHealthGrid: React.FC<MultiRouterHealthGridProps> = ({
     try {
       const next = await ispApi.getMikrotikThroughput(token);
       setSnapshot(next);
+      setSyncPulse(true);
     } catch {
       // Fall back smoothly to workspace router metrics if unauthenticated/offline
     } finally {
       setLoading(false);
     }
   }, [token]);
+
+  useEffect(() => {
+    if (!syncPulse) return;
+    const t = setTimeout(() => setSyncPulse(false), 950);
+    return () => clearTimeout(t);
+  }, [syncPulse]);
 
   useEffect(() => {
     void pollNow();
@@ -95,6 +117,61 @@ export const MultiRouterHealthGrid: React.FC<MultiRouterHealthGridProps> = ({
 
     return { rxMbps, txMbps, activeSessions, onlineCount };
   }, [visibleRouters, snapshot]);
+
+  function getAffectedSubscribers(rt: MikrotikRouter): Subscriber[] {
+    const direct = subscribers.filter((s) => s.mikrotikId === rt.id);
+    if (direct.length > 0) return direct;
+    const zoneLower = (rt.zone || '').toLowerCase();
+    return subscribers.filter(
+      (s) =>
+        (rt.popId && s.popId === rt.popId) ||
+        (zoneLower && (s.address || '').toLowerCase().includes(zoneLower))
+    );
+  }
+
+  function openOutageBroadcastModal(rt: MikrotikRouter) {
+    setBroadcastRouter(rt);
+    setBroadcastChannel('SMS');
+    setBroadcastEta('1 hour');
+    setBroadcastMessage(
+      `[Outage Notice] Dear {name} ({userId}), ${rt.name} (${rt.zone}) is temporarily offline for emergency link maintenance. Estimated restore: {eta}. — {company}`
+    );
+  }
+
+  async function handleSendOutageBroadcast(e: React.FormEvent) {
+    e.preventDefault();
+    if (!broadcastRouter) return;
+    if (!token) {
+      onNotify('Sign in to NOC / Admin to broadcast outage SMS alerts.');
+      return;
+    }
+    if (broadcastMessage.trim().length < 8) {
+      onNotify('Broadcast message must be at least 8 characters.');
+      return;
+    }
+    setBroadcastSending(true);
+    try {
+      const res = await portalOpsApi.sendMassBroadcast(token, {
+        scopeType: 'ROUTER',
+        scopeValue: broadcastRouter.id,
+        channel: broadcastChannel,
+        templateName: `Router Outage Alert · ${broadcastRouter.name}`,
+        message: broadcastMessage.trim(),
+        eta: broadcastEta.trim() || '1 hour',
+      });
+      setSentAlertCounts((prev) => ({
+        ...prev,
+        [broadcastRouter.id]: res.log.recipientCount,
+      }));
+      onNotify(res.message);
+      setBroadcastRouter(null);
+      onRefreshWorkspace();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Outage SMS broadcast failed.');
+    } finally {
+      setBroadcastSending(false);
+    }
+  }
 
   async function handleTestSync(rt: MikrotikRouter) {
     if (!token) {
@@ -179,7 +256,11 @@ export const MultiRouterHealthGrid: React.FC<MultiRouterHealthGridProps> = ({
 
       {/* Aggregate Telemetry Bar */}
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <div className="rounded-lg border border-slate-800 bg-[#090f1d] p-3.5">
+        <div
+          className={`rounded-lg border border-slate-800 bg-[#090f1d] p-3.5 transition-all duration-300 ${
+            syncPulse ? 'router-sample-sync' : ''
+          }`}
+        >
           <div className="flex items-center justify-between text-[11px] text-slate-400">
             <span>Aggregate Rx (Download)</span>
             <ArrowDownLeft className="h-3.5 w-3.5 text-emerald-400" />
@@ -188,7 +269,11 @@ export const MultiRouterHealthGrid: React.FC<MultiRouterHealthGridProps> = ({
             {formatRate(summary.rxMbps)}
           </div>
         </div>
-        <div className="rounded-lg border border-slate-800 bg-[#090f1d] p-3.5">
+        <div
+          className={`rounded-lg border border-slate-800 bg-[#090f1d] p-3.5 transition-all duration-300 ${
+            syncPulse ? 'router-sample-sync' : ''
+          }`}
+        >
           <div className="flex items-center justify-between text-[11px] text-slate-400">
             <span>Aggregate Tx (Upload)</span>
             <ArrowUpRight className="h-3.5 w-3.5 text-cyan-400" />
@@ -209,7 +294,15 @@ export const MultiRouterHealthGrid: React.FC<MultiRouterHealthGridProps> = ({
         <div className="rounded-lg border border-slate-800 bg-[#090f1d] p-3.5">
           <div className="flex items-center justify-between text-[11px] text-slate-400">
             <span>Connected MikroTiks</span>
-            <Wifi className="h-3.5 w-3.5 text-emerald-400" />
+            <span className="inline-flex items-center gap-1.5 text-emerald-400">
+              {livePolling && summary.onlineCount > 0 && (
+                <span className="router-beacon-wrap text-emerald-400" aria-hidden="true">
+                  <span className="router-beacon-ring" />
+                  <span className="router-beacon-core" />
+                </span>
+              )}
+              <Wifi className="h-3.5 w-3.5" />
+            </span>
           </div>
           <div className="mt-1 font-mono text-lg font-bold text-slate-100 tabular-nums">
             <span className="text-emerald-400">{summary.onlineCount}</span>
@@ -229,13 +322,42 @@ export const MultiRouterHealthGrid: React.FC<MultiRouterHealthGridProps> = ({
           const sessions = live ? live.activeSessions : rt.activePppoeSessions;
           const isWg = rt.connectionMode === 'wireguard';
           const isOnline = rt.status === 'Connected';
+          const healthTier = !isOnline
+            ? 'offline'
+            : cpuLoad >= 75 || utilPct >= 80
+              ? 'critical'
+              : cpuLoad >= 55 || utilPct >= 60
+                ? 'warning'
+                : 'healthy';
+          const cardGlowCls =
+            healthTier === 'critical'
+              ? 'router-health-card--critical'
+              : healthTier === 'warning'
+                ? 'router-health-card--warning'
+                : healthTier === 'offline'
+                  ? 'router-health-card--offline'
+                  : 'router-health-card--healthy';
+          const statusColorCls =
+            healthTier === 'critical'
+              ? 'text-rose-400'
+              : healthTier === 'warning' || healthTier === 'offline'
+                ? 'text-amber-400'
+                : 'text-emerald-400';
+          const statusLabel =
+            healthTier === 'critical'
+              ? 'Critical Load'
+              : healthTier === 'warning'
+                ? 'Elevated'
+                : healthTier === 'offline'
+                  ? 'Offline'
+                  : 'Online';
 
           return (
             <div
               key={rt.id}
-              className="flex flex-col justify-between rounded-xl border border-slate-800 bg-[#090f1d] p-4"
+              className={`router-health-card ${cardGlowCls} flex flex-col justify-between rounded-xl border border-slate-800 bg-[#090f1d] p-4`}
             >
-              <div>
+              <div className="relative z-10">
                 <div className="flex items-start justify-between gap-2">
                   <div className="min-w-0">
                     <div className="flex items-center gap-1.5">
@@ -247,12 +369,16 @@ export const MultiRouterHealthGrid: React.FC<MultiRouterHealthGridProps> = ({
                     </div>
                   </div>
                   <span
-                    className={`inline-flex shrink-0 items-center gap-1 text-[11px] font-semibold ${
-                      isOnline ? 'text-emerald-400' : 'text-amber-400'
-                    }`}
+                    className={`inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold whitespace-nowrap ${statusColorCls}`}
                   >
+                    {isOnline && livePolling && (
+                      <span className={`router-beacon-wrap ${statusColorCls}`} aria-hidden="true">
+                        <span className="router-beacon-ring" />
+                        <span className="router-beacon-core" />
+                      </span>
+                    )}
                     {isOnline ? <Wifi className="h-3 w-3" /> : <WifiOff className="h-3 w-3" />}
-                    <span>{isOnline ? 'Online' : 'Offline'}</span>
+                    <span>{statusLabel}</span>
                   </span>
                 </div>
 
@@ -273,7 +399,11 @@ export const MultiRouterHealthGrid: React.FC<MultiRouterHealthGridProps> = ({
 
                 {/* Live Rx / Tx Throughput */}
                 <div className="mt-3 grid grid-cols-2 gap-2">
-                  <div className="rounded-lg border border-slate-800/80 bg-[#0d1526] px-2.5 py-2">
+                  <div
+                    className={`rounded-lg border border-slate-800/80 bg-[#0d1526] px-2.5 py-2 transition-all duration-300 ${
+                      syncPulse && isOnline ? 'router-sample-sync' : ''
+                    }`}
+                  >
                     <div className="flex items-center gap-1 text-[10px] text-slate-400">
                       <ArrowDownLeft className="h-3 w-3 text-emerald-400" />
                       <span>Live Rx</span>
@@ -282,7 +412,11 @@ export const MultiRouterHealthGrid: React.FC<MultiRouterHealthGridProps> = ({
                       {formatRate(rxMbps)}
                     </div>
                   </div>
-                  <div className="rounded-lg border border-slate-800/80 bg-[#0d1526] px-2.5 py-2">
+                  <div
+                    className={`rounded-lg border border-slate-800/80 bg-[#0d1526] px-2.5 py-2 transition-all duration-300 ${
+                      syncPulse && isOnline ? 'router-sample-sync' : ''
+                    }`}
+                  >
                     <div className="flex items-center gap-1 text-[10px] text-slate-400">
                       <ArrowUpRight className="h-3 w-3 text-cyan-400" />
                       <span>Live Tx</span>
@@ -301,8 +435,12 @@ export const MultiRouterHealthGrid: React.FC<MultiRouterHealthGridProps> = ({
                   </div>
                   <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-800">
                     <div
-                      className={`h-full transition-all duration-300 ${
-                        utilPct >= 80 ? 'bg-rose-500' : utilPct >= 60 ? 'bg-amber-400' : 'bg-cyan-400'
+                      className={`router-capacity-fill ${isOnline && livePolling ? 'router-capacity-fill--active' : ''} h-full transition-all duration-300 ${
+                        utilPct >= 80
+                          ? 'bg-rose-500 shadow-[0_0_10px_rgba(244,63,94,0.65)]'
+                          : utilPct >= 60
+                            ? 'bg-amber-400 shadow-[0_0_10px_rgba(245,158,11,0.55)]'
+                            : 'bg-cyan-400 shadow-[0_0_10px_rgba(34,211,238,0.55)]'
                       }`}
                       style={{ width: `${Math.max(4, Math.min(100, utilPct))}%` }}
                     />
@@ -329,24 +467,188 @@ export const MultiRouterHealthGrid: React.FC<MultiRouterHealthGridProps> = ({
               </div>
 
               {/* Footer */}
-              <div className="mt-3 flex items-center justify-between gap-2 border-t border-slate-800/80 pt-2.5">
+              <div className="relative z-10 mt-3 flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2.5">
                 <span className="truncate font-mono text-[10px] text-slate-500">
                   {(rt.pppoeProfiles || []).length} PPPoE profiles
                 </span>
-                <button
-                  type="button"
-                  onClick={() => void handleTestSync(rt)}
-                  disabled={testingId === rt.id}
-                  className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-cyan-500/40 disabled:opacity-60 whitespace-nowrap"
-                >
-                  <RefreshCw className={`h-3 w-3 ${testingId === rt.id ? 'animate-spin' : ''}`} />
-                  <span>{testingId === rt.id ? 'Testing...' : 'Test & Sync'}</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  {!isOnline && (() => {
+                    const affectedCount = getAffectedSubscribers(rt).length || rt.activePppoeSessions || 0;
+                    const sentCount = sentAlertCounts[rt.id];
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => openOutageBroadcastModal(rt)}
+                        className={`inline-flex items-center gap-1 rounded-md border px-2.5 py-1 text-[11px] font-bold transition-colors whitespace-nowrap shrink-0 ${
+                          sentCount
+                            ? 'border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:bg-emerald-500/25'
+                            : 'border-rose-500/50 bg-rose-500/15 text-rose-300 hover:bg-rose-500/25'
+                        }`}
+                      >
+                        {sentCount ? (
+                          <CheckCircle2 className="h-3 w-3" />
+                        ) : (
+                          <MessageSquareWarning className="h-3 w-3" />
+                        )}
+                        <span>
+                          {sentCount
+                            ? `SMS Sent (${sentCount})`
+                            : `Alert SMS${affectedCount > 0 ? ` (${affectedCount})` : ''}`}
+                        </span>
+                      </button>
+                    );
+                  })()}
+                  <button
+                    type="button"
+                    onClick={() => void handleTestSync(rt)}
+                    disabled={testingId === rt.id}
+                    className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800/80 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-cyan-500/40 disabled:opacity-60 whitespace-nowrap shrink-0"
+                  >
+                    <RefreshCw className={`h-3 w-3 ${testingId === rt.id ? 'animate-spin' : ''}`} />
+                    <span>{testingId === rt.id ? 'Testing...' : 'Test & Sync'}</span>
+                  </button>
+                </div>
               </div>
             </div>
           );
         })}
       </div>
+
+      {/* Offline Router Outage SMS Broadcast Modal */}
+      {broadcastRouter && (() => {
+        const affectedSubs = getAffectedSubscribers(broadcastRouter);
+        const sampleSub = affectedSubs[0] || subscribers[0];
+        const previewText = broadcastMessage
+          .replace(/\{name\}/g, sampleSub?.fullName || 'Subscriber')
+          .replace(/\{userId\}/g, sampleSub?.userId || 'FC-1001')
+          .replace(/\{eta\}/g, broadcastEta || '1 hour')
+          .replace(/\{company\}/g, 'FiberCore ISP');
+
+        return (
+          <div className="noc-drawer-backdrop fixed inset-0 z-50 flex items-center justify-center p-4">
+            <form
+              onSubmit={handleSendOutageBroadcast}
+              className="noc-card w-full max-w-lg rounded-2xl border border-rose-500/40 bg-[#0b1220] p-6 space-y-4 shadow-2xl"
+            >
+              <div className="flex items-start justify-between gap-3 border-b border-slate-800 pb-3">
+                <div>
+                  <h4 className="flex items-center gap-2 font-display text-sm font-bold text-slate-100">
+                    <MessageSquareWarning className="h-4 w-4 text-rose-400" />
+                    <span>Broadcast Offline Outage Alert</span>
+                  </h4>
+                  <p className="mt-0.5 text-xs text-slate-400">
+                    Target router: <span className="font-semibold text-slate-200">{broadcastRouter.name}</span> ({broadcastRouter.host}) ·{' '}
+                    <span className="font-mono text-amber-300 tabular-nums">{affectedSubs.length}</span> matched subscriber{affectedSubs.length === 1 ? '' : 's'}
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setBroadcastRouter(null)}
+                  className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+                  aria-label="Close modal"
+                >
+                  <X className="h-4 w-4" />
+                </button>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-300">Dispatch Channel</label>
+                  <div className="mt-1 grid grid-cols-2 gap-1.5 rounded-lg border border-slate-700 bg-[#080d18] p-1">
+                    {(['SMS', 'WhatsApp'] as const).map((ch) => (
+                      <button
+                        key={ch}
+                        type="button"
+                        onClick={() => setBroadcastChannel(ch)}
+                        className={`rounded-md py-1.5 text-xs font-bold transition-colors whitespace-nowrap ${
+                          broadcastChannel === ch
+                            ? 'bg-cyan-600 text-white'
+                            : 'text-slate-400 hover:text-slate-100'
+                        }`}
+                      >
+                        {ch}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-300">Estimated Restore (ETA)</label>
+                  <input
+                    type="text"
+                    value={broadcastEta}
+                    onChange={(e) => setBroadcastEta(e.target.value)}
+                    placeholder="e.g. 1 hour"
+                    className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d18] px-3 py-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                  />
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-1.5">
+                {['30 mins', '1 hour', '2 hours', '4 hours'].map((etaOpt) => (
+                  <button
+                    key={etaOpt}
+                    type="button"
+                    onClick={() => setBroadcastEta(etaOpt)}
+                    className={`rounded-md border px-2.5 py-1 font-mono text-[11px] font-semibold transition-colors whitespace-nowrap ${
+                      broadcastEta === etaOpt
+                        ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
+                        : 'border-slate-700 bg-[#080d18] text-slate-400 hover:text-slate-200'
+                    }`}
+                  >
+                    ETA: {etaOpt}
+                  </button>
+                ))}
+              </div>
+
+              <div>
+                <div className="flex items-center justify-between text-[11px]">
+                  <label className="font-semibold text-slate-300">Alert Message Template</label>
+                  <span className="font-mono text-slate-500">{broadcastMessage.length} / 480 chars</span>
+                </div>
+                <textarea
+                  rows={3}
+                  required
+                  maxLength={480}
+                  value={broadcastMessage}
+                  onChange={(e) => setBroadcastMessage(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d18] px-3 py-2 text-xs text-slate-100 focus:border-cyan-500 focus:outline-none"
+                />
+                <div className="mt-1 text-[10px] font-mono text-slate-500">
+                  Tokens: {'{name}'}, {'{userId}'}, {'{eta}'}, {'{company}'}
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-slate-800 bg-[#070b14] p-3 text-xs space-y-1">
+                <div className="font-mono text-[10px] text-cyan-400">Live Preview ({broadcastChannel}):</div>
+                <p className="text-slate-300 leading-relaxed">{previewText}</p>
+              </div>
+
+              <div className="flex flex-wrap items-center justify-end gap-2 border-t border-slate-800 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setBroadcastRouter(null)}
+                  className="rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:bg-slate-700 whitespace-nowrap"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={broadcastSending}
+                  className="inline-flex items-center gap-1.5 rounded-lg bg-rose-600 px-4 py-2 text-xs font-bold text-white hover:bg-rose-500 disabled:opacity-60 whitespace-nowrap"
+                >
+                  <Send className="h-3.5 w-3.5" />
+                  <span>
+                    {broadcastSending
+                      ? 'Broadcasting...'
+                      : `Send ${broadcastChannel} to ${affectedSubs.length} Subscriber${affectedSubs.length === 1 ? '' : 's'}`}
+                  </span>
+                </button>
+              </div>
+            </form>
+          </div>
+        );
+      })()}
     </section>
   );
 };

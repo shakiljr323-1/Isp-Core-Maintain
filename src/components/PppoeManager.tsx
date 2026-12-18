@@ -351,18 +351,18 @@ export const PppoeManager: React.FC<PppoeManagerProps> = ({
         </div>
       </div>
 
-      {/* PPPoE / Static / Corporate User Table */}
-      <div className="noc-card rounded-xl p-5">
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-4">
-          <div className="flex flex-wrap items-center gap-1.5 rounded-lg border border-slate-800 bg-[#090d16] p-1">
+      {/* PPPoE / Static / Corporate User List — Row & Column Matrix Grid */}
+      <div className="glass-sheet-frame overflow-hidden">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 px-4 py-3">
+          <div className="neu-obsidian-well flex flex-wrap items-center gap-1 rounded-lg p-0.5">
             {(['All', 'PPPoE', 'Static', 'Corporate', 'Home'] as const).map((t) => (
               <button
                 key={t}
                 type="button"
                 onClick={() => setTypeFilter(t)}
-                className={`rounded-md px-3 py-1 text-xs font-semibold whitespace-nowrap ${
+                className={`rounded-md px-3 py-1 text-xs font-semibold whitespace-nowrap transition-colors ${
                   typeFilter === t
-                    ? 'bg-cyan-500/20 text-cyan-300'
+                    ? 'bg-cyan-500/25 text-cyan-200'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
@@ -371,90 +371,115 @@ export const PppoeManager: React.FC<PppoeManagerProps> = ({
             ))}
           </div>
 
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500" />
-            <input
-              type="search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search User ID, PPPoE, IP, MAC..."
-              className="w-64 rounded-lg border border-slate-700 bg-[#090d16] py-1.5 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
-            />
+          <div className="flex items-center gap-2 ml-auto">
+            <label
+              htmlFor="pppoe-user-search"
+              className="text-xs font-semibold text-slate-300 whitespace-nowrap"
+            >
+              Search:
+            </label>
+            <div className="relative">
+              <Search className="pointer-events-none absolute left-2.5 top-2 h-3.5 w-3.5 text-slate-500" />
+              <input
+                id="pppoe-user-search"
+                type="search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="User ID, PPPoE, IP, MAC..."
+                className="w-60 rounded-md border border-slate-700 bg-[#090d16] py-1.5 pl-8 pr-3 text-xs text-slate-100 placeholder:text-slate-500 focus:border-cyan-500 focus:outline-none"
+              />
+            </div>
           </div>
         </div>
 
-        <div className="mt-4 overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-800 text-slate-400">
-                <th className="py-2.5 pr-3 font-medium">Subscriber / PPPoE</th>
-                <th className="py-2.5 pr-3 font-medium">Status & Uptime</th>
-                <th className="py-2.5 pr-3 font-medium">IP / VLAN / MAC</th>
-                <th className="py-2.5 pr-3 font-medium">Package Plan</th>
-                <th className="py-2.5 pr-3 font-medium text-right">Live Speed (↓ / ↑)</th>
-                <th className="py-2.5 text-right font-medium">MikroTik Actions</th>
+        <div className="max-h-[620px] overflow-auto">
+          <table className="glass-sheet-table min-w-[1160px] text-left">
+            <thead className="sticky top-0 z-20">
+              <tr>
+                <th className="w-11 text-center">SN</th>
+                <th className="whitespace-nowrap">User ID</th>
+                <th className="whitespace-nowrap">Customer Name</th>
+                <th className="whitespace-nowrap">PPPoE Username</th>
+                <th className="whitespace-nowrap text-center">Status</th>
+                <th className="whitespace-nowrap">Uptime</th>
+                <th className="whitespace-nowrap">IP / VLAN / MAC</th>
+                <th className="whitespace-nowrap">Package Plan</th>
+                <th className="whitespace-nowrap text-right">Live Speed (↓ / ↑)</th>
+                <th className="whitespace-nowrap text-center">MikroTik Actions</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-800/70">
-              {filtered.map((sub) => {
+            <tbody>
+              {filtered.map((sub, idx) => {
                 const isOnline = sub.status !== 'Suspended' && sub.opticalHealth !== 'LOS / Critical';
                 return (
-                  <tr key={sub.id} className="hover:bg-slate-800/35">
-                    <td className="py-3 pr-3">
-                      <div className="flex flex-wrap items-center gap-1.5">
-                        <span className="font-semibold text-slate-100">{sub.fullName}</span>
-                        {sub.vipPostpaid && (
-                          <span className="inline-flex items-center gap-1 font-mono text-[10px] font-bold text-amber-300">
-                            <ShieldCheck className="h-3 w-3 text-amber-400" />
-                            <span>VIP Postpaid</span>
-                          </span>
-                        )}
-                      </div>
-                      <div className="font-mono text-[11px] text-cyan-400">
-                        {sub.userId} · {sub.pppoeUsername}
-                      </div>
+                  <tr key={sub.id} className="glass-sheet-row">
+                    <td className="text-center font-mono text-[11px] tabular-nums text-slate-400">
+                      {idx + 1}
                     </td>
-                    <td className="py-3 pr-3">
-                      <div
-                        className={`font-semibold ${
+                    <td className="whitespace-nowrap font-mono font-semibold text-sky-300">
+                      <button
+                        type="button"
+                        onClick={() => onEditUser(sub)}
+                        className="underline decoration-sky-400/65 underline-offset-2 hover:text-cyan-200 cursor-pointer"
+                      >
+                        {sub.userId}
+                      </button>
+                    </td>
+                    <td className="whitespace-nowrap">
+                      <span className="font-semibold text-slate-100">{sub.fullName}</span>
+                      {sub.vipPostpaid && (
+                        <span className="ml-1.5 inline-flex items-center gap-0.5 font-mono text-[10px] font-bold text-amber-300">
+                          <ShieldCheck className="h-3 w-3 text-amber-400" />
+                          <span>VIP</span>
+                        </span>
+                      )}
+                    </td>
+                    <td className="whitespace-nowrap font-mono text-cyan-300">
+                      {sub.pppoeUsername}
+                    </td>
+                    <td className="whitespace-nowrap text-center font-semibold">
+                      <span
+                        className={
                           sub.status === 'Suspended'
                             ? 'text-rose-400'
                             : isOnline
                               ? 'text-emerald-400'
                               : 'text-amber-400'
-                        }`}
+                        }
                       >
-                        {sub.status === 'Suspended' ? 'Disabled' : isOnline ? 'PPPoE Online' : 'LOS / Offline'}
-                      </div>
-                      <div className="font-mono text-[11px] text-slate-400">{sub.uptime}</div>
+                        {sub.status === 'Suspended' ? 'Disabled' : isOnline ? 'Online' : 'LOS / Offline'}
+                      </span>
                     </td>
-                    <td className="py-3 pr-3 font-mono">
+                    <td className="whitespace-nowrap font-mono text-[11px] text-slate-300">
+                      {sub.uptime}
+                    </td>
+                    <td className="whitespace-nowrap font-mono text-[11.5px]">
                       <div className="text-slate-200">{sub.realPublicIp || sub.staticIp || sub.liveIp}</div>
                       {sub.realPublicIp && sub.nat1to1Enabled && (
                         <div className="text-[10px] font-semibold text-emerald-400">
                           1:1 NAT → {sub.liveIp}
                         </div>
                       )}
-                      <div className="text-[11px] text-slate-500">
+                      <div className="text-[10.5px] text-slate-400">
                         VLAN {sub.vlanId} · {sub.onuMac}
                       </div>
                     </td>
-                    <td className="py-3 pr-3">
+                    <td className="whitespace-nowrap">
                       <div className="font-semibold text-slate-100">{sub.packageName}</div>
                       <div className="font-mono text-[11px] text-slate-400 tabular-nums">
                         {sub.speedMbps} Mbps · ৳{sub.monthlyFee}/mo
                       </div>
                     </td>
-                    <td className="py-3 pr-3 text-right font-mono tabular-nums">
+                    <td className="whitespace-nowrap text-right font-mono tabular-nums">
                       <div className="font-bold text-cyan-300">↓ {sub.currentRxMbps.toFixed(1)} Mbps</div>
                       <div className="text-[11px] text-emerald-400">↑ {sub.currentTxMbps.toFixed(1)} Mbps</div>
                     </td>
-                    <td className="py-3 text-right">
-                      <div className="inline-flex items-center gap-1.5">
+                    <td className="whitespace-nowrap text-center">
+                      <div className="inline-flex items-center gap-1">
                         <button
                           type="button"
                           onClick={() => setTorchSub(sub)}
-                          className="inline-flex items-center gap-1 rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-1 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/20 whitespace-nowrap"
+                          className="inline-flex items-center gap-1 rounded border border-cyan-500/35 bg-cyan-500/12 px-2 py-1 text-[11px] font-semibold text-cyan-300 hover:bg-cyan-500/22 whitespace-nowrap"
                         >
                           <Activity className="h-3 w-3" />
                           <span>Torch</span>
@@ -463,30 +488,30 @@ export const PppoeManager: React.FC<PppoeManagerProps> = ({
                           type="button"
                           onClick={() => openRealIpModal(sub)}
                           title="1-Click Real IP (1:1 NAT) & VIP Postpaid Protection"
-                          className={`inline-flex items-center gap-1 rounded-md border px-2 py-1 text-[11px] font-semibold whitespace-nowrap ${
+                          className={`inline-flex items-center gap-1 rounded border px-2 py-1 text-[11px] font-semibold whitespace-nowrap ${
                             sub.vipPostpaid || sub.realPublicIp
                               ? 'border-amber-500/40 bg-amber-500/15 text-amber-200 hover:bg-amber-500/25'
                               : 'border-slate-700 bg-slate-800 text-slate-200 hover:border-amber-500/40'
                           }`}
                         >
                           <Globe className="h-3 w-3" />
-                          <span>Real IP / VIP</span>
+                          <span>Real IP</span>
                         </button>
                         {onOpenTr069 && (
                           <button
                             type="button"
                             onClick={() => onOpenTr069(sub)}
                             title="1-Click Wi-Fi & PPPoE Password Changer (TR-069 ACS)"
-                            className="inline-flex items-center gap-1 rounded-md border border-emerald-500/35 bg-emerald-500/10 px-2 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/20 whitespace-nowrap"
+                            className="inline-flex items-center gap-1 rounded border border-emerald-500/35 bg-emerald-500/12 px-2 py-1 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/22 whitespace-nowrap"
                           >
                             <Wifi className="h-3 w-3" />
-                            <span>Wi-Fi / PPPoE</span>
+                            <span>Wi-Fi</span>
                           </button>
                         )}
                         <button
                           type="button"
                           onClick={() => setPkgPickerSub(sub)}
-                          className="inline-flex items-center gap-1 rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:border-cyan-500/40"
+                          className="inline-flex items-center gap-1 rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-200 hover:border-cyan-500/40"
                         >
                           <ArrowUpDown className="h-3 w-3" />
                           <span>Plan</span>
@@ -494,7 +519,7 @@ export const PppoeManager: React.FC<PppoeManagerProps> = ({
                         <button
                           type="button"
                           onClick={() => onEditUser(sub)}
-                          className="rounded-md border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white"
+                          className="rounded border border-slate-700 bg-slate-800 px-2 py-1 text-[11px] font-semibold text-slate-300 hover:text-white"
                         >
                           Edit
                         </button>
@@ -511,10 +536,10 @@ export const PppoeManager: React.FC<PppoeManagerProps> = ({
                               }
                             }}
                             title={sub.status === 'Suspended' ? 'Enable on MikroTik' : 'Auto-Disconnect / Disable'}
-                            className={`rounded-md border px-2 py-1 text-[11px] font-semibold ${
+                            className={`rounded border px-2 py-1 text-[11px] font-semibold ${
                               sub.status === 'Suspended'
-                                ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
-                                : 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+                                ? 'border-emerald-500/40 bg-emerald-500/12 text-emerald-300'
+                                : 'border-rose-500/40 bg-rose-500/12 text-rose-300'
                             }`}
                           >
                             <Power className="h-3 w-3" />

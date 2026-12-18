@@ -3,16 +3,77 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>FiberCore ISP — MikroTik, OLT & Billing Portal</title>
-    <meta name="description" content="Multi-portal ISP operations platform for MikroTik and OLT provisioning, PPPoE/Static/Corporate/Home subscriber management, ONU optical laser and fiber distance diagnostics, and bKash/Nagad online billing." />
-    <meta property="og:title" content="FiberCore ISP — MikroTik, OLT & Billing Portal" />
-    <meta property="og:description" content="Multi-portal ISP operations platform for MikroTik and OLT provisioning, ONU optical laser and fiber distance diagnostics, and bKash/Nagad online billing." />
+    <script>
+      (function () {
+        var isExtNoise = function (m, s, st) {
+          var all = (s || '') + ' ' + (st || '') + ' ' + (m || '');
+          return /chrome-extension:\/\/|moz-extension:\/\/|safari-extension:\/\//i.test(all) ||
+            /Could not establish connection\.\s*Receiving end does not exist/i.test(m || '');
+        };
+        window.addEventListener('error', function (e) {
+          if (isExtNoise(e.message || (e.error && e.error.message), e.filename, e.error && e.error.stack)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+          }
+        }, true);
+        window.addEventListener('unhandledrejection', function (e) {
+          var r = e.reason;
+          var msg = typeof r === 'string' ? r : (r && r.message) || '';
+          var st = r && r.stack ? r.stack : '';
+          if (isExtNoise(msg, '', st)) {
+            e.preventDefault();
+            e.stopImmediatePropagation();
+          }
+        }, true);
+      })();
+    </script>
+    <title>SkilCoreOSS — Carrier ISP ERP, IIG Gateway &amp; 64-District FTTx Automation</title>
+    <meta name="description" content="Enterprise ISP OSS/BSS, BTRC-licensed International Internet Gateway (IIG), Live BGP Looking Glass, 64-district NTTN fiber coverage, MikroTik/OLT provisioning, and bKash/Nagad online billing." />
+    <meta property="og:site_name" content="SkilCoreOSS" />
+    <meta property="og:title" content="SkilCoreOSS — Carrier ISP ERP &amp; International Internet Gateway (IIG)" />
+    <meta property="og:description" content="Wholesale IP Transit, Subsea SMW-4/5 &amp; ITC infrastructure, Live BGP Looking Glass, 64-district NTTN coverage finder, and complete ISP OSS/BSS platform." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#090d16" />
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "Organization",
+            "name": "SkilCoreOSS / SkilCore International Gateway",
+            "description": "Carrier-grade ISP OSS/BSS platform and BTRC-licensed International Internet Gateway (IIG) operator with redundant SMW-4, SMW-5, and terrestrial ITC connectivity.",
+            "areaServed": "BD",
+            "knowsAbout": ["International Internet Gateway", "IP Transit", "IPLC", "BGP Looking Glass", "FTTx GIS", "NTTN Fiber"]
+          },
+          {
+            "@type": "WebApplication",
+            "name": "SkilCoreOSS ISP & IIG Control Platform",
+            "applicationCategory": "BusinessApplication",
+            "operatingSystem": "Web",
+            "featureList": [
+              "Wholesale IP Transit & IPLC Quote Engine",
+              "Public BGP Looking Glass & PeeringDB Sync",
+              "64-District NTTN Fiber Coverage Finder",
+              "Multi-MikroTik, Juniper BNG & 22+ OLT EMS",
+              "Automated LOA & Multi-Vendor BGP Config Generator"
+            ]
+          },
+          {
+            "@type": "Service",
+            "serviceType": "International Internet Gateway (IIG) & Wholesale IP Transit",
+            "provider": {
+              "@type": "Organization",
+              "name": "SkilCore International Gateway"
+            },
+            "areaServed": ["Dhaka", "Chattogram", "Singapore", "Hong Kong", "Marseille", "London"]
+          }
+        ]
+      }
+    </script>
+    <meta name="theme-color" content="#fcfbf7" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
-    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
     <meta name="apple-mobile-web-app-title" content="FiberCore" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="icon" type="image/svg+xml" href="/icon.svg" />
@@ -21,12 +82,12 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:ital,opsz,wght@0,9..40,400..700;1,9..40,400..700&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet" />
   </head>
-  <body class="bg-[#070b14] text-slate-100 antialiased selection:bg-cyan-500/30 selection:text-cyan-200">
+  <body class="bg-[#fcfbf7] text-[#14120e] antialiased selection:bg-[#d4a538]/30 selection:text-[#14120e]">
     <div id="root">
-      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(640px circle at 18% 0%,rgba(34,211,238,0.12),transparent 62%),linear-gradient(160deg,#090f1e 0%,#060a14 55%,#080e1c 100%);font-family:system-ui,-apple-system,sans-serif;color:#cbd5e1;padding:24px;">
-        <div style="width:100%;max-width:340px;padding:22px 24px;border-radius:20px;background:linear-gradient(145deg,rgba(23,35,60,0.74),rgba(10,16,30,0.82));border:1px solid rgba(148,163,184,0.2);box-shadow:14px 16px 32px rgba(2,6,23,0.85),-6px -6px 16px rgba(56,94,150,0.12),inset 0 1px 0 rgba(255,255,255,0.14);text-align:center;">
-          <div style="font-weight:700;font-size:15px;letter-spacing:-0.01em;color:#f8fafc;">FiberCore ISP Portal</div>
-          <div style="margin-top:6px;font-size:12px;color:#94a3b8;">Initializing 3D Glass Workspace…</div>
+      <div style="min-height:100vh;display:flex;align-items:center;justify-content:center;background:radial-gradient(640px circle at 18% 0%,rgba(201,155,46,0.14),transparent 62%),linear-gradient(160deg,#fcfbf7 0%,#f7f3e8 55%,#fcfbf7 100%);font-family:system-ui,-apple-system,sans-serif;color:#14120e;padding:24px;">
+        <div style="width:100%;max-width:340px;padding:22px 24px;border-radius:20px;background:linear-gradient(145deg,#ffffff 0%,#faf6eb 100%);border:1px solid rgba(201,155,46,0.38);box-shadow:0 18px 36px -14px rgba(20,18,14,0.14),inset 0 1px 0 #ffffff;text-align:center;">
+          <div style="font-weight:800;font-size:15px;letter-spacing:-0.01em;color:#14120e;">FiberCore ISP Portal</div>
+          <div style="margin-top:6px;font-size:12px;color:#8c6211;font-weight:600;">Initializing White &amp; Gold Workspace…</div>
         </div>
       </div>
     </div>

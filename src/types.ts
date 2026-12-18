@@ -8,6 +8,16 @@ export type StaffTier =
   | 'field-engineer'
   | 'call-center'
   | 'marketing-executive'
+  | 'mac-marketing'
+  | 'mac-engineer'
+  | 'corporate-marketing'
+  | 'corporate-engineer'
+  | 'bill-collector'
+  | 'accounts-officer'
+  | 'store-keeper'
+  | 'media-operator'
+  | 'compliance-auditor'
+  | 'hr-payroll-admin'
   | 'reseller'
   | 'client';
 export type StaffPermission =
@@ -1055,10 +1065,12 @@ export interface WorkspaceData {
   splitter?: OpticalSplitter | null;
   olt?: { id: string; name: string; ponType: string; status: string } | null;
   routerName?: string;
-  // ISP Movie & FTP Media Server
+  // ISP Movie & FTP Media Server + Live TV
   mediaServer?: MediaServerConfig;
   mediaCatalog?: MediaCatalogItem[];
   mediaAccess?: MediaAccessStatus;
+  liveTvServer?: LiveTvServerConfig;
+  liveTvChannels?: LiveTvChannelItem[];
   // Telco-Grade Enterprise Modules (2-Stage Onboarding, Corporate Quotations, Dark Fiber Leases)
   connectionOrders?: ConnectionOrder[];
   corporateQuotations?: CorporateQuotation[];
@@ -1261,6 +1273,22 @@ export interface MarketingSmsCampaign {
   createdAt: string;
 }
 
+export interface OpticalSfpTelemetry {
+  interfaceName: string;
+  rxPowerDbm: number;
+  txPowerDbm: number;
+  baselineRxDbm: number;
+  baselineTxDbm: number;
+  driftDb: number;
+  temperatureC: number;
+  laserBiasMa: number;
+  wavelengthNm: number;
+  worstOnuRxDbm?: number | null;
+  avgOnuRxDbm?: number | null;
+  warningOnuCount?: number;
+  criticalOnuCount?: number;
+}
+
 export interface NodeThroughputMetric {
   rxMbps: number;
   txMbps: number;
@@ -1268,6 +1296,7 @@ export interface NodeThroughputMetric {
   capacityMbps: number;
   utilizationPct: number;
   packetRateKpps: number;
+  optical?: OpticalSfpTelemetry;
 }
 
 export interface RouterThroughputMetric extends NodeThroughputMetric {
@@ -1277,6 +1306,7 @@ export interface RouterThroughputMetric extends NodeThroughputMetric {
   cpuLoad: number;
   activeSessions: number;
   source: 'live_routeros' | 'staged_mikrotik_telemetry';
+  optical?: OpticalSfpTelemetry;
 }
 
 export interface MikrotikThroughputSnapshot {
@@ -1294,6 +1324,12 @@ export interface MikrotikThroughputSnapshot {
 }
 
 export type MediaServerEngine = 'Jellyfin' | 'Plex' | 'Emby' | 'BDIX FTP';
+export type MediaSyncSourceType =
+  | 'Manual'
+  | 'Jellyfin API'
+  | 'Emby API'
+  | 'Nginx Autoindex'
+  | 'FTP Directory';
 export type MediaItemCategory = 'Movie' | 'Series';
 export type MediaQualityLabel = '4K UHD' | 'HDR10' | '1080p BluRay' | '1080p WEB-DL';
 
@@ -1301,6 +1337,7 @@ export interface MediaServerConfig {
   enabled: boolean;
   serverName: string;
   engine: MediaServerEngine;
+  syncSourceType?: MediaSyncSourceType;
   serverUrl: string;
   ftpUrl: string;
   status: 'Online' | 'Offline';
@@ -1310,7 +1347,16 @@ export interface MediaServerConfig {
   latencyMs: number;
   storageTb: number;
   totalTitles: number;
+  managedByTeam?: string;
+  serverIpOrCidr?: string;
+  mikrotikBypassListName?: string;
+  hasApiKey?: boolean;
+  apiKeyMasked?: string;
+  autoSyncIntervalMin?: number;
   lastCheckedAt: string;
+  lastSyncedAt?: string;
+  lastProbeOk?: boolean;
+  lastProbeDetail?: string;
 }
 
 export interface MediaCatalogItem {
@@ -1337,6 +1383,65 @@ export interface MediaAccessStatus {
   billingState: 'Active' | 'Expired' | 'Suspended';
   notice: string;
   detail: string;
+}
+
+export type LiveTvEngine =
+  | 'HLS / M3U8 Playlist'
+  | 'Flussonic'
+  | 'Xtream Codes'
+  | 'Nginx-RTMP'
+  | 'Tvheadend'
+  | 'Multicast Gateway';
+
+export type LiveTvCategory =
+  | 'Bangla'
+  | 'News'
+  | 'Sports'
+  | 'Entertainment'
+  | 'Movies'
+  | 'Kids'
+  | 'Documentary'
+  | 'Islamic'
+  | 'Music'
+  | 'Custom';
+
+export interface LiveTvServerConfig {
+  enabled: boolean;
+  serverName: string;
+  engine: LiveTvEngine;
+  playlistUrl: string;
+  xtreamHost?: string;
+  xtreamUsername?: string;
+  hasXtreamPassword?: boolean;
+  epgXmlUrl?: string;
+  status: 'Online' | 'Offline';
+  bdixBoostMbps: number;
+  latencyMs: number;
+  activeViewers: number;
+  totalChannels: number;
+  managedByTeam: string;
+  serverIpOrCidr?: string;
+  proxyEnabled: boolean;
+  lastCheckedAt: string;
+  lastSyncedAt?: string;
+  lastProbeOk?: boolean;
+  lastProbeDetail?: string;
+}
+
+export interface LiveTvChannelItem {
+  id: string;
+  channelNo: number;
+  name: string;
+  category: LiveTvCategory;
+  logoUrl?: string;
+  streamUrl: string;
+  playbackProxyPath?: string;
+  quality: '4K' | 'FHD 1080p' | 'HD 720p' | 'SD';
+  currentProgram?: string;
+  nextProgram?: string;
+  isOnline: boolean;
+  language: string;
+  addedAt: string;
 }
 
 export type ConnectionOrderStatus = 'Pending Technical Setup' | 'Active' | 'Cancelled';
@@ -2330,7 +2435,8 @@ export type TenantCoreModuleKey =
   | 'installationWorkflow'
   | 'hrWebAttendance'
   | 'abxBiometricAttendance'
-  | 'cbasSequentialApproval';
+  | 'cbasSequentialApproval'
+  | 'submarineCableMonitor';
 
 export type ApprovalChainRoleKey =
   | 'pop_manager'
@@ -3271,14 +3377,440 @@ export interface OnuRadarPayload {
   polledAt: string;
 }
 
+export type IigRoleKey =
+  | 'iig_ceo'
+  | 'iig_vp_carrier'
+  | 'iig_noc_head'
+  | 'iig_noc_engineer'
+  | 'iig_wholesale_sales'
+  | 'iig_finance_swift'
+  | 'iig_regulatory'
+  | 'iig_partner_client';
 
+export type IigPermissionKey =
+  | 'view_global_map'
+  | 'manage_subsea_faults'
+  | 'manage_bgp_peering'
+  | 'view_wholesale_circuits'
+  | 'provision_wholesale_circuits'
+  | 'view_swift_billing'
+  | 'approve_swift_settlements'
+  | 'issue_rfo_reports'
+  | 'view_regulatory_audit'
+  | 'manage_iig_roles';
 
+export type IigCurrency = 'USD' | 'SGD' | 'EUR' | 'AED' | 'BDT';
 
+export interface IigRoleDefinition {
+  key: IigRoleKey;
+  title: string;
+  department: string;
+  clearanceLevel: 'L4 Executive' | 'L3 Management' | 'L2 Operations' | 'L1 Partner';
+  summary: string;
+  defaultPermissions: IigPermissionKey[];
+  updatedAt: string;
+}
 
+export interface IigStaffPublicView {
+  id: string;
+  employeeCode: string;
+  fullName: string;
+  email: string;
+  designation: string;
+  department: string;
+  popRegion: string;
+  roleKey: IigRoleKey;
+  status: 'Active' | 'Suspended';
+  mfaRequired: boolean;
+  customPermissions: IigPermissionKey[];
+  deniedPermissions: IigPermissionKey[];
+  effectivePermissions: IigPermissionKey[];
+  lastLoginAt?: string;
+  createdAt: string;
+}
 
+export interface IigWholesaleCircuit {
+  id: string;
+  circuitCode: string;
+  customerName: string;
+  country: string;
+  corridor: string;
+  serviceType: 'IP Transit' | 'IPLC / IEPL' | 'Subsea Wavelength' | 'Cross-Border ITC';
+  capacityGbps: 10 | 40 | 100 | 400;
+  protectionMode: 'Protected 1+1' | 'Diversity Trio (Wet+Dry)' | 'Unprotected Wet';
+  contractType: '15-Yr IRU' | '3-Yr Lease' | 'Annual Commit';
+  monthlyUsd: number;
+  annualOmUsd: number;
+  rttMs: number;
+  packetLossPct: number;
+  status: 'Active' | 'Standby' | 'Provisioning';
+  provisionedBy: string;
+  createdAt: string;
+}
 
+export interface IigBgpSession {
+  id: string;
+  peerName: string;
+  asn: string;
+  popLocation: string;
+  pathType: 'Subsea SMW-5' | 'Subsea SMW-6' | 'Terrestrial ITC' | 'IXP Peering';
+  capacityGbps: number;
+  utilizationGbps: number;
+  rttMs: number;
+  rpkiStatus: 'Valid' | 'Strict ROA';
+  state: 'Established' | 'Drain / Backup' | 'Failover Active';
+  lastChangedBy: string;
+  updatedAt: string;
+}
 
+export interface IigSubseaSystem {
+  id: string;
+  name: string;
+  clsPair: string;
+  ownedMiu: number;
+  litGbps: number;
+  capacityTbps: number;
+  pfeKv: number;
+  osnrDb: number;
+  status: 'Operational' | 'Shunt Fault' | 'Protection Rerouted';
+  faultKm?: number;
+  repairShip?: string;
+  etaHours?: number;
+  updatedAt: string;
+}
 
+export interface IigSwiftSettlement {
+  id: string;
+  invoiceNo: string;
+  counterparty: string;
+  country: string;
+  direction: 'Receivable' | 'Payable';
+  amount: number;
+  currency: IigCurrency;
+  usdEquivalent: number;
+  swiftRef: string;
+  status: 'Pending SWIFT' | 'Settled' | 'Bilateral Netted';
+  dueDate: string;
+  settledBy?: string;
+  settledAt?: string;
+  createdAt: string;
+}
+
+export interface IigRfoReport {
+  id: string;
+  rfoCode: string;
+  title: string;
+  affectedSystem: string;
+  outageMinutes: number;
+  protectionSwitchMs: number;
+  rootCause: string;
+  remediation: string;
+  slaCreditPct: number;
+  issuedBy: string;
+  createdAt: string;
+}
+
+export interface IigRegulatoryRecord {
+  id: string;
+  authority: 'BTRC IIG' | 'NTTN / CLS Customs' | 'APNIC / RPKI' | 'Cross-Border ITC';
+  referenceNo: string;
+  title: string;
+  status: 'Compliant' | 'Pending Filing' | 'Verified';
+  quotaUtilizedPct: number;
+  auditor: string;
+  updatedAt: string;
+}
+
+export interface IigAuditLogEntry {
+  id: string;
+  actorCode: string;
+  actorName: string;
+  roleKey: string;
+  action: string;
+  target: string;
+  details: string;
+  createdAt: string;
+}
+
+export interface IigCompanyProfile {
+  brandName: string;
+  legalEntity: string;
+  asn: string;
+  btrcIigLicenseNo: string;
+  swiftBic: string;
+  headquarters: string;
+  primaryDomain: string;
+  nocHotline: string;
+}
+
+export interface IigPermissionCatalogItem {
+  key: IigPermissionKey;
+  label: string;
+  category: 'NOC & Subsea' | 'Wholesale & Billing' | 'Governance & RBAC';
+  description: string;
+}
+
+export type PublicLocale = 'en' | 'bn';
+
+export type IigProtectionOption = 'Unprotected Wet' | 'Protected 1+1' | 'Diversity Trio';
+export type IigBurstPolicy = 'Flat CIR' | '+50% 95th Burst';
+export type IigContractTermMonths = 12 | 24 | 36;
+
+export interface IigRtbhRule {
+  id: string;
+  ruleCode: string;
+  prefix: string;
+  mode: 'RTBH Blackhole (65535:666)' | 'FlowSpec Scrubbing (138901:999)';
+  community: string;
+  reason: string;
+  customerName: string;
+  status: 'Active' | 'Withdrawn';
+  announcedBy: string;
+  createdAt: string;
+  withdrawnBy?: string;
+  withdrawnAt?: string;
+}
+
+export interface IigPortalWorkspaceData {
+  companyProfile: IigCompanyProfile;
+  currentStaff: IigStaffPublicView;
+  roles: IigRoleDefinition[];
+  permissionsCatalog: IigPermissionCatalogItem[];
+  staff: IigStaffPublicView[];
+  circuits: IigWholesaleCircuit[];
+  bgpSessions: IigBgpSession[];
+  subseaSystems: IigSubseaSystem[];
+  settlements: IigSwiftSettlement[];
+  rfoReports: IigRfoReport[];
+  regulatoryRecords: IigRegulatoryRecord[];
+  auditLogs: IigAuditLogEntry[];
+  rtbhRules?: IigRtbhRule[];
+}
+
+export type IigServiceIconKey = 'network' | 'globe' | 'zap' | 'shield';
+export type IigServiceAccentColor = 'amber' | 'cyan' | 'emerald';
+export type IigPopRouteCategory = 'Submarine' | 'ITC Backup';
+export type IigQuoteStatus =
+  | 'New'
+  | 'In Review'
+  | 'LOA Issued'
+  | 'Quoted'
+  | 'Provisioned'
+  | 'Archived';
+export type IigQuoteServiceType = 'IP Transit' | 'IPLC' | 'Peering' | 'Anti-DDoS';
+
+export interface IigServicePackageItem {
+  id: string;
+  title: string;
+  subtitle: string;
+  iconKey: IigServiceIconKey;
+  accentColor: IigServiceAccentColor;
+  specs: string[];
+  tierLabel: string;
+  slaCommitment: string;
+  sortOrder: number;
+  isActive: boolean;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface IigPopLatencyItem {
+  id: string;
+  popName: string;
+  facility: string;
+  routeType: string;
+  routeCategory: IigPopRouteCategory;
+  backupPath: string;
+  avgLatencyMs: number;
+  avgLatency: string;
+  jitter: string;
+  slaTarget: string;
+  sortOrder: number;
+  isActive: boolean;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface IigB2bQuoteInquiry {
+  id: string;
+  referenceId: string;
+  companyName: string;
+  contactName: string;
+  businessEmail: string;
+  phoneNumber: string;
+  asnNumber?: string;
+  serviceType: IigQuoteServiceType;
+  requiredCapacityGbps: number;
+  preferredPop: string;
+  estimatedMonthlyUsd?: number;
+  protectionMode?: IigProtectionOption;
+  contractTermMonths?: IigContractTermMonths;
+  burstPolicy?: IigBurstPolicy;
+  emailDispatchStatus?: string;
+  status: IigQuoteStatus;
+  adminNotes: string;
+  reviewedBy?: string;
+  submittedAt: string;
+  updatedAt: string;
+}
+
+export interface IigQuickStatConfig {
+  label: string;
+  value: string;
+  detail: string;
+}
+
+export interface IigSectionConfig {
+  id: string;
+  isSectionVisible: boolean;
+  showIigPortalButton: boolean;
+  showRedundancyDiagram: boolean;
+  showQuoteForm: boolean;
+  showLookingGlass: boolean;
+  showPeeringPolicy: boolean;
+  showBackboneMap: boolean;
+  showColocationDarkFiber: boolean;
+  showComplianceSla: boolean;
+  showCoverageFinder: boolean;
+  showMaintenanceRfo: boolean;
+  showMrcCalculator: boolean;
+  eyebrow: string;
+  headline: string;
+  subtitle: string;
+  quickStats: IigQuickStatConfig[];
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export type IigLookingGlassQueryType = 'bgp' | 'ping' | 'traceroute';
+
+export interface IigLookingGlassResult {
+  routerPopId: string;
+  routerLabel: string;
+  routerAsn: string;
+  queryType: IigLookingGlassQueryType;
+  target: string;
+  resolvedIp: string;
+  rpkiState: 'VALID' | 'UNKNOWN' | 'N/A';
+  avgRttMs: number;
+  asPath: string[];
+  communities: string[];
+  outputLines: string[];
+  executedAt: string;
+  source?: 'live-proxy' | 'telemetry-engine';
+}
+
+export interface IigCmsConnectorConfig {
+  lookingGlassMode: 'simulated' | 'frr-http-proxy';
+  lookingGlassProxyUrl: string;
+  peeringDbLiveEnabled: boolean;
+  autoEmailEnabled: boolean;
+  nocNotifyEmail: string;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface IigMaintenanceRfoEvent {
+  id: string;
+  eventCode: string;
+  kind: 'Planned Maintenance' | 'Incident RFO';
+  title: string;
+  affectedPath: string;
+  windowStart: string;
+  windowEnd: string;
+  impactSummary: string;
+  rootCause?: string;
+  status: 'Scheduled' | 'In Progress' | 'Completed' | 'Resolved';
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface IigPeeringDbResult {
+  asn: string;
+  name: string;
+  aka?: string;
+  infoType?: string;
+  policyGeneral?: string;
+  infoPrefixes4?: number;
+  infoPrefixes6?: number;
+  irrAsSet?: string;
+  ixCount?: number;
+  facCount?: number;
+  website?: string;
+  lookingGlassUrl?: string;
+  source: 'live-peeringdb' | 'carrier-cache';
+  fetchedAt: string;
+}
+
+export interface IigCmsAdminWorkspace {
+  sectionConfig: IigSectionConfig;
+  services: IigServicePackageItem[];
+  pops: IigPopLatencyItem[];
+  quotes: IigB2bQuoteInquiry[];
+  connectors?: IigCmsConnectorConfig;
+  maintenanceEvents?: IigMaintenanceRfoEvent[];
+  updatedAt: string;
+}
+
+export type IigPortalAccessStatus = 'Disabled' | 'Demo' | 'Active' | 'Suspended';
+export type IigBridgeDirection = 'Head -> IIG Package' | 'IIG -> Head Portal';
+export type IigBridgeRequestType = 'Full Package' | 'Demo Trial';
+export type IigBridgeRequestStatus =
+  | 'Pending Approval'
+  | 'Demo Active'
+  | 'Approved & Active'
+  | 'Rejected'
+  | 'Expired';
+
+export interface IigHeadBridgePolicy {
+  allowIigToHeadAccess: boolean;
+  allowHeadToRequestIig: boolean;
+  allowHeadInstantDemo: boolean;
+  defaultDemoDays: number;
+  iigMonthlyPackageBdt: number;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface IigTenantAccessGrant {
+  tenantId: string;
+  tenantName: string;
+  iigPackageStatus: IigPortalAccessStatus;
+  headAccessFromIig: IigPortalAccessStatus;
+  demoStartedAt?: string;
+  demoExpiresAt?: string;
+  headDemoExpiresAt?: string;
+  packageTier: string;
+  monthlyFeeBdt: number;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface IigPackageAccessRequest {
+  id: string;
+  requestNo: string;
+  direction: IigBridgeDirection;
+  requestType: IigBridgeRequestType;
+  tenantId: string;
+  companyName: string;
+  requesterName: string;
+  requesterRole: string;
+  contactEmail?: string;
+  contactPhone?: string;
+  packageName: string;
+  billingCycle: 'Monthly' | 'Annual (15% Off)' | 'Demo Trial';
+  estimatedMonthlyBdt: number;
+  requestedDemoDays: number;
+  demoExpiresAt?: string;
+  linkedSaasOrderNo?: string;
+  status: IigBridgeRequestStatus;
+  notes?: string;
+  masterOwnerNotes?: string;
+  decidedBy?: string;
+  decidedAt?: string;
+  createdAt: string;
+  updatedAt: string;
+}
 
 
 

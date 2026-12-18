@@ -1,0 +1,151 @@
+{
+  "accounts": [
+    {
+      "id": "corp-acc-1",
+      "circuitId": "DIA-DHK-001",
+      "companyName": "Apex Textile & Garments Group Ltd.",
+      "industry": "RMG & Manufacturing",
+      "contactName": "Engr. Kamrul Hasan (Head of IT)",
+      "contactEmail": "it-ops@apextextile.com.bd",
+      "contactPhone": "+8801711008811",
+      "address": "Plot 14, Road 11, Gulshan-1, Dhaka-1212",
+      "binNumber": "001847291-0102",
+      "accessPinHash": "a5ea724a3fb588503ed9eea76574b56b:a40b6b55f5f3f7aa4b1d6982a33419645a966a0d7d2d83cec8ad1ab793d4b49c",
+      "demoPinHint": "202601",
+      "serviceType": "Dual-Path BGP DIA",
+      "committedMbps": 500,
+      "burstableMbps": 750,
+      "p95Mbps": 438,
+      "primaryPop": "Gulshan Core POP-01 (Huawei NE40E)",
+      "backupPop": "Banani Redundant POP-02 (Juniper MX204)",
+      "vlanId": 2104,
+      "publicIpBlock": "103.145.88.24/29",
+      "asnNumber": "AS139412",
+      "slaTargetPct": 99.95,
+      "currentUptimePct": 99.98,
+      "avgLatencyMs": 2.4,
+      "packetLossPct": 0.01,
+      "monthlyMrcBdt": 95000,
+      "status": "Active",
+      "invoices": [
+        {
+          "invoiceNo": "CORP-INV-2026-031",
+          "billingMonth": "Current Month",
+          "mushakNo": "M6.3-2026-04118",
+          "baseAmountBdt": 95000,
+          "vat5PctBdt": 4750,
+          "totalBdt": 99750,
+          "status": "Due",
+          "issuedAt": "2026-12-16"
+        },
+        {
+          "invoiceNo": "CORP-INV-2026-019",
+          "billingMonth": "Previous Month",
+          "mushakNo": "M6.3-2026-03892",
+          "baseAmountBdt": 95000,
+          "vat5PctBdt": 4750,
+          "totalBdt": 99750,
+          "status": "Paid",
+          "issuedAt": "2026-11-01",
+          "paidAt": "2026-11-06"
+        }
+      ]
+    },
+    {
+      "id": "corp-acc-2",
+      "circuitId": "DIA-CTG-004",
+      "companyName": "Bengal Maritime Logistics PLC",
+      "industry": "Port & Logistics",
+      "contactName": "Md. Tareq Aziz (Infra Lead)",
+      "contactEmail": "noc@bengalmaritime.com.bd",
+      "contactPhone": "+8801819224499",
+      "address": "Agrabad Commercial Area, Chattogram-4100",
+      "binNumber": "002910482-0501",
+      "accessPinHash": "b0ff2ebcbff46ffd306d118ddca109f8:5e50831e0ee33b8536b1cbac5cd2d0fc94c87b08eb97a145dc5774ff20e5adc7",
+      "demoPinHint": "202604",
+      "serviceType": "Corporate DIA",
+      "committedMbps": 300,
+      "burstableMbps": 450,
+      "p95Mbps": 262,
+      "primaryPop": "Agrabad Core POP-04",
+      "backupPop": "GEC Circle POP-02",
+      "vlanId": 2418,
+      "publicIpBlock": "103.145.92.40/29",
+      "asnNumber": "Private / Static BGP",
+      "slaTargetPct": 99.9,
+      "currentUptimePct": 99.96,
+      "avgLatencyMs": 3.1,
+      "packetLossPct": 0,
+      "monthlyMrcBdt": 62000,
+      "status": "Active",
+      "invoices": [
+        {
+          "invoiceNo": "CORP-INV-2026-034",
+          "billingMonth": "Current Month",
+          "mushakNo": "M6.3-2026-04124",
+          "baseAmountBdt": 62000,
+          "vat5PctBdt": 3100,
+          "totalBdt": 65100,
+          "status": "Paid",
+          "issuedAt": "2026-12-16",
+          "paidAt": "2026-12-16"
+        }
+      ]
+    },
+    {
+      "id": "corp-acc-3",
+      "circuitId": "MPLS-GLS-009",
+      "companyName": "Delta Prime Commercial Bank",
+      "industry": "Banking & FinTech",
+      "contactName": "Nusrat Jahan (VP Core Network)",
+      "contactEmail": "core-net@deltaprimebank.com.bd",
+      "contactPhone": "+8801911776655",
+      "address": "Motijheel C/A Head Office + 14 Branches",
+      "binNumber": "000481920-0101",
+      "accessPinHash": "32a4b43535b7b3e185775ca1a9d84e09:496e5a50744443054d6b46f67a7060aedb71c57495878c7aec7fdbce96f251bc",
+      "demoPinHint": "202609",
+      "serviceType": "Multi-Branch MPLS",
+      "committedMbps": 1000,
+      "burstableMbps": 1250,
+      "p95Mbps": 842,
+      "primaryPop": "Motijheel Core Ring POP-01",
+      "backupPop": "Karwan Bazar NTTN POP-03",
+      "vlanId": 3090,
+      "publicIpBlock": "103.145.80.0/28",
+      "asnNumber": "AS139905",
+      "slaTargetPct": 99.99,
+      "currentUptimePct": 99.99,
+      "avgLatencyMs": 1.8,
+      "packetLossPct": 0,
+      "monthlyMrcBdt": 215000,
+      "status": "Active",
+      "invoices": [
+        {
+          "invoiceNo": "CORP-INV-2026-039",
+          "billingMonth": "Current Month",
+          "mushakNo": "M6.3-2026-04150",
+          "baseAmountBdt": 215000,
+          "vat5PctBdt": 10750,
+          "totalBdt": 225750,
+          "status": "Due",
+          "issuedAt": "2026-12-16"
+        }
+      ]
+    }
+  ],
+  "tickets": [
+    {
+      "id": "ctkt-1",
+      "ticketNo": "CSLA-2026-901",
+      "circuitId": "DIA-DHK-001",
+      "subject": "Requesting reverse DNS (PTR) record for 103.145.88.26 mail server",
+      "priority": "Normal",
+      "category": "BGP / Routing",
+      "status": "Resolved",
+      "nocNote": "PTR record mail.apextextile.com.bd propagated across authoritative NS servers.",
+      "createdAt": "2026-12-16T07:57:29.268Z",
+      "updatedAt": "2026-12-16T07:57:29.268Z"
+    }
+  ],
+  "updatedAt": "2026-12-16T07:57:29.977Z"
+}

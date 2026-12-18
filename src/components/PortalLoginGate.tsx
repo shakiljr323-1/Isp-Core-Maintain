@@ -46,6 +46,12 @@ const QUICK_STAFF_ACCOUNTS: QuickStaffSeed[] = [
   { code: 'MKT-TL-01', label: 'Mkt Leader', route: '/marketing', pass: 'isp2026', portal: 'marketing' },
   { code: 'MKT-01', label: 'Mkt Exec', route: '/marketing', pass: 'isp2026', portal: 'marketing' },
   { code: 'RES-01', label: 'MAC Reseller', route: '/reseller', pass: 'isp2026', portal: 'reseller' },
+  { code: 'COL-01', label: 'Bill Collector', route: '/engineer', pass: 'isp2026', portal: 'engineer' },
+  { code: 'ACC-01', label: 'Accounts Officer', route: '/system-engr', pass: 'isp2026', portal: 'admin' },
+  { code: 'STR-01', label: 'Store Keeper', route: '/engineer', pass: 'isp2026', portal: 'engineer' },
+  { code: 'MED-01', label: 'Media / IPTV', route: '/noc', pass: 'isp2026', portal: 'noc' },
+  { code: 'AUD-01', label: 'BTRC Auditor', route: '/noc', pass: 'isp2026', portal: 'noc' },
+  { code: 'HR-01', label: 'HR & Payroll', route: '/system-engr', pass: 'isp2026', portal: 'admin' },
 ];
 
 export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
@@ -178,7 +184,7 @@ export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
                   <div>
                     <div className="mb-1.5 flex items-center justify-between text-[10px] font-mono font-semibold uppercase tracking-wider text-[#6d6250]">
                       <span>Role Directory (Head Ops Only)</span>
-                      <span className="text-[#9c6e11]">8 Portals</span>
+                      <span className="text-[#9c6e11]">14 Roles</span>
                     </div>
                     <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                       {QUICK_STAFF_ACCOUNTS.map((acc) => {

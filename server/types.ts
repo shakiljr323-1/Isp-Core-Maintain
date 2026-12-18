@@ -8,6 +8,16 @@ export type StaffTier =
   | 'field-engineer'
   | 'call-center'
   | 'marketing-executive'
+  | 'mac-marketing'
+  | 'mac-engineer'
+  | 'corporate-marketing'
+  | 'corporate-engineer'
+  | 'bill-collector'
+  | 'accounts-officer'
+  | 'store-keeper'
+  | 'media-operator'
+  | 'compliance-auditor'
+  | 'hr-payroll-admin'
   | 'reseller'
   | 'client';
 export type StaffPermission =
@@ -1109,6 +1119,10 @@ export interface IspDatabase {
   auditLogs: AuditLogEntry[];
   mediaServer: MediaServerConfig;
   mediaCatalog: MediaCatalogItem[];
+  mediaServerApiKey?: string;
+  liveTvServer?: LiveTvServerConfig;
+  liveTvChannels?: LiveTvChannelItem[];
+  liveTvXtreamPassword?: string;
   connectionOrders: ConnectionOrder[];
   corporateQuotations: CorporateQuotation[];
   darkFiberLeases: DarkFiberLease[];
@@ -1241,6 +1255,12 @@ export interface MarketingSmsCampaign {
 }
 
 export type MediaServerEngine = 'Jellyfin' | 'Plex' | 'Emby' | 'BDIX FTP';
+export type MediaSyncSourceType =
+  | 'Manual'
+  | 'Jellyfin API'
+  | 'Emby API'
+  | 'Nginx Autoindex'
+  | 'FTP Directory';
 export type MediaItemCategory = 'Movie' | 'Series';
 export type MediaQualityLabel = '4K UHD' | 'HDR10' | '1080p BluRay' | '1080p WEB-DL';
 
@@ -1248,6 +1268,7 @@ export interface MediaServerConfig {
   enabled: boolean;
   serverName: string;
   engine: MediaServerEngine;
+  syncSourceType?: MediaSyncSourceType;
   serverUrl: string;
   ftpUrl: string;
   status: 'Online' | 'Offline';
@@ -1257,7 +1278,16 @@ export interface MediaServerConfig {
   latencyMs: number;
   storageTb: number;
   totalTitles: number;
+  managedByTeam?: string;
+  serverIpOrCidr?: string;
+  mikrotikBypassListName?: string;
+  hasApiKey?: boolean;
+  apiKeyMasked?: string;
+  autoSyncIntervalMin?: number;
   lastCheckedAt: string;
+  lastSyncedAt?: string;
+  lastProbeOk?: boolean;
+  lastProbeDetail?: string;
 }
 
 export interface MediaCatalogItem {
@@ -1284,6 +1314,65 @@ export interface MediaAccessStatus {
   billingState: 'Active' | 'Expired' | 'Suspended';
   notice: string;
   detail: string;
+}
+
+export type LiveTvEngine =
+  | 'HLS / M3U8 Playlist'
+  | 'Flussonic'
+  | 'Xtream Codes'
+  | 'Nginx-RTMP'
+  | 'Tvheadend'
+  | 'Multicast Gateway';
+
+export type LiveTvCategory =
+  | 'Bangla'
+  | 'News'
+  | 'Sports'
+  | 'Entertainment'
+  | 'Movies'
+  | 'Kids'
+  | 'Documentary'
+  | 'Islamic'
+  | 'Music'
+  | 'Custom';
+
+export interface LiveTvServerConfig {
+  enabled: boolean;
+  serverName: string;
+  engine: LiveTvEngine;
+  playlistUrl: string;
+  xtreamHost?: string;
+  xtreamUsername?: string;
+  hasXtreamPassword?: boolean;
+  epgXmlUrl?: string;
+  status: 'Online' | 'Offline';
+  bdixBoostMbps: number;
+  latencyMs: number;
+  activeViewers: number;
+  totalChannels: number;
+  managedByTeam: string;
+  serverIpOrCidr?: string;
+  proxyEnabled: boolean;
+  lastCheckedAt: string;
+  lastSyncedAt?: string;
+  lastProbeOk?: boolean;
+  lastProbeDetail?: string;
+}
+
+export interface LiveTvChannelItem {
+  id: string;
+  channelNo: number;
+  name: string;
+  category: LiveTvCategory;
+  logoUrl?: string;
+  streamUrl: string;
+  playbackProxyPath?: string;
+  quality: '4K' | 'FHD 1080p' | 'HD 720p' | 'SD';
+  currentProgram?: string;
+  nextProgram?: string;
+  isOnline: boolean;
+  language: string;
+  addedAt: string;
 }
 
 export type ConnectionOrderStatus = 'Pending Technical Setup' | 'Active' | 'Cancelled';
@@ -2255,7 +2344,8 @@ export type TenantCoreModuleKey =
   | 'installationWorkflow'
   | 'hrWebAttendance'
   | 'abxBiometricAttendance'
-  | 'cbasSequentialApproval';
+  | 'cbasSequentialApproval'
+  | 'submarineCableMonitor';
 
 export type ApprovalChainRoleKey =
   | 'pop_manager'

@@ -6,6 +6,7 @@ import {
   CheckCircle2,
   Cpu,
   CreditCard,
+  Download,
   Globe,
   HardDrive,
   Network,
@@ -17,8 +18,18 @@ import {
   UserPlus,
   Users,
   Wifi,
+  X,
 } from 'lucide-react';
-import { AuthSession, ispApi, MasterOwnerSession, specializedOpsApi } from './api/client';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  AuthSession,
+  ispApi,
+  MasterOwnerSession,
+  opsControlApi,
+  type PopOutageBroadcastRecord,
+  type ShiftHandoverNoteRecord,
+  specializedOpsApi,
+} from './api/client';
 import { ENTERPRISE_NAV_GROUPS, EnterpriseNavKey, EnterpriseSidebar } from './components/EnterpriseSidebar';
 import type { MarketingSubTab } from './components/MarketingCrmModule';
 import { PortalFastSkeleton } from './components/PortalFastSkeleton';
@@ -43,7 +54,10 @@ const CorporateSlaCertificateModal = React.lazy(() => import('./components/Corpo
 const CorporateTunnelsPanel = React.lazy(() => import('./components/CorporateTunnelsPanel').then((m) => ({ default: m.CorporateTunnelsPanel })));
 const EnterpriseModules = React.lazy(() => import('./components/EnterpriseModules').then((m) => ({ default: m.EnterpriseModules })));
 const ExpressMigrationWizard = React.lazy(() => import('./components/ExpressMigrationWizard').then((m) => ({ default: m.ExpressMigrationWizard })));
+const FttxEngineeringSuite = React.lazy(() => import('./components/FttxEngineeringSuite').then((m) => ({ default: m.FttxEngineeringSuite })));
 const GisFiberMap = React.lazy(() => import('./components/GisFiberMap').then((m) => ({ default: m.GisFiberMap })));
+import type { FttxSuiteTab } from './components/FttxEngineeringSuite';
+import type { ImportedGeoFeature } from './utils/fttxGeoExport';
 const GlobalQuickSearchDrawer = React.lazy(() => import('./components/GlobalQuickSearchDrawer').then((m) => ({ default: m.GlobalQuickSearchDrawer })));
 const HierarchicalRbacManager = React.lazy(() => import('./components/HierarchicalRbacManager').then((m) => ({ default: m.HierarchicalRbacManager })));
 const InvoiceModal = React.lazy(() => import('./components/InvoiceModal').then((m) => ({ default: m.InvoiceModal })));
@@ -69,11 +83,15 @@ const PppoeManager = React.lazy(() => import('./components/PppoeManager').then((
 const SipCallCenterAiPanel = React.lazy(() => import('./components/SipCallCenterAiPanel').then((m) => ({ default: m.SipCallCenterAiPanel })));
 const PublicNetworkStatusPage = React.lazy(() => import('./components/PublicNetworkStatusPage').then((m) => ({ default: m.PublicNetworkStatusPage })));
 const PublicSaasShowcasePage = React.lazy(() => import('./components/PublicSaasShowcasePage').then((m) => ({ default: m.PublicSaasShowcasePage })));
+const CorporateClientSelfPortal = React.lazy(() => import('./components/CorporateClientSelfPortal').then((m) => ({ default: m.CorporateClientSelfPortal })));
 const CompanyServicePresentation = React.lazy(() => import('./components/CompanyServicePresentation').then((m) => ({ default: m.CompanyServicePresentation })));
 const IspAcademyLabHub = React.lazy(() => import('./components/IspAcademyLabHub').then((m) => ({ default: m.IspAcademyLabHub })));
 const IspGrowthOperationsSuite = React.lazy(() => import('./components/IspGrowthOperationsSuite').then((m) => ({ default: m.IspGrowthOperationsSuite })));
 const AdvancedCarrierSuite = React.lazy(() => import('./components/AdvancedCarrierSuite').then((m) => ({ default: m.AdvancedCarrierSuite })));
 const TelcoAdvancedOpsSuite = React.lazy(() => import('./components/TelcoAdvancedOpsSuite').then((m) => ({ default: m.TelcoAdvancedOpsSuite })));
+const SubmarineCableMonitorHub = React.lazy(() => import('./components/SubmarineCableMonitorHub').then((m) => ({ default: m.SubmarineCableMonitorHub })));
+const IigCmsManagerPanel = React.lazy(() => import('./components/IigCmsManagerPanel').then((m) => ({ default: m.IigCmsManagerPanel })));
+const MultinationalIigPortal = React.lazy(() => import('./components/MultinationalIigPortal').then((m) => ({ default: m.MultinationalIigPortal })));
 const RecruitmentAdminDashboard = React.lazy(() => import('./components/RecruitmentAdminDashboard').then((m) => ({ default: m.RecruitmentAdminDashboard })));
 const ResellerStaffPortal = React.lazy(() => import('./components/ResellerStaffPortal').then((m) => ({ default: m.ResellerStaffPortal })));
 const StaffErpPortal = React.lazy(() => import('./components/StaffErpPortal').then((m) => ({ default: m.StaffErpPortal })));
@@ -95,35 +113,92 @@ const CallCenterPortal = React.lazy(() => import('./components/portals/CallCente
 const ClientMediaHub = React.lazy(() => import('./components/ClientMediaHub').then((m) => ({ default: m.ClientMediaHub })));
 const CorporateQuotationGenerator = React.lazy(() => import('./components/CorporateQuotationGenerator').then((m) => ({ default: m.CorporateQuotationGenerator })));
 const DarkFiberLeaseManager = React.lazy(() => import('./components/DarkFiberLeaseManager').then((m) => ({ default: m.DarkFiberLeaseManager })));
+const DarkFiberCoreLeasingModule = React.lazy(() => import('./components/DarkFiberCoreLeasingModule').then((m) => ({ default: m.DarkFiberCoreLeasingModule })));
+const PopColocationRackModule = React.lazy(() => import('./components/PopColocationRackModule').then((m) => ({ default: m.PopColocationRackModule })));
+const WholesaleBandwidthModule = React.lazy(() => import('./components/WholesaleBandwidthModule').then((m) => ({ default: m.WholesaleBandwidthModule })));
+const UpstreamCapacityPoolModule = React.lazy(() => import('./components/UpstreamCapacityPoolModule').then((m) => ({ default: m.UpstreamCapacityPoolModule })));
+const CorporateDiaTrackerModule = React.lazy(() => import('./components/CorporateDiaTrackerModule').then((m) => ({ default: m.CorporateDiaTrackerModule })));
+const IpComplianceVaultModule = React.lazy(() => import('./components/IpComplianceVaultModule').then((m) => ({ default: m.IpComplianceVaultModule })));
+const SmartBandwidthShaperModule = React.lazy(() => import('./components/SmartBandwidthShaperModule').then((m) => ({ default: m.SmartBandwidthShaperModule })));
+const SlaContractVaultModule = React.lazy(() => import('./components/SlaContractVaultModule').then((m) => ({ default: m.SlaContractVaultModule })));
+const BgpPeeringFailoverModule = React.lazy(() => import('./components/BgpPeeringFailoverModule').then((m) => ({ default: m.BgpPeeringFailoverModule })));
+const FiberCutDispatchModule = React.lazy(() => import('./components/FiberCutDispatchModule').then((m) => ({ default: m.FiberCutDispatchModule })));
+const ExecutivePnlAnalyticsModule = React.lazy(() => import('./components/ExecutivePnlAnalyticsModule').then((m) => ({ default: m.ExecutivePnlAnalyticsModule })));
+const MikrotikBackupSchedulerModule = React.lazy(() => import('./components/MikrotikBackupSchedulerModule').then((m) => ({ default: m.MikrotikBackupSchedulerModule })));
+const NationalIspCommercialSuite = React.lazy(() => import('./components/NationalIspCommercialSuite').then((m) => ({ default: m.NationalIspCommercialSuite })));
 const OnboardingWorkflowPanel = React.lazy(() => import('./components/OnboardingWorkflowPanel').then((m) => ({ default: m.OnboardingWorkflowPanel })));
 const ExecutiveSlaAlertBanner = React.lazy(() => import('./components/TicketEscalationMatrix').then((m) => ({ default: m.ExecutiveSlaAlertBanner })));
 const TicketEscalationMatrix = React.lazy(() => import('./components/TicketEscalationMatrix').then((m) => ({ default: m.TicketEscalationMatrix })));
 const ClientPortal = React.lazy(() => import('./components/portals/ClientPortal').then((m) => ({ default: m.ClientPortal })));
 const EngineerPortal = React.lazy(() => import('./components/portals/EngineerPortal').then((m) => ({ default: m.EngineerPortal })));
 const ResellerPortal = React.lazy(() => import('./components/portals/ResellerPortal').then((m) => ({ default: m.ResellerPortal })));
+import { ChurnRiskRadarCard } from './components/ChurnRiskRadarCard';
+import { ClientRequestApprovalDesk } from './components/ClientRequestApprovalDesk';
+import { ExecutivePresentationModal } from './components/ExecutivePresentationModal';
+import { PackageOrderModal } from './components/PackageOrderModal';
+import { GlobalCommandPalette } from './components/GlobalCommandPalette';
+import {
+  buildUnifiedNotifications,
+  GlobalNotificationDrawer,
+} from './components/GlobalNotificationDrawer';
+import { KeyboardShortcutsModal } from './components/KeyboardShortcutsModal';
+import { CpeAssetWarrantyPanel } from './components/CpeAssetWarrantyPanel';
+import { CashCollectionRoutePanel } from './components/CashCollectionRoutePanel';
+import { HeadIigPackageHub } from './components/HeadIigPackageHub';
+import type { IigHeadBridgeSessionPayload } from './components/IigHeadAccessBridgeModal';
+import { HeadOpsFinanceAndQualityHub } from './components/HeadOpsFinanceAndQualityHub';
+import { MasterOpsGovernanceHub } from './components/MasterOpsGovernanceHub';
+import { ProductionLaunchpadHub } from './components/ProductionLaunchpadHub';
+import { MacCorporateDivisionHub } from './components/MacCorporateDivisionHub';
+import { MobileBottomActionBar } from './components/MobileBottomActionBar';
+import {
+  GlobalOutageBroadcastBanner,
+  OutageAndHandoverDrawer,
+} from './components/OutageAndHandoverDrawer';
+import { OfflineIndicator } from './components/PWAInstallControls';
+import { startCarrierCloudSyncBridge } from './utils/carrierCloudSync';
 import {
   BillingTransaction,
   ConnectionRequest,
   FieldAsset,
+  IigTenantAccessGrant,
   OpticalHealth,
   PackagePlan,
   PortalRole,
   PublicPortalMeta,
   StaffGpsOffAlert,
   StaffPermission,
+  StaffTier,
   Subscriber,
   TenantBrandPublic,
   WorkspaceData,
 } from './types';
 import {
+  isBandwidthShaperRoutePath,
+  isBgpPeeringRoutePath,
   isBillingPortalPath,
+  isCapacityPoolRoutePath,
+  isColocationRoutePath,
+  isCorporateDiaRoutePath,
+  isCorporatePortalRoutePath,
+  isCorporateClientPortalPath,
+  isIigPortalPath,
+  isDarkFiberRoutePath,
+  isExecutiveAnalyticsRoutePath,
+  isFieldDispatchRoutePath,
   isInterviewPath,
+  isIpComplianceRoutePath,
   isLoginRootPath,
   isMasterOwnerPath,
+  isMikrotikBackupsRoutePath,
+  isNationalSuiteRoutePath,
   isPublicShowcasePath,
+  getPublicShowcaseSectionTarget,
   isPublicStatusPath,
   isSecretSettingsPath,
+  isSlaContractsRoutePath,
   isStaffErpPath,
+  isWholesaleIspRoutePath,
   parsePortalFromPath,
   parseUserIdFromSearch,
   PORTAL_META,
@@ -132,8 +207,18 @@ import {
   replacePortalUrl,
 } from './utils/portalRouting';
 
-function defaultNavForRole(role: PortalRole, secretSettings = false): EnterpriseNavKey {
+function defaultNavForRole(
+  role: PortalRole,
+  secretSettings = false,
+  staffTier?: StaffTier
+): EnterpriseNavKey {
   if (secretSettings) return 'hardware-settings';
+  if (staffTier === 'bill-collector') return 'collector-desk';
+  if (staffTier === 'accounts-officer') return 'finance-erp';
+  if (staffTier === 'store-keeper') return 'inventory';
+  if (staffTier === 'media-operator') return 'media-server-admin';
+  if (staffTier === 'compliance-auditor') return 'btrc-ipdr';
+  if (staffTier === 'hr-payroll-admin') return 'staff-erp';
   if (role === 'client') return 'client-overview';
   if (role === 'reseller') return 'reseller-list';
   if (role === 'marketing') return 'marketing-routes';
@@ -185,6 +270,12 @@ export default function App() {
   const [isStaffErpRoute, setIsStaffErpRoute] = useState<boolean>(() =>
     isStaffErpPath(initialPathname)
   );
+  const [isCorporateClientRoute, setIsCorporateClientRoute] = useState<boolean>(() =>
+    isCorporateClientPortalPath(initialPathname)
+  );
+  const [isIigPortalRoute, setIsIigPortalRoute] = useState<boolean>(() =>
+    isIigPortalPath(initialPathname)
+  );
   const initialHasDemoParam =
     typeof window !== 'undefined' && Boolean(new URLSearchParams(window.location.search).get('demo'));
   const [isPublicShowcaseRoute, setIsPublicShowcaseRoute] = useState<boolean>(() =>
@@ -192,20 +283,114 @@ export default function App() {
   );
   const initialSecretRoute = isSecretSettingsPath(initialPathname);
   const initialBillingRoute = isBillingPortalPath(initialPathname);
+  const initialDarkFiberRoute = isDarkFiberRoutePath(initialPathname);
+  const initialColocationRoute = isColocationRoutePath(initialPathname);
+  const initialWholesaleIspRoute = isWholesaleIspRoutePath(initialPathname);
+  const initialCapacityPoolRoute = isCapacityPoolRoutePath(initialPathname);
+  const initialCorporateDiaRoute = isCorporateDiaRoutePath(initialPathname);
+  const initialIpComplianceRoute = isIpComplianceRoutePath(initialPathname);
+  const initialBandwidthShaperRoute = isBandwidthShaperRoutePath(initialPathname);
+  const initialSlaContractsRoute = isSlaContractsRoutePath(initialPathname);
+  const initialBgpPeeringRoute = isBgpPeeringRoutePath(initialPathname);
+  const initialFieldDispatchRoute = isFieldDispatchRoutePath(initialPathname);
+  const initialExecutiveAnalyticsRoute = isExecutiveAnalyticsRoutePath(initialPathname);
+  const initialMikrotikBackupsRoute = isMikrotikBackupsRoutePath(initialPathname);
+  const initialNationalSuiteRoute = isNationalSuiteRoutePath(initialPathname);
+  const initialCorporatePortalRoute = isCorporatePortalRoutePath(initialPathname);
   const initialRole: PortalRole =
     typeof window !== 'undefined'
       ? initialSecretRoute
         ? 'admin'
-        : initialBillingRoute
-          ? 'system'
-          : parsePortalFromPath(initialPathname)
+        : initialBandwidthShaperRoute || initialBgpPeeringRoute || initialMikrotikBackupsRoute
+          ? initialPathname.toLowerCase().startsWith('/noc')
+            ? 'noc'
+            : 'admin'
+          : initialBillingRoute ||
+              initialDarkFiberRoute ||
+              initialColocationRoute ||
+              initialWholesaleIspRoute ||
+              initialCapacityPoolRoute ||
+              initialCorporateDiaRoute ||
+              initialIpComplianceRoute ||
+              initialSlaContractsRoute ||
+              initialFieldDispatchRoute ||
+              initialExecutiveAnalyticsRoute ||
+              initialNationalSuiteRoute ||
+              initialCorporatePortalRoute
+            ? 'system'
+            : parsePortalFromPath(initialPathname)
       : 'system';
   const initialQueryUserId =
     typeof window !== 'undefined' ? parseUserIdFromSearch(window.location.search) : null;
 
+  const [whiteLabelOverride, setWhiteLabelOverride] = useState<{
+    brandName: string;
+    accentColor: string;
+    btrcLicenseNo: string;
+    invoiceHeader: string;
+  } | null>(() => {
+    if (typeof window === 'undefined') return null;
+    try {
+      const raw = window.localStorage.getItem('fibercore_whitelabel_override_v1');
+      return raw ? JSON.parse(raw) : null;
+    } catch {
+      return null;
+    }
+  });
+
+  const handleApplyWhiteLabelBrand = useCallback(
+    (brand: {
+      brandName: string;
+      accentColor: string;
+      btrcLicenseNo: string;
+      invoiceHeader: string;
+    }) => {
+      setWhiteLabelOverride(brand);
+      try {
+        window.localStorage.setItem('fibercore_whitelabel_override_v1', JSON.stringify(brand));
+      } catch {
+        // ignore storage quota issues
+      }
+      if (typeof document !== 'undefined' && brand.brandName) {
+        document.title = `${brand.brandName} · National ISP ERP & NOC`;
+      }
+    },
+    []
+  );
+
   const [activeRole, setActiveRole] = useState<PortalRole>(initialRole);
   const [activeNav, setActiveNav] = useState<EnterpriseNavKey>(() =>
-    initialBillingRoute ? 'billing-cycle' : defaultNavForRole(initialRole, initialSecretRoute)
+    initialNationalSuiteRoute
+      ? 'national-commercial-suite'
+      : initialCorporatePortalRoute
+        ? 'corporate-b2b-portal'
+        : initialBandwidthShaperRoute
+          ? 'bandwidth-shaper'
+          : initialBgpPeeringRoute
+            ? 'bgp-peering'
+            : initialMikrotikBackupsRoute
+              ? 'mikrotik-backups'
+              : initialDarkFiberRoute
+                ? 'dark-fiber'
+                : initialColocationRoute
+                  ? 'colocation'
+                  : initialWholesaleIspRoute
+                    ? 'wholesale-bandwidth'
+                    : initialCapacityPoolRoute
+                      ? 'capacity-pool'
+                      : initialCorporateDiaRoute
+                        ? 'corporate-dia'
+                        : initialIpComplianceRoute
+                          ? 'ip-compliance'
+                          : initialSlaContractsRoute
+                            ? 'sla-contracts'
+                            : initialFieldDispatchRoute
+                              ? 'field-dispatch'
+                              : initialExecutiveAnalyticsRoute
+                                ? 'executive-analytics'
+                                : initialBillingRoute
+                                  ? 'billing-cycle'
+                                  : defaultNavForRole(initialRole, initialSecretRoute)
   );
   const [previewUserId, setPreviewUserId] = useState<string>(initialQueryUserId || 'FC-1001');
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
@@ -218,6 +403,9 @@ export default function App() {
   const [focusedTunnelId, setFocusedTunnelId] = useState<string | null>(null);
   const [focusedWholesaleId, setFocusedWholesaleId] = useState<string | null>(null);
   const [focusedAssetId, setFocusedAssetId] = useState<string | null>(null);
+  const [importedGeoFeatures, setImportedGeoFeatures] = useState<ImportedGeoFeature[]>([]);
+  const [gisFeasibilityPin, setGisFeasibilityPin] = useState<{ lat: number; lng: number } | null>(null);
+  const [fttxSuiteTab, setFttxSuiteTab] = useState<FttxSuiteTab>('cascade');
 
   // Auth modal & login gate state
   const [authModalOpen, setAuthModalOpen] = useState<boolean>(false);
@@ -256,6 +444,45 @@ export default function App() {
   const [hardwareSubTab, setHardwareSubTab] = useState<'integration' | 'router-pool'>('integration');
   const [gpsOffAlerts, setGpsOffAlerts] = useState<StaffGpsOffAlert[]>([]);
   const [directoryDrilldown, setDirectoryDrilldown] = useState<SubscriberDirectoryDrilldown | null>(null);
+  const [commandPaletteOpen, setCommandPaletteOpen] = useState(false);
+  const [notificationDrawerOpen, setNotificationDrawerOpen] = useState(false);
+  const [outageHubOpen, setOutageHubOpen] = useState(false);
+  const [outageHubTab, setOutageHubTab] = useState<'outage' | 'handover'>('outage');
+  const [shortcutsModalOpen, setShortcutsModalOpen] = useState(false);
+  const [presentationModalOpen, setPresentationModalOpen] = useState(false);
+  const [packageOrderModalOpen, setPackageOrderModalOpen] = useState(false);
+  const [headIigGrant, setHeadIigGrant] = useState<IigTenantAccessGrant | null>(null);
+  const [opsOutages, setOpsOutages] = useState<PopOutageBroadcastRecord[]>([]);
+  const [opsHandovers, setOpsHandovers] = useState<ShiftHandoverNoteRecord[]>([]);
+  const [readNotificationIds, setReadNotificationIds] = useState<string[]>(() => {
+    if (typeof window === 'undefined') return [];
+    try {
+      const raw = window.localStorage.getItem('fibercore_read_notifications_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed.map(String);
+      }
+    } catch {
+      // ignore storage parse failure
+    }
+    return [];
+  });
+  const [pinnedNavKeys, setPinnedNavKeys] = useState<EnterpriseNavKey[]>(() => {
+    if (typeof window === 'undefined') {
+      return ['dashboard', 'mikrotik-backups', 'field-dispatch', 'executive-analytics'];
+    }
+    try {
+      const raw = window.localStorage.getItem('fibercore_pinned_nav_v1');
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) return parsed as EnterpriseNavKey[];
+      }
+    } catch {
+      // ignore storage parse failure
+    }
+    return ['dashboard', 'mikrotik-backups', 'field-dispatch', 'executive-analytics'];
+  });
+  const [recentNavKeys, setRecentNavKeys] = useState<EnterpriseNavKey[]>([]);
 
   const showNotice = useCallback((msg: string) => {
     setNotice(msg);
@@ -266,6 +493,77 @@ export default function App() {
     const t = setTimeout(() => setNotice(null), 5500);
     return () => clearTimeout(t);
   }, [notice]);
+
+  // Track recently visited modules for the Command Palette
+  useEffect(() => {
+    setRecentNavKeys((prev) => [activeNav, ...prev.filter((k) => k !== activeNav)].slice(0, 8));
+  }, [activeNav]);
+
+  const handleTogglePinNav = useCallback((key: EnterpriseNavKey) => {
+    setPinnedNavKeys((prev) => {
+      const next = prev.includes(key) ? prev.filter((k) => k !== key) : [key, ...prev].slice(0, 10);
+      try {
+        window.localStorage.setItem('fibercore_pinned_nav_v1', JSON.stringify(next));
+      } catch {
+        // ignore storage write errors
+      }
+      return next;
+    });
+  }, []);
+
+  const handleNavigateToNav = useCallback((nextNav: EnterpriseNavKey) => {
+    setActiveNav(nextNav);
+    if (nextNav === 'dark-fiber') {
+      pushCustomPath('/dark-fiber');
+    } else if (nextNav === 'colocation') {
+      pushCustomPath('/colocation');
+    } else if (nextNav === 'wholesale-bandwidth') {
+      pushCustomPath('/wholesale-isp');
+    } else if (nextNav === 'capacity-pool') {
+      pushCustomPath('/capacity-pool');
+    } else if (nextNav === 'corporate-dia') {
+      pushCustomPath('/corporate-dia');
+    } else if (nextNav === 'ip-compliance') {
+      pushCustomPath('/ip-compliance');
+    } else if (nextNav === 'bandwidth-shaper') {
+      pushCustomPath('/noc/bandwidth-shaper');
+    } else if (nextNav === 'sla-contracts') {
+      pushCustomPath('/sla-contracts');
+    } else if (nextNav === 'bgp-peering') {
+      pushCustomPath('/noc/bgp-peering');
+    } else if (nextNav === 'field-dispatch') {
+      pushCustomPath('/field-dispatch');
+    } else if (nextNav === 'executive-analytics') {
+      pushCustomPath('/executive-analytics');
+    } else if (nextNav === 'mikrotik-backups') {
+      pushCustomPath('/noc/mikrotik-backups');
+    } else if (nextNav === 'national-commercial-suite') {
+      pushCustomPath('/national-suite');
+    } else if (nextNav === 'corporate-b2b-portal') {
+      pushCustomPath('/corporate-portal');
+    }
+    if (nextNav === 'add-customer') {
+      setEditingSubscriber(null);
+      setPrefillRequest(null);
+      setEngineerEditOnly(false);
+      setSubscriberModalOpen(true);
+    }
+  }, []);
+
+  // Multi-staff server sync bridge for all 11 FTTx/Carrier/NOC/Executive modules
+  useEffect(() => {
+    const tok = session?.token;
+    if (
+      !tok ||
+      (session.role !== 'system' &&
+        session.role !== 'admin' &&
+        session.role !== 'noc' &&
+        session.role !== 'engineer')
+    ) {
+      return;
+    }
+    return startCarrierCloudSyncBridge(tok);
+  }, [session?.token, session?.role]);
 
   const loadGpsOffAlerts = useCallback(async () => {
     const tok = session?.token;
@@ -289,21 +587,6 @@ export default function App() {
     }, 30000);
     return () => window.clearInterval(timer);
   }, [loadGpsOffAlerts, session?.token, activeRole]);
-
-  useEffect(() => {
-    function onKeyDown(e: KeyboardEvent) {
-      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-        if (activeRole !== 'client') {
-          e.preventDefault();
-          setQuickSearchOpen((v) => !v);
-        }
-      } else if (e.key === 'Escape') {
-        setQuickSearchOpen(false);
-      }
-    }
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [activeRole]);
 
   const refreshAuthStatus = useCallback(async () => {
     try {
@@ -345,6 +628,35 @@ export default function App() {
     [showNotice]
   );
 
+  const enterHeadPortalSession = useCallback(
+    (headSession: IigHeadBridgeSessionPayload) => {
+      const authPayload: AuthSession = {
+        token: headSession.token,
+        role: headSession.role,
+        actorId: headSession.actorId,
+        actorName: headSession.actorName,
+        userId: headSession.actorId,
+        employeeCode: headSession.employeeCode,
+        permissions: headSession.permissions,
+      };
+      setSession(authPayload);
+      if (authPayload.role === 'system' || authPayload.role === 'admin') {
+        setSuperAdminToken(authPayload.token);
+      }
+      setIsPublicShowcaseRoute(false);
+      setIsIigPortalRoute(false);
+      setIsMasterOwnerRoute(false);
+      setActiveRole(authPayload.role);
+      setActiveNav(defaultNavForRole(authPayload.role));
+      pushPortalUrl(authPayload.role, authPayload.userId);
+      showNotice(
+        `Entered ${PORTAL_META[authPayload.role].title} (${PORTAL_META[authPayload.role].path}) as ${authPayload.actorName}.`
+      );
+      void loadWorkspace(authPayload);
+    },
+    [loadWorkspace, showNotice]
+  );
+
   useEffect(() => {
     void refreshAuthStatus();
     // Defer heavy NOC preview payload on standalone public/login routes for faster initial screen paint
@@ -355,6 +667,7 @@ export default function App() {
       isPublicStatusPath(pathname) ||
       isInterviewPath(pathname) ||
       isStaffErpPath(pathname) ||
+      isCorporateClientPortalPath(pathname) ||
       isLoginRootPath(pathname);
     if (!isStandaloneEntry) {
       void loadNocPreview();
@@ -411,8 +724,11 @@ export default function App() {
     }
   }, [activeTenantBrand?.primaryColor]);
 
+  const isSpecializedAdminSubTier =
+    session?.staffTier === 'accounts-officer' || session?.staffTier === 'hr-payroll-admin';
   const isSuperAdmin = Boolean(
-    superAdminToken || session?.role === 'system' || session?.role === 'admin'
+    !isSpecializedAdminSubTier &&
+      (superAdminToken || session?.role === 'system' || session?.role === 'admin')
   );
 
   // Strict Route Protection (URL Guard) & Browser back/forward synchronization
@@ -424,6 +740,8 @@ export default function App() {
         setIsPublicStatusRoute(false);
         setIsInterviewRoute(false);
         setIsStaffErpRoute(false);
+        setIsCorporateClientRoute(false);
+        setIsIigPortalRoute(false);
         setIsPublicShowcaseRoute(false);
         return;
       }
@@ -433,6 +751,8 @@ export default function App() {
         setIsPublicStatusRoute(true);
         setIsInterviewRoute(false);
         setIsStaffErpRoute(false);
+        setIsCorporateClientRoute(false);
+        setIsIigPortalRoute(false);
         setIsPublicShowcaseRoute(false);
         return;
       }
@@ -441,6 +761,8 @@ export default function App() {
       if (isInterviewPath(pathname)) {
         setIsInterviewRoute(true);
         setIsStaffErpRoute(false);
+        setIsCorporateClientRoute(false);
+        setIsIigPortalRoute(false);
         setIsPublicShowcaseRoute(false);
         return;
       }
@@ -448,13 +770,39 @@ export default function App() {
 
       if (isStaffErpPath(pathname)) {
         setIsStaffErpRoute(true);
+        setIsCorporateClientRoute(false);
+        setIsIigPortalRoute(false);
         setIsPublicShowcaseRoute(false);
         return;
       }
       setIsStaffErpRoute(false);
 
+      if (isCorporateClientPortalPath(pathname)) {
+        setIsCorporateClientRoute(true);
+        setIsIigPortalRoute(false);
+        setIsPublicShowcaseRoute(false);
+        return;
+      }
+      setIsCorporateClientRoute(false);
+
+      if (isIigPortalPath(pathname)) {
+        setIsIigPortalRoute(true);
+        setIsPublicShowcaseRoute(false);
+        return;
+      }
+      setIsIigPortalRoute(false);
+
       const hasDemoParam = Boolean(new URLSearchParams(window.location.search).get('demo'));
-      if (!hasDemoParam && isPublicShowcasePath(pathname) && (!session || pathname === '/showcase' || pathname === '/pricing')) {
+      if (
+        !hasDemoParam &&
+        isPublicShowcasePath(pathname) &&
+        (!session ||
+          pathname === '/showcase' ||
+          pathname === '/pricing' ||
+          pathname === '/iig' ||
+          pathname === '/looking-glass' ||
+          pathname === '/coverage')
+      ) {
         setIsPublicShowcaseRoute(true);
         return;
       }
@@ -470,10 +818,75 @@ export default function App() {
 
       const isSecret = isSecretSettingsPath(pathname, secretAdminPath);
       const isBillingPath = isBillingPortalPath(pathname);
-      const requestedRole = isSecret ? 'admin' : isBillingPath ? 'system' : parsePortalFromPath(pathname);
+      const isDarkFiberPath = isDarkFiberRoutePath(pathname);
+      const isColocationPath = isColocationRoutePath(pathname);
+      const isWholesaleIspPath = isWholesaleIspRoutePath(pathname);
+      const isCapacityPoolPath = isCapacityPoolRoutePath(pathname);
+      const isCorporateDiaPath = isCorporateDiaRoutePath(pathname);
+      const isIpCompliancePath = isIpComplianceRoutePath(pathname);
+      const isBandwidthShaperPath = isBandwidthShaperRoutePath(pathname);
+      const isSlaContractsPath = isSlaContractsRoutePath(pathname);
+      const isBgpPeeringPath = isBgpPeeringRoutePath(pathname);
+      const isFieldDispatchPath = isFieldDispatchRoutePath(pathname);
+      const isExecutiveAnalyticsPath = isExecutiveAnalyticsRoutePath(pathname);
+      const isMikrotikBackupsPath = isMikrotikBackupsRoutePath(pathname);
+      const isNationalSuitePath = isNationalSuiteRoutePath(pathname);
+      const isCorporatePortalPath = isCorporatePortalRoutePath(pathname);
+      const infraNavTarget: EnterpriseNavKey | null = isNationalSuitePath
+        ? 'national-commercial-suite'
+        : isCorporatePortalPath
+          ? 'corporate-b2b-portal'
+          : isBandwidthShaperPath
+            ? 'bandwidth-shaper'
+            : isBgpPeeringPath
+              ? 'bgp-peering'
+              : isMikrotikBackupsPath
+                ? 'mikrotik-backups'
+                : isDarkFiberPath
+                  ? 'dark-fiber'
+                  : isColocationPath
+                    ? 'colocation'
+                    : isWholesaleIspPath
+                      ? 'wholesale-bandwidth'
+                      : isCapacityPoolPath
+                        ? 'capacity-pool'
+                        : isCorporateDiaPath
+                          ? 'corporate-dia'
+                          : isIpCompliancePath
+                            ? 'ip-compliance'
+                            : isSlaContractsPath
+                              ? 'sla-contracts'
+                              : isFieldDispatchPath
+                                ? 'field-dispatch'
+                                : isExecutiveAnalyticsPath
+                                  ? 'executive-analytics'
+                                  : null;
+      const infraAllowedRole = isExecutiveAnalyticsPath
+        ? session.role === 'system' || session.role === 'admin'
+        : isBandwidthShaperPath ||
+            isBgpPeeringPath ||
+            isMikrotikBackupsPath ||
+            isCorporatePortalPath
+          ? session.role === 'system' || session.role === 'admin' || session.role === 'noc'
+          : session.role === 'system' ||
+            session.role === 'admin' ||
+            session.role === 'noc' ||
+            session.role === 'engineer';
+      const requestedRole = isSecret
+        ? 'admin'
+        : isBillingPath
+          ? 'system'
+          : infraNavTarget && infraAllowedRole
+            ? session.role
+            : parsePortalFromPath(pathname);
 
       // 2. Restricted single-portal roles -> block manual URL navigation to any other portal
       if (!isSuperAdmin) {
+        if (infraNavTarget && infraAllowedRole) {
+          setActiveRole(session.role);
+          setActiveNav(infraNavTarget);
+          return;
+        }
         if (isLoginRootPath(pathname) || requestedRole !== session.role) {
           replacePortalUrl(session.role, session.userId);
           setActiveRole(session.role);
@@ -493,6 +906,10 @@ export default function App() {
       if (fromPopState) {
         if (isLoginRootPath(pathname)) {
           replacePortalUrl(activeRole, session.userId);
+          return;
+        }
+        if (infraNavTarget) {
+          setActiveNav(infraNavTarget);
           return;
         }
         if (requestedRole !== activeRole) {
@@ -528,13 +945,17 @@ export default function App() {
     try {
       const auth = await ispApi.staffLogin(userId, password, totpCode);
       setSession(auth);
-      if (auth.role === 'system' || auth.role === 'admin') {
+      if (
+        (auth.role === 'system' || auth.role === 'admin') &&
+        auth.staffTier !== 'accounts-officer' &&
+        auth.staffTier !== 'hr-payroll-admin'
+      ) {
         setSuperAdminToken(auth.token);
       } else {
         setSuperAdminToken(null);
       }
       setActiveRole(auth.role);
-      setActiveNav(defaultNavForRole(auth.role));
+      setActiveNav(defaultNavForRole(auth.role, false, auth.staffTier));
       if (auth.userId) setPreviewUserId(auth.userId);
       pushPortalUrl(auth.role, auth.userId);
       setAuthModalOpen(false);
@@ -991,6 +1412,176 @@ export default function App() {
     return activePermissions.includes(perm);
   };
 
+  // Live Cross-Panel Sync: POP Outage Broadcasts & Shift Handover Log (every 30s)
+  const loadOpsControlHub = useCallback(async () => {
+    try {
+      if (session?.token) {
+        const res = await opsControlApi.getOverview(session.token);
+        setOpsOutages(res.outages || []);
+        setOpsHandovers(res.handovers || []);
+      } else {
+        const res = await opsControlApi.getPublicOutages();
+        setOpsOutages(res.outages || []);
+        setOpsHandovers([]);
+      }
+    } catch {
+      // Ignore transient polling failures
+    }
+  }, [session?.token]);
+
+  useEffect(() => {
+    void loadOpsControlHub();
+    const timer = window.setInterval(() => {
+      void loadOpsControlHub();
+    }, 30000);
+    return () => window.clearInterval(timer);
+  }, [loadOpsControlHub]);
+
+  const readNotificationSet = useMemo(() => new Set(readNotificationIds), [readNotificationIds]);
+
+  const unifiedNotifications = useMemo(
+    () =>
+      buildUnifiedNotifications({
+        role: activeRole,
+        routers,
+        olts,
+        subscribers,
+        tickets,
+        connectionOrders: effectiveData?.connectionOrders || [],
+        gpsOffAlerts,
+        outages: opsOutages,
+        previewUserId,
+      }),
+    [
+      activeRole,
+      routers,
+      olts,
+      subscribers,
+      tickets,
+      effectiveData?.connectionOrders,
+      gpsOffAlerts,
+      opsOutages,
+      previewUserId,
+    ]
+  );
+
+  const unreadNotificationsCount = useMemo(
+    () => unifiedNotifications.filter((n) => !readNotificationSet.has(n.id)).length,
+    [unifiedNotifications, readNotificationSet]
+  );
+
+  const activeOutagesCount = useMemo(
+    () =>
+      opsOutages.filter((o) => {
+        if (o.status !== 'Active') return false;
+        if (activeRole === 'client') return o.showOnClientPortal;
+        if (activeRole === 'callcenter') return o.showOnCallCenter;
+        return true;
+      }).length,
+    [opsOutages, activeRole]
+  );
+
+  const openHandoversCount = useMemo(
+    () => (activeRole === 'client' ? 0 : opsHandovers.filter((h) => h.status === 'Open').length),
+    [opsHandovers, activeRole]
+  );
+
+  const persistReadIds = useCallback((next: string[]) => {
+    const trimmed = next.slice(-250);
+    setReadNotificationIds(trimmed);
+    try {
+      window.localStorage.setItem('fibercore_read_notifications_v1', JSON.stringify(trimmed));
+    } catch {
+      // ignore storage write failures
+    }
+  }, []);
+
+  const handleMarkNotificationRead = useCallback(
+    (id: string) => {
+      if (readNotificationSet.has(id)) return;
+      persistReadIds([...readNotificationIds, id]);
+    },
+    [readNotificationIds, readNotificationSet, persistReadIds]
+  );
+
+  const handleMarkAllNotificationsRead = useCallback(() => {
+    const merged = Array.from(
+      new Set([...readNotificationIds, ...unifiedNotifications.map((n) => n.id)])
+    );
+    persistReadIds(merged);
+  }, [readNotificationIds, unifiedNotifications, persistReadIds]);
+
+  const handleResetReadNotifications = useCallback(() => {
+    persistReadIds([]);
+  }, [persistReadIds]);
+
+  // Unified Conflict-Free Keyboard Shortcuts:
+  // Ctrl+K -> Module Command Palette | Ctrl+/ -> Customer/MAC/IP Search
+  // Alt+1..8 -> Instant Portal Switch (Super Admin) | Shift+? -> Shortcuts Help | Esc -> Close overlays
+  useEffect(() => {
+    const portalOrder: PortalRole[] = [
+      'system',
+      'admin',
+      'noc',
+      'engineer',
+      'callcenter',
+      'reseller',
+      'marketing',
+      'client',
+    ];
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      const isTyping =
+        Boolean(target) &&
+        (target?.tagName === 'INPUT' ||
+          target?.tagName === 'TEXTAREA' ||
+          target?.tagName === 'SELECT' ||
+          Boolean(target?.isContentEditable));
+
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        setQuickSearchOpen(false);
+        setCommandPaletteOpen((prev) => !prev);
+        return;
+      }
+
+      if ((e.metaKey || e.ctrlKey) && e.key === '/') {
+        if (activeRole !== 'client') {
+          e.preventDefault();
+          setCommandPaletteOpen(false);
+          setQuickSearchOpen((prev) => !prev);
+        }
+        return;
+      }
+
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key >= '1' && e.key <= '8') {
+        if (isSuperAdmin) {
+          const targetRole = portalOrder[Number(e.key) - 1];
+          if (targetRole) {
+            e.preventDefault();
+            void handleSwitchPortal(targetRole);
+          }
+        }
+        return;
+      }
+
+      if (e.key === '?' && !isTyping && !e.ctrlKey && !e.metaKey && !e.altKey) {
+        e.preventDefault();
+        setShortcutsModalOpen((prev) => !prev);
+        return;
+      }
+
+      if (e.key === 'Escape') {
+        setQuickSearchOpen(false);
+        setNotificationDrawerOpen(false);
+        setOutageHubOpen(false);
+        setShortcutsModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [activeRole, isSuperAdmin]);
+
   // Render content for active role + selected sidebar key
   function renderMainContent() {
     if (!effectiveData) {
@@ -1232,6 +1823,7 @@ export default function App() {
             token={authToken}
             routers={effectiveData.routers || []}
             popStations={popStations}
+            subscribers={effectiveData.subscribers || []}
             onRefreshWorkspace={handleRefresh}
             onNotify={showNotice}
           />
@@ -1239,21 +1831,41 @@ export default function App() {
       );
     }
 
-    // 1a. Movie & FTP Media Server Console (Head of Operations & System Engineer)
+    // 1a. NOC-Managed FTP Movie & Live TV Server Console (NOC Team, Head of Operations & System Engineer)
     if (activeNav === 'media-server-admin') {
       const mediaServer = effectiveData.mediaServer || {
         enabled: true,
         serverName: 'AloFlix BDIX Cinema & FTP',
         engine: 'Jellyfin' as const,
+        syncSourceType: 'Jellyfin API' as const,
+        managedByTeam: 'NOC Operations Team',
         serverUrl: 'https://media.alobd.net',
         ftpUrl: 'https://ftp.alobd.net/movies',
+        serverIpOrCidr: '103.133.200.10/32',
+        mikrotikBypassListName: 'BDIX_MEDIA_TV',
         status: 'Online' as const,
-        bdixBoostMbps: 100,
-        bdixTagline: 'Up to 100 Mbps Buffer-Free Local Streaming',
+        bdixBoostMbps: 200,
+        bdixTagline: 'Up to 200 Mbps Buffer-Free Local Streaming',
         activeStreams: 142,
         latencyMs: 2,
         storageTb: 96,
         totalTitles: 4820,
+        lastCheckedAt: new Date().toISOString(),
+      };
+      const liveTvServer = effectiveData.liveTvServer || {
+        enabled: true,
+        serverName: 'AloTV BDIX Live IPTV',
+        engine: 'HLS / M3U8 Playlist' as const,
+        playlistUrl: 'https://tv.alobd.net/playlist.m3u8',
+        epgXmlUrl: 'https://tv.alobd.net/epg.xml',
+        serverIpOrCidr: '103.133.200.20/32',
+        managedByTeam: 'NOC Operations Team',
+        proxyEnabled: true,
+        status: 'Online' as const,
+        bdixBoostMbps: 50,
+        activeViewers: 386,
+        latencyMs: 3,
+        totalChannels: (effectiveData.liveTvChannels || []).length,
         lastCheckedAt: new Date().toISOString(),
       };
       return (
@@ -1265,10 +1877,12 @@ export default function App() {
             allowed: true,
             billingState: 'Active',
             notice: '',
-            detail: 'Super Admin Media & FTP Server management mode.',
+            detail: 'NOC Operations Team FTP Movie & Live TV Server Console.',
           }}
+          liveTvServer={liveTvServer}
+          liveTvChannels={effectiveData.liveTvChannels || []}
           variant="full"
-          canManage={activeRole === 'system' || activeRole === 'admin'}
+          canManage={activeRole === 'noc' || activeRole === 'system' || activeRole === 'admin'}
           onRefresh={async () => {
             await Promise.resolve(handleRefresh());
           }}
@@ -1663,6 +2277,32 @@ export default function App() {
             handleRefresh();
           }}
           onToast={showNotice}
+        />
+      );
+    }
+
+    if (activeNav === 'collector-desk') {
+      return (
+        <CashCollectionRoutePanel
+          token={authToken || null}
+          subscribers={effectiveData.subscribers || []}
+          canVerifySettlement={
+            activeRole === 'system' ||
+            activeRole === 'admin' ||
+            session?.staffTier === 'accounts-officer'
+          }
+          onRefresh={handleRefresh}
+          onNotify={showNotice}
+        />
+      );
+    }
+
+    if (activeNav === 'cpe-warranty') {
+      return (
+        <CpeAssetWarrantyPanel
+          token={authToken || null}
+          subscribers={effectiveData.subscribers || []}
+          onNotify={showNotice}
         />
       );
     }
@@ -2111,6 +2751,75 @@ export default function App() {
       );
     }
 
+    // 5b-2. Extra Add-On Package: Submarine Cable Monitoring Map & Multinational Carrier Suite
+    if (activeNav === 'submarine-cable') {
+      return (
+        <SubmarineCableMonitorHub
+          token={authToken}
+          role={activeRole}
+          brandName={
+            resolvedTenantBrand?.companyName ||
+            effectiveData?.ispProfile?.companyName ||
+            'Alo Communications Limited'
+          }
+          onNotify={showNotice}
+          onRefreshWorkspace={handleRefresh}
+          onOpenAuth={() => handleOpenAuth(activeRole)}
+        />
+      );
+    }
+
+    // 5b-3. Admin IIG Packages, PoP Latency & B2B Quote Requests Manager (governed by Master Owner Panel)
+    if (activeNav === 'iig-cms') {
+      const iigUnlocked =
+        headIigGrant?.iigPackageStatus === 'Active' || headIigGrant?.iigPackageStatus === 'Demo';
+      return (
+        <div className="space-y-6">
+          <HeadIigPackageHub
+            token={authToken || null}
+            portalId={resolvedTenantBrand?.id}
+            portalLabel={resolvedTenantBrand?.companyName}
+            actorName={session?.actorName || masterOwnerSession?.actorName}
+            onOpenIigPublicSection={() => {
+              pushCustomPath('/iig');
+              setIsPublicShowcaseRoute(true);
+            }}
+            onOpenStandaloneIigPortal={() => {
+              pushCustomPath('/iig-portal');
+              setIsIigPortalRoute(true);
+            }}
+            onOpenAuth={() => handleOpenAuth(activeRole)}
+            onNotify={showNotice}
+            onGrantStatusChange={setHeadIigGrant}
+          />
+          {iigUnlocked ? (
+            <IigCmsManagerPanel
+              token={authToken}
+              role={activeRole}
+              portalId={resolvedTenantBrand?.id}
+              portalLabel={resolvedTenantBrand?.companyName}
+              engineerName={session?.actorName || masterOwnerSession?.actorName}
+              onNotify={showNotice}
+              onOpenAuth={() => handleOpenAuth(activeRole)}
+            />
+          ) : (
+            <div className="rounded-2xl border border-slate-800 bg-[#0c111e] p-6 text-center space-y-2">
+              <p className="text-sm font-bold text-slate-100">
+                {headIigGrant
+                  ? headIigGrant.iigPackageStatus === 'Suspended'
+                    ? 'IIG Section Suspended by Master Owner'
+                    : 'IIG Section Locked Until Package or Demo Activation'
+                  : 'Checking IIG Package Entitlement…'}
+              </p>
+              <p className="text-xs text-slate-400">
+                Use &ldquo;Take Demo&rdquo; or &ldquo;Request Full IIG Package&rdquo; above to add the IIG Section &amp; Carrier NTTN infrastructure to your Head Portal package (managed from the Master Owner Panel).
+              </p>
+            </div>
+          )}
+        </div>
+      );
+    }
+
     // 5c. Corporate Clients via 3rd-Party Local ISP (Last-Mile Tunnel & Data Connectivity)
     if (activeNav === 'corporate-tunnels') {
       return (
@@ -2331,8 +3040,191 @@ export default function App() {
             }}
             onOpenTjSplice={(asset) => setTjSpliceAsset(asset)}
             onOpenTr069={(uid) => setTr069UserId(uid)}
+            importedGeoFeatures={importedGeoFeatures}
+            feasibilityPin={gisFeasibilityPin}
+            onFeasibilityPinChange={setGisFeasibilityPin}
+            onOpenFttxSuite={(tab) => {
+              if (tab) setFttxSuiteTab(tab);
+              setActiveNav('fttx-suite');
+            }}
           />
         </div>
+      );
+    }
+
+    // 6B. FTTx Planning, Core Matrix, Rx Drift, BOM Feasibility, QR Tags & KML Sync Suite
+    if (activeNav === 'fttx-suite') {
+      return (
+        <FttxEngineeringSuite
+          olts={olts}
+          splitters={splitters}
+          subscribers={subscribers}
+          fieldAssets={fieldAssets}
+          backboneRoutes={backboneRoutes}
+          popStations={popStations}
+          initialTab={fttxSuiteTab}
+          importedGeoFeatures={importedGeoFeatures}
+          onImportGeoFeatures={(feats) => setImportedGeoFeatures((prev) => [...prev, ...feats])}
+          onClearImportedGeoFeatures={() => setImportedGeoFeatures([])}
+          feasibilityPin={gisFeasibilityPin}
+          onFeasibilityPinChange={setGisFeasibilityPin}
+          onLocateOnMap={(sub: Subscriber) => {
+            setFocusedSubId(sub.id);
+            setFocusedSplitterId(sub.splitterId);
+            setActiveNav('topology');
+          }}
+          onJumpToGisMap={() => setActiveNav('topology')}
+          onNotify={showNotice}
+        />
+      );
+    }
+
+    // 6C. Dark Fiber & Core Leasing (/dark-fiber)
+    if (activeNav === 'dark-fiber') {
+      return <DarkFiberCoreLeasingModule onNotify={showNotice} />;
+    }
+
+    // 6D. PoP Colocation & 42U Rack Rental (/colocation)
+    if (activeNav === 'colocation') {
+      return <PopColocationRackModule popStations={popStations} onNotify={showNotice} />;
+    }
+
+    // 6E. Wholesale & Sub-ISP Bandwidth Management (/wholesale-isp)
+    if (activeNav === 'wholesale-bandwidth') {
+      return (
+        <WholesaleBandwidthModule
+          ispProfile={ispProfile}
+          companyName={resolvedTenantBrand?.companyName || ispProfile?.companyName}
+          onNotify={showNotice}
+        />
+      );
+    }
+
+    // 6F. Upstream IIG & Cache Capacity Pool (/capacity-pool)
+    if (activeNav === 'capacity-pool') {
+      return <UpstreamCapacityPoolModule onNotify={showNotice} />;
+    }
+
+    // 6G. Corporate DIA & Feasibility Tracker (/corporate-dia)
+    if (activeNav === 'corporate-dia') {
+      return (
+        <CorporateDiaTrackerModule
+          popStations={popStations}
+          splitters={splitters}
+          ispProfile={ispProfile}
+          companyName={resolvedTenantBrand?.companyName || ispProfile?.companyName}
+          onNotify={showNotice}
+        />
+      );
+    }
+
+    // 6G-2. MAC & Corporate Enterprise Division Hub (4 Specialized Roles: Feasibility -> PO -> Commissioning -> UAT)
+    if (activeNav === 'mac-corporate-hub') {
+      return (
+        <MacCorporateDivisionHub
+          token={authToken || null}
+          activeRole={activeRole}
+          staffTier={session?.staffTier}
+          actorName={session?.actorName}
+          onNotify={showNotice}
+          onOpenStaffRbac={() => setActiveNav('staff-roles')}
+        />
+      );
+    }
+
+    // 6H. IP Allocation & BTRC Compliance Vault (/ip-compliance)
+    if (activeNav === 'ip-compliance') {
+      return (
+        <IpComplianceVaultModule
+          ispProfile={ispProfile}
+          companyName={resolvedTenantBrand?.companyName || ispProfile?.companyName}
+          onNotify={showNotice}
+        />
+      );
+    }
+
+    // 6I. Smart Bandwidth & Cache Shaper (/noc/bandwidth-shaper)
+    if (activeNav === 'bandwidth-shaper') {
+      return (
+        <SmartBandwidthShaperModule
+          packages={packages}
+          routers={routers}
+          onNotify={showNotice}
+        />
+      );
+    }
+
+    // 6J. Contract Renewal, SLA Credit & Expiry Vault (/sla-contracts)
+    if (activeNav === 'sla-contracts') {
+      return (
+        <SlaContractVaultModule
+          ispProfile={ispProfile}
+          companyName={resolvedTenantBrand?.companyName || ispProfile?.companyName}
+          onNotify={showNotice}
+        />
+      );
+    }
+
+    // 6K. BGP Looking Glass, Upstream Failover & Peering Orchestrator (/noc/bgp-peering)
+    if (activeNav === 'bgp-peering') {
+      return (
+        <BgpPeeringFailoverModule
+          routers={routers}
+          companyName={resolvedTenantBrand?.companyName || ispProfile?.companyName}
+          onNotify={showNotice}
+        />
+      );
+    }
+
+    // 6L. Fiber Cut Emergency Dispatch & Field Job Sheet (/field-dispatch)
+    if (activeNav === 'field-dispatch') {
+      return (
+        <FiberCutDispatchModule
+          popStations={popStations}
+          ispProfile={ispProfile}
+          companyName={resolvedTenantBrand?.companyName || ispProfile?.companyName}
+          onNotify={showNotice}
+        />
+      );
+    }
+
+    // 6M. Executive CFO P&L, ARPU & Bandwidth Margin Analytics (/executive-analytics)
+    if (activeNav === 'executive-analytics') {
+      return (
+        <ExecutivePnlAnalyticsModule
+          subscribers={subscribers}
+          upstreamCosts={effectiveData?.upstreamCosts || []}
+          staffPayroll={effectiveData?.staffPayroll || []}
+          ispProfile={ispProfile}
+          companyName={resolvedTenantBrand?.companyName || ispProfile?.companyName}
+          onNotify={showNotice}
+        />
+      );
+    }
+
+    // 6N. 1-Click Automated MikroTik Router Backup Scheduler & AES-256 Vault (/noc/mikrotik-backups)
+    if (activeNav === 'mikrotik-backups') {
+      return (
+        <MikrotikBackupSchedulerModule
+          token={authToken || ''}
+          role={activeRole}
+          companyName={resolvedTenantBrand?.companyName || ispProfile?.companyName}
+          onNotify={showNotice}
+          onRequireAuth={() => handleOpenAuth(activeRole)}
+        />
+      );
+    }
+
+    // 6O. National ISP Commercial Suite (White-Label, B2B MRTG/SLA, Webhooks, NTTN/Docker Edge, Field PWA & Cloud Sync)
+    if (activeNav === 'national-commercial-suite' || activeNav === 'corporate-b2b-portal') {
+      return (
+        <NationalIspCommercialSuite
+          token={authToken || ''}
+          role={activeRole}
+          initialTab={activeNav === 'corporate-b2b-portal' ? 'corporate' : 'whitelabel'}
+          onApplyWhiteLabelBrand={handleApplyWhiteLabelBrand}
+          onNotify={(msg) => showNotice(msg)}
+        />
       );
     }
 
@@ -2575,10 +3467,68 @@ export default function App() {
     }
 
     // 10. Default Master / NOC / Engineer Overview Dashboard
+    const handleExportDashboardKpisCsv = async () => {
+      const companyLabel =
+        activeTenantBrand?.companyName || ispProfile?.companyName || 'Alo Communications Limited';
+      const generatedAt = new Date().toLocaleString();
+      const cpuLabel = serverMetrics ? `${serverMetrics.cpuLoadPct}% CPU` : '14% CPU';
+      const ramLabel = serverMetrics
+        ? `${Math.round((serverMetrics.ramUsedMb / 1024) * 10) / 10} / ${Math.round(serverMetrics.ramTotalMb / 1024)} GB RAM`
+        : '8GB Node Ready';
+
+      const kpiRows: Array<{ metric: string; value: string | number; details: string }> = [
+        { metric: 'Total Users', value: subscribers.length, details: 'PPPoE, Static & Corp' },
+        { metric: 'Online PPPoE', value: onlinePppoeCount, details: 'RADIUS Verified' },
+        { metric: 'LOS / Fiber Alerts', value: losAlertsCount, details: `Open Tickets: ${openTicketsCount}` },
+        { metric: 'Today Collection (BDT)', value: todayCollection, details: 'bKash / Nagad / Rocket' },
+        { metric: 'Monthly Run-Rate (BDT)', value: monthlyProjectedRevenue, details: `${totalDueCount} due invoices` },
+        { metric: 'Server Health', value: cpuLabel, details: ramLabel },
+      ];
+
+      try {
+        const { exportToCsv } = await import('./utils/enterpriseExport');
+        exportToCsv({
+          fileNamePrefix: 'dashboard_kpi_summary',
+          reportTitle: 'Main Dashboard KPI Summary',
+          companyName: companyLabel,
+          scopeLabel: 'Overview KPI Tiles',
+          summaryItems: kpiRows.map((r) => ({ label: r.metric, value: r.value })),
+          columns: [
+            { header: 'Metric', accessor: (r) => r.metric },
+            { header: 'Value', accessor: (r) => r.value, numeric: true },
+            { header: 'Details', accessor: (r) => r.details },
+            { header: 'Company', accessor: () => companyLabel },
+            { header: 'Exported At', accessor: () => generatedAt },
+          ],
+          rows: kpiRows,
+        });
+        showNotice(`Exported ${kpiRows.length} dashboard KPI summary tiles as CSV report.`);
+      } catch (err) {
+        showNotice(err instanceof Error ? err.message : 'Failed to export KPI summary CSV.');
+      }
+    };
+
     return (
       <div className="space-y-6">
         {/* Top KPI Strip */}
-        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-6">
+        <div className="space-y-2.5">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-semibold tracking-wide text-slate-300">
+              Live Operations KPI Summary
+            </div>
+            <button
+              type="button"
+              onClick={() => {
+                void handleExportDashboardKpisCsv();
+              }}
+              className="glass-neu-btn inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-xl px-3 py-1.5 text-xs font-semibold text-cyan-300 hover:text-cyan-200 cursor-pointer"
+            >
+              <Download className="h-3.5 w-3.5 text-cyan-400" />
+              <span>Export KPI CSV</span>
+            </button>
+          </div>
+
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-6">
           <div className="glass-neu-3d-tile rounded-2xl p-4">
             <div className="flex items-center justify-between text-xs text-slate-400">
               <span>Total Users</span>
@@ -2647,6 +3597,7 @@ export default function App() {
                 ? `${Math.round(serverMetrics.ramUsedMb / 1024 * 10) / 10} / ${Math.round(serverMetrics.ramTotalMb / 1024)} GB`
                 : '8GB Node Ready'}
             </div>
+          </div>
           </div>
         </div>
 
@@ -2725,6 +3676,7 @@ export default function App() {
           token={authToken}
           routers={routers}
           popStations={popStations}
+          subscribers={subscribers}
           onRefreshWorkspace={handleRefresh}
           onNotify={showNotice}
           onOpenPoolManager={
@@ -2733,6 +3685,136 @@ export default function App() {
               : undefined
           }
         />
+
+        {/* Head Ops Churn / At-Risk Customer Radar */}
+        {(activeRole === 'system' || activeRole === 'admin') && (
+          <ChurnRiskRadarCard
+            token={authToken || null}
+            subscribers={subscribers}
+            tickets={effectiveData?.tickets || []}
+            brandName={effectiveData?.ispProfile?.companyName}
+            onRefresh={handleRefresh}
+            onNotify={showNotice}
+            onInspectSubscriber={(sub) => {
+              setFocusedSubId(sub.id);
+              setFocusedSplitterId(sub.splitterId);
+              setActiveNav('optical');
+            }}
+            onOpenCallCenter={
+              isSuperAdmin ? () => void handleSwitchPortal('callcenter') : undefined
+            }
+          />
+        )}
+
+        {/* Head Ops Client Self-Service Approval Desk + Master Governance Hub */}
+        {(activeRole === 'system' || activeRole === 'admin') && (
+          <>
+            <ClientRequestApprovalDesk
+              token={authToken || null}
+              onRefresh={handleRefresh}
+              onNotify={showNotice}
+            />
+            <MasterOpsGovernanceHub
+              token={authToken || null}
+              onNotify={showNotice}
+            />
+            <HeadOpsFinanceAndQualityHub
+              token={authToken || null}
+              companyName={
+                resolvedTenantBrand?.companyName ||
+                effectiveData?.ispProfile?.companyName ||
+                'Alo Communications Limited'
+              }
+              subscribers={subscribers}
+              transactions={effectiveData?.transactions || []}
+              popStations={popStations}
+              onRefresh={handleRefresh}
+              onNotify={showNotice}
+            />
+            <ProductionLaunchpadHub
+              token={authToken || null}
+              companyName={
+                resolvedTenantBrand?.companyName ||
+                effectiveData?.ispProfile?.companyName ||
+                'Alo Communications Limited'
+              }
+              subscribers={subscribers}
+              olts={olts}
+              splitters={splitters}
+              packages={packages}
+              onRefresh={handleRefresh}
+              onNotify={showNotice}
+            />
+            <CpeAssetWarrantyPanel
+              token={authToken || null}
+              subscribers={subscribers}
+              onNotify={showNotice}
+            />
+            <HeadIigPackageHub
+              compact
+              token={authToken || null}
+              portalId={resolvedTenantBrand?.id}
+              portalLabel={resolvedTenantBrand?.companyName}
+              actorName={session?.actorName || masterOwnerSession?.actorName}
+              onOpenIigWorkspace={() => setActiveNav('iig-cms')}
+              onOpenIigPublicSection={() => {
+                pushCustomPath('/iig');
+                setIsPublicShowcaseRoute(true);
+              }}
+              onOpenStandaloneIigPortal={() => {
+                pushCustomPath('/iig-portal');
+                setIsIigPortalRoute(true);
+              }}
+              onOpenAuth={() => handleOpenAuth(activeRole)}
+              onNotify={showNotice}
+              onGrantStatusChange={setHeadIigGrant}
+            />
+            <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-cyan-500/35 bg-[#0c1424] px-5 py-4 shadow-sm">
+              <div className="min-w-0 flex-1 space-y-1">
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded border border-cyan-400/40 bg-cyan-500/15 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-cyan-300">
+                    Head Portal · Extra Request Package
+                  </span>
+                  <span className="text-[11px] font-medium tabular-nums text-amber-300">
+                    +৳35,000/mo · $320/mo Optional Add-On
+                  </span>
+                </div>
+                <h3 className="text-sm font-bold text-slate-100">
+                  Submarine Cable Monitoring Map &amp; Multinational Carrier (MNC) Suite
+                </h3>
+                <p className="text-xs text-slate-400">
+                  Global subsea CLS &amp; COTDR fault map (SMW-5 / SMW-6 / ITC), consortium MIU/IRU DWDM ledger, wet-to-dry BGP failover RFO, and multi-currency white-label portal for multinational buyers. Disabled by default — request or enable anytime.
+                </p>
+              </div>
+              <div className="flex shrink-0 flex-wrap items-center gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setActiveNav('iig-cms')}
+                  className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-amber-400 px-4 py-2 text-xs font-bold text-slate-950 transition hover:bg-amber-300"
+                >
+                  Manage IIG Packages &amp; Quotes
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    pushCustomPath('/iig-portal');
+                    setIsIigPortalRoute(true);
+                  }}
+                  className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl bg-cyan-600 px-4 py-2 text-xs font-bold text-white transition hover:bg-cyan-500"
+                >
+                  Open Standalone IIG Portal (/iig-portal)
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setActiveNav('submarine-cable')}
+                  className="inline-flex items-center gap-2 whitespace-nowrap rounded-xl border border-cyan-400/50 bg-cyan-500/15 px-4 py-2 text-xs font-bold text-cyan-200 transition hover:bg-cyan-500/25"
+                >
+                  Open Request Package &amp; Live Map
+                </button>
+              </div>
+            </div>
+          </>
+        )}
 
         {/* NetFlow / sFlow Traffic Category Analyzer + SLA Uptime Shortcut */}
         <NetflowTrafficPanel
@@ -2852,7 +3934,26 @@ export default function App() {
     );
   }
 
-  const resolvedTenantBrand = activeTenantBrand || effectiveData?.activeTenant || portalMeta?.activeTenant || null;
+  const baseTenantBrand = activeTenantBrand || effectiveData?.activeTenant || portalMeta?.activeTenant || null;
+  const resolvedTenantBrand: TenantBrandPublic | null = whiteLabelOverride
+    ? {
+        ...(baseTenantBrand || {
+          id: 'whitelabel-preview',
+          customDomain: 'portal.isp.com.bd',
+          logoUrl: '',
+          logoMonogram: whiteLabelOverride.brandName.slice(0, 2).toUpperCase(),
+          plan: 'National ISP Pro' as const,
+          licenseStatus: 'Active' as const,
+          maxOnuLimit: 250000,
+          expiryDate: '2027-12-31',
+          vendorCompany: whiteLabelOverride.brandName,
+          vendorSupportEmail: 'support@fibercore.com.bd',
+          vendorHotline: '+8809612-000111',
+        }),
+        companyName: whiteLabelOverride.brandName,
+        primaryColor: whiteLabelOverride.accentColor,
+      }
+    : baseTenantBrand;
 
   // Hidden Software Company Owner Portal (/master-owner) — strictly isolated from tenant nav
   if (isMasterOwnerRoute) {
@@ -2883,11 +3984,52 @@ export default function App() {
     );
   }
 
-  // Flagship Enterprise Telecom SaaS Landing & Home Page at / (and /showcase, /pricing)
+  // Dedicated Standalone Corporate / B2B Client Self-Service Portal at /corporate-client
+  if (isCorporateClientRoute) {
+    return (
+      <Suspense fallback={<PortalFastSkeleton fullScreen label="Loading Corporate B2B Portal…" />}>
+        <CorporateClientSelfPortal
+          onBackHome={() => {
+            pushCustomPath('/');
+            setIsCorporateClientRoute(false);
+            setIsPublicShowcaseRoute(true);
+          }}
+        />
+      </Suspense>
+    );
+  }
+
+  // Dedicated Standalone Multinational IIG Company Portal & Role Management at /iig-portal
+  if (isIigPortalRoute) {
+    return (
+      <Suspense fallback={<PortalFastSkeleton fullScreen label="Loading Multinational IIG Portal…" />}>
+        <MultinationalIigPortal
+          onBackHome={() => {
+            pushCustomPath('/');
+            setIsIigPortalRoute(false);
+            setIsPublicShowcaseRoute(true);
+          }}
+          onOpenIspApp={() => {
+            pushCustomPath('/login');
+            setIsIigPortalRoute(false);
+          }}
+          onEnterHeadPortalSession={enterHeadPortalSession}
+        />
+      </Suspense>
+    );
+  }
+
+  // Flagship Enterprise Telecom SaaS Landing & Home Page at / (and /showcase, /pricing, /iig, /looking-glass, /coverage)
   if (isPublicShowcaseRoute) {
+    const showcasePathname = typeof window !== 'undefined' ? window.location.pathname : '/';
+    const sectionTarget = getPublicShowcaseSectionTarget(showcasePathname);
     return (
       <Suspense fallback={<PortalFastSkeleton fullScreen label="Loading ISP Platform Showcase…" />}>
         <PublicSaasShowcasePage
+          initialSectionTarget={sectionTarget}
+          activeTenant={resolvedTenantBrand}
+          portalSession={session}
+          masterOwnerSession={masterOwnerSession}
           onOpenPortalLogin={() => {
             pushCustomPath('/login');
             setIsPublicShowcaseRoute(false);
@@ -2906,6 +4048,16 @@ export default function App() {
             pushCustomPath('/staff-erp');
             setIsPublicShowcaseRoute(false);
             setIsStaffErpRoute(true);
+          }}
+          onOpenCorporateClient={() => {
+            pushCustomPath('/corporate-client');
+            setIsPublicShowcaseRoute(false);
+            setIsCorporateClientRoute(true);
+          }}
+          onOpenIigPortal={() => {
+            pushCustomPath('/iig-portal');
+            setIsPublicShowcaseRoute(false);
+            setIsIigPortalRoute(true);
           }}
           onLaunchDemoSession={(demoSession) => {
             setSession(demoSession);
@@ -3027,15 +4179,7 @@ export default function App() {
       <EnterpriseSidebar
         activeRole={activeRole}
         activeNav={activeNav}
-        onSelectNav={(nextNav) => {
-          setActiveNav(nextNav);
-          if (nextNav === 'add-customer') {
-            setEditingSubscriber(null);
-            setPrefillRequest(null);
-            setEngineerEditOnly(false);
-            setSubscriberModalOpen(true);
-          }
-        }}
+        onSelectNav={handleNavigateToNav}
         companyName={resolvedTenantBrand?.companyName || ispProfile?.companyName || 'Alo Communications'}
         brandLogoUrl={resolvedTenantBrand?.logoUrl}
         brandMonogram={resolvedTenantBrand?.logoMonogram}
@@ -3043,6 +4187,7 @@ export default function App() {
         brandDomain={resolvedTenantBrand?.customDomain}
         actorName={session?.actorName || PORTAL_META[activeRole].title}
         employeeCode={session?.employeeCode || effectiveData?.employeeCode}
+        staffTier={session?.staffTier}
         marketingLevel={activeMarketingLevel}
         permissions={activePermissions}
         mobileOpen={mobileMenuOpen}
@@ -3054,6 +4199,9 @@ export default function App() {
             (o) => o.status === 'Pending Technical Setup'
           ).length
         }
+        pinnedKeys={pinnedNavKeys}
+        onTogglePin={handleTogglePinNav}
+        onOpenCommandPalette={() => setCommandPaletteOpen(true)}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -3079,8 +4227,31 @@ export default function App() {
             setPaymentModalOpen(true);
           }}
           onOpenAuth={() => handleOpenAuth(activeRole)}
-          onOpenQuickSearch={() => setQuickSearchOpen(true)}
+          onOpenQuickSearch={() => {
+            setCommandPaletteOpen(false);
+            setQuickSearchOpen(true);
+          }}
+          onOpenNotifications={() => setNotificationDrawerOpen(true)}
+          onOpenOutageHub={() => {
+            setOutageHubTab(activeOutagesCount > 0 ? 'outage' : 'handover');
+            setOutageHubOpen(true);
+          }}
+          onOpenShortcuts={() => setShortcutsModalOpen(true)}
+          onOpenPresentation={() => setPresentationModalOpen(true)}
+          onOpenPackageOrder={() => setPackageOrderModalOpen(true)}
+          unreadAlertsCount={unreadNotificationsCount}
+          activeOutagesCount={activeOutagesCount}
+          openHandoversCount={openHandoversCount}
           onLogout={handleLogout}
+        />
+
+        <GlobalOutageBroadcastBanner
+          role={activeRole}
+          outages={opsOutages}
+          onManageOutage={() => {
+            setOutageHubTab('outage');
+            setOutageHubOpen(true);
+          }}
         />
 
         {activeDemoTrial && (
@@ -3099,22 +4270,39 @@ export default function App() {
           </div>
         )}
 
-        <main className="mx-auto w-full max-w-[1440px] flex-1 p-4 lg:p-6">
-          {notice && (
-            <div className="no-print mb-5 flex items-center justify-between gap-3 rounded-xl border border-cyan-500/40 bg-cyan-950/50 px-4 py-3 text-xs font-medium text-cyan-100">
-              <div className="flex items-center gap-2">
-                <CheckCircle2 className="h-4 w-4 shrink-0 text-cyan-400" />
-                <span>{notice}</span>
-              </div>
-              <button
-                type="button"
-                onClick={() => setNotice(null)}
-                className="font-mono text-[11px] text-cyan-300 hover:underline"
+        <main
+          className={`mx-auto w-full max-w-[1440px] flex-1 p-4 pb-20 lg:p-6 lg:pb-6 transition-[filter] duration-200 ${
+            mobileMenuOpen ? 'blur-[2px] lg:blur-none' : ''
+          }`}
+        >
+          <AnimatePresence>
+            {notice && (
+              <motion.div
+                role="status"
+                aria-live="polite"
+                initial={{ opacity: 0, y: -14, scale: 0.96 }}
+                animate={{ opacity: 1, y: 0, scale: 1 }}
+                exit={{ opacity: 0, y: -10, scale: 0.96 }}
+                transition={{ type: 'spring', stiffness: 420, damping: 30 }}
+                className="no-print glass-toast-card fixed right-4 top-20 z-[70] flex max-w-md items-center justify-between gap-3 rounded-2xl px-4 py-3 text-xs font-medium text-slate-100"
               >
-                Dismiss
-              </button>
-            </div>
-          )}
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-amber-400/20 text-amber-300">
+                    <CheckCircle2 className="h-4 w-4" />
+                  </span>
+                  <span className="leading-snug">{notice}</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setNotice(null)}
+                  aria-label="Dismiss notification"
+                  className="shrink-0 rounded-lg p-1 text-slate-400 hover:bg-white/10 hover:text-white transition"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </motion.div>
+            )}
+          </AnimatePresence>
 
           {loadingWorkspace && (
             <div className="mb-4 flex items-center gap-2 font-mono text-xs text-cyan-300">
@@ -3427,6 +4615,160 @@ export default function App() {
           />
         </Suspense>
       )}
+
+      {/* Global Ctrl+K Quick Module Command Palette */}
+      <GlobalCommandPalette
+        open={commandPaletteOpen}
+        onClose={() => setCommandPaletteOpen(false)}
+        activeRole={activeRole}
+        activeNav={activeNav}
+        marketingLevel={activeMarketingLevel}
+        permissions={activePermissions}
+        pinnedKeys={pinnedNavKeys}
+        recentKeys={recentNavKeys}
+        onSelectNav={handleNavigateToNav}
+        onTogglePin={handleTogglePinNav}
+      />
+
+      {/* Unified Cross-Panel Notification & Alert Drawer */}
+      <GlobalNotificationDrawer
+        open={notificationDrawerOpen}
+        onClose={() => setNotificationDrawerOpen(false)}
+        role={activeRole}
+        token={authToken || undefined}
+        notifications={unifiedNotifications}
+        readIds={readNotificationSet}
+        onMarkRead={handleMarkNotificationRead}
+        onMarkAllRead={handleMarkAllNotificationsRead}
+        onResetRead={handleResetReadNotifications}
+        onJumpToModule={(nav) => {
+          handleNavigateToNav(nav);
+          setNotificationDrawerOpen(false);
+        }}
+        onOpenOutageHub={
+          activeRole !== 'client'
+            ? () => {
+                setNotificationDrawerOpen(false);
+                setOutageHubTab('outage');
+                setOutageHubOpen(true);
+              }
+            : undefined
+        }
+        onNotify={showNotice}
+      />
+
+      {/* Global POP Outage Broadcast & Shift Handover Log Drawer */}
+      {activeRole !== 'client' && (
+        <OutageAndHandoverDrawer
+          open={outageHubOpen}
+          initialTab={outageHubTab}
+          onClose={() => setOutageHubOpen(false)}
+          token={authToken || null}
+          role={activeRole}
+          popStations={popStations}
+          outages={opsOutages}
+          handovers={opsHandovers}
+          onUpdated={(next) => {
+            if (next.outages) setOpsOutages(next.outages);
+            if (next.handovers) setOpsHandovers(next.handovers);
+          }}
+          onNotify={showNotice}
+          onRequireAuth={() => handleOpenAuth(activeRole)}
+        />
+      )}
+
+      {/* Conflict-Free Keyboard Shortcuts Guide Modal */}
+      <KeyboardShortcutsModal
+        open={shortcutsModalOpen}
+        onClose={() => setShortcutsModalOpen(false)}
+        activeRole={activeRole}
+        isSuperAdmin={isSuperAdmin}
+      />
+
+      {/* 10-Slide Widescreen Executive Presentation & PDF Exporter */}
+      <ExecutivePresentationModal
+        open={presentationModalOpen}
+        onClose={() => setPresentationModalOpen(false)}
+        defaultCompanyName={
+          resolvedTenantBrand?.companyName ||
+          effectiveData?.ispProfile?.companyName ||
+          'Alo Communications Limited'
+        }
+        defaultPresenterName={session?.actorName || 'Head of Operations'}
+        defaultHotline={effectiveData?.ispProfile?.hotline || '16715'}
+        defaultEmail={effectiveData?.ispProfile?.supportEmail || 'info@alobd.com'}
+        defaultPortalUrl={effectiveData?.ispProfile?.portalUrl || 'portal.alobd.com'}
+        metrics={{
+          totalSubscribers: (effectiveData?.subscribers || []).length,
+          activeSubscribers: (effectiveData?.subscribers || []).filter((s) => s.status === 'Active')
+            .length,
+          popCount: (effectiveData?.popStations || []).length,
+          routerCount: (effectiveData?.routers || []).length,
+          oltCount: (effectiveData?.olts || []).length,
+          splitterCount: (effectiveData?.splitters || []).length,
+          resellerCount:
+            (effectiveData?.staff || []).filter((s) => s.role === 'reseller').length ||
+            (effectiveData?.reseller ? 1 : 0),
+          monthlyRevenueBdt: (effectiveData?.subscribers || []).reduce(
+            (sum, s) => sum + (s.status === 'Active' ? s.monthlyFee || 0 : 0),
+            0
+          ),
+          opticalHealthyPct: (() => {
+            const subs = effectiveData?.subscribers || [];
+            if (subs.length === 0) return 96;
+            const healthy = subs.filter((s) => s.opticalHealth === 'Optimal').length;
+            return Math.round((healthy / subs.length) * 100);
+          })(),
+          openTicketsCount: (effectiveData?.tickets || []).filter((t) => t.status !== 'Resolved')
+            .length,
+          packagesCount: (effectiveData?.packages || []).length,
+        }}
+        onNotify={showNotice}
+      />
+
+      {/* In-Demo 1-Click SaaS Portal License Order & Checkout Modal */}
+      <PackageOrderModal
+        open={packageOrderModalOpen}
+        onClose={() => setPackageOrderModalOpen(false)}
+        vendorBrandName={
+          resolvedTenantBrand?.companyName ||
+          effectiveData?.ispProfile?.companyName ||
+          'Alo Communications ISP Suite'
+        }
+        hotline={effectiveData?.ispProfile?.hotline || '16715'}
+        onNotify={showNotice}
+      />
+
+      {/* Role-Aware Mobile Bottom Action Bar (4 ergonomic touch targets) */}
+      <MobileBottomActionBar
+        activeRole={activeRole}
+        activeNav={activeNav}
+        unreadAlertsCount={unreadNotificationsCount}
+        activeOutagesCount={activeOutagesCount}
+        onNavigate={handleNavigateToNav}
+        onOpenSearch={() => {
+          setCommandPaletteOpen(false);
+          setQuickSearchOpen(true);
+        }}
+        onOpenNotifications={() => setNotificationDrawerOpen(true)}
+        onOpenOutageHub={() => {
+          setOutageHubTab(activeOutagesCount > 0 ? 'outage' : 'handover');
+          setOutageHubOpen(true);
+        }}
+        onOpenPayBill={() => {
+          setPaymentUserId(activeRole === 'client' ? previewUserId : 'FC-1001');
+          setPaymentModalOpen(true);
+        }}
+        onOpenMenu={() => setMobileMenuOpen(true)}
+      />
+
+      {/* Global PWA Offline Indicator & Field Sync Queue */}
+      <OfflineIndicator
+        token={authToken || undefined}
+        role={activeRole}
+        onNotify={showNotice}
+        onSynced={handleRefresh}
+      />
     </div>
   );
 }

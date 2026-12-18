@@ -17,8 +17,11 @@ import {
 } from 'lucide-react';
 import { ispApi, specializedOpsApi } from '../../api/client';
 import { StaffPermission, Subscriber, SupportTicket, WorkspaceData } from '../../types';
+import { CallCenterGraceAndReplyPanel } from '../CallCenterGraceAndReplyPanel';
+import { ClientRequestApprovalDesk } from '../ClientRequestApprovalDesk';
 import { OpticalMeter } from '../OpticalMeter';
 import { SipCallCenterAiPanel } from '../SipCallCenterAiPanel';
+import { SubscriberTelemetryAndTr069Panel } from '../SubscriberTelemetryAndTr069Panel';
 
 interface CallCenterPortalProps {
   data: WorkspaceData;
@@ -617,6 +620,20 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
                   </div>
                 </div>
               )}
+
+              <CallCenterGraceAndReplyPanel
+                token={token}
+                subscriber={selectedSub}
+                brandName={data.ispProfile?.companyName}
+                onRefresh={onRefresh}
+                onNotify={onNotify}
+              />
+
+              <SubscriberTelemetryAndTr069Panel
+                token={token || null}
+                subscriber={selectedSub}
+                onNotify={onNotify}
+              />
             </>
           ) : (
             <div className="rounded-xl border border-slate-800 bg-[#0d1526] p-8 text-center text-xs text-slate-500">
@@ -626,6 +643,12 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
           )}
         </div>
       </div>
+
+      <ClientRequestApprovalDesk
+        token={token || null}
+        onRefresh={onRefresh}
+        onNotify={onNotify}
+      />
         </>
       )}
     </div>

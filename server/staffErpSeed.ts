@@ -71,6 +71,11 @@ export const CORE_MODULE_PRICING_BDT: Record<TenantCoreModuleKey, { label: strin
     monthlyBdt: 9500,
     desc: 'Bill/Conveyance/Cash Vouchers, Employee Ledgers & Strict System Admin -> Accounts -> DGM Lock',
   },
+  submarineCableMonitor: {
+    label: 'Submarine Cable & MNC Carrier Add-On (Extra)',
+    monthlyBdt: 35000,
+    desc: 'Global Subsea CLS GIS Map, Repeater/COTDR Fault Localization, MIU/IRU Share Ledger, Multi-Currency SWIFT Billing & Buyer SLA Portal',
+  },
 };
 
 export const DEFAULT_APPROVAL_CHAIN: ApprovalChainStepConfig[] = [
@@ -128,6 +133,7 @@ export function createDefaultTenantLicensingProfile(tenantId: string): TenantLic
     hrWebAttendance: true,
     abxBiometricAttendance: true,
     cbasSequentialApproval: true,
+    submarineCableMonitor: false,
   };
   return {
     tenantId,

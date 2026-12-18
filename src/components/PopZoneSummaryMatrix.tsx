@@ -66,64 +66,44 @@ type SortKey =
 
 type QuickPopFilter = 'all' | 'fttx' | 'high-unpaid';
 
-interface CounterPillProps {
+interface SheetMetricLinkProps {
   count: number;
-  tone: 'neutral' | 'emerald' | 'cyan' | 'amber' | 'rose' | 'violet' | 'sky' | 'slate';
-  pulse?: boolean;
+  variant?: 'plain' | 'link' | 'underline' | 'amber' | 'rose';
   onClick: () => void;
   title: string;
 }
 
-const CounterPill: React.FC<CounterPillProps> = ({ count, tone, pulse, onClick, title }) => {
-  const styles: Record<CounterPillProps['tone'], string> = {
-    neutral:
-      count > 0
-        ? 'border-slate-500/35 bg-slate-700/30 text-slate-100 hover:border-cyan-400/60 hover:text-cyan-200'
-        : 'border-slate-800/70 bg-slate-900/40 text-slate-600',
-    emerald:
-      count > 0
-        ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-300 shadow-[0_0_12px_rgba(16,185,129,0.18)] hover:border-emerald-300/65'
-        : 'border-slate-800/70 bg-slate-900/40 text-slate-600',
-    cyan:
-      count > 0
-        ? 'border-cyan-400/40 bg-cyan-500/15 text-cyan-200 shadow-[0_0_14px_rgba(34,211,238,0.24)] hover:border-cyan-300/75'
-        : 'border-slate-800/70 bg-slate-900/40 text-slate-600',
-    amber:
-      count > 0
-        ? 'border-amber-400/40 bg-amber-500/15 text-amber-300 shadow-[0_0_12px_rgba(245,158,11,0.2)] hover:border-amber-300/70'
-        : 'border-slate-800/70 bg-slate-900/40 text-slate-600',
-    rose:
-      count > 0
-        ? 'border-rose-400/40 bg-rose-500/15 text-rose-300 shadow-[0_0_12px_rgba(244,63,94,0.22)] hover:border-rose-300/70'
-        : 'border-slate-800/70 bg-slate-900/40 text-slate-600',
-    violet:
-      count > 0
-        ? 'border-violet-400/35 bg-violet-500/15 text-violet-300 shadow-[0_0_10px_rgba(139,92,246,0.18)] hover:border-violet-300/65'
-        : 'border-slate-800/70 bg-slate-900/40 text-slate-600',
-    sky:
-      count > 0
-        ? 'border-sky-400/35 bg-sky-500/15 text-sky-300 shadow-[0_0_10px_rgba(56,189,248,0.18)] hover:border-sky-300/65'
-        : 'border-slate-800/70 bg-slate-900/40 text-slate-600',
-    slate:
-      count > 0
-        ? 'border-slate-500/40 bg-slate-600/25 text-slate-200 hover:border-slate-400/60'
-        : 'border-slate-800/70 bg-slate-900/40 text-slate-600',
-  };
+const SheetMetricLink: React.FC<SheetMetricLinkProps> = ({
+  count,
+  variant = 'link',
+  onClick,
+  title,
+}) => {
+  const colorClass =
+    count === 0
+      ? variant === 'underline'
+        ? 'text-sky-400/55 underline decoration-sky-400/40 underline-offset-2 hover:text-cyan-300'
+        : variant === 'plain'
+          ? 'text-slate-500 hover:text-slate-300'
+          : 'text-sky-400/55 hover:text-cyan-300'
+      : variant === 'plain'
+        ? 'font-semibold text-slate-100 hover:text-cyan-300'
+        : variant === 'underline'
+          ? 'font-semibold text-sky-300 underline decoration-sky-400/75 underline-offset-2 hover:text-cyan-200'
+          : variant === 'amber'
+            ? 'font-semibold text-sky-300 hover:text-amber-300 hover:underline'
+            : variant === 'rose'
+              ? 'font-semibold text-sky-300 hover:text-rose-300 hover:underline'
+              : 'font-semibold text-sky-300 hover:text-cyan-200 hover:underline';
 
   return (
     <button
       type="button"
       onClick={onClick}
       title={title}
-      className={`inline-flex min-w-[38px] items-center justify-center gap-1.5 rounded-full border px-2.5 py-0.5 font-mono text-xs font-semibold tabular-nums transition-all cursor-pointer ${styles[tone]}`}
+      className={`inline-block w-full text-right font-mono text-[12px] tabular-nums transition-colors cursor-pointer ${colorClass}`}
     >
-      {pulse && count > 0 && (
-        <span className="relative flex h-1.5 w-1.5 shrink-0">
-          <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400 opacity-75" />
-          <span className="relative inline-flex h-1.5 w-1.5 rounded-full bg-cyan-300" />
-        </span>
-      )}
-      <span>{count}</span>
+      {count}
     </button>
   );
 };
@@ -349,38 +329,34 @@ export const PopZoneSummaryMatrix: React.FC<PopZoneSummaryMatrixProps> = ({
     rows.reduce((s, r) => s + r.disabled, 0),
   ];
 
-  const headerCols: Array<{ key: SortKey; label: string; align?: 'left' | 'center' }> = [
-    { key: 'popName', label: 'POP / Area Name', align: 'left' },
-    { key: 'billCycleLabel', label: 'Bill Cycle', align: 'left' },
+  const numericHeaderCols: Array<{ key: SortKey; label: string; align?: 'left' | 'center' | 'right' }> = [
+    { key: 'billCycleLabel', label: 'Bill Cycle', align: 'center' },
     { key: 'total', label: 'Total', align: 'center' },
-    { key: 'okActive', label: 'OK (Active)', align: 'center' },
+    { key: 'okActive', label: '_ OK _', align: 'center' },
     { key: 'online', label: 'Online', align: 'center' },
     { key: 'unpaid', label: 'Unpaid', align: 'center' },
     { key: 'expired', label: 'Expired', align: 'center' },
-    { key: 'expiredUnlocked', label: 'Exp (Unlocked)', align: 'center' },
-    { key: 'free', label: 'Free', align: 'center' },
+    { key: 'expiredUnlocked', label: 'Expired (unlocked)', align: 'center' },
+    { key: 'free', label: 'FREE', align: 'center' },
     { key: 'locked', label: 'Locked', align: 'center' },
-    { key: 'noNidBlocked', label: 'No NID', align: 'center' },
+    { key: 'noNidBlocked', label: 'NO NID Blocked', align: 'center' },
     { key: 'grace', label: 'Grace', align: 'center' },
     { key: 'unverified', label: 'Unverified', align: 'center' },
     { key: 'disabled', label: 'Disabled', align: 'center' },
   ];
 
   return (
-    <div className="neu-obsidian-canvas rounded-2xl p-5 sm:p-6 space-y-6">
+    <div className="neu-obsidian-canvas rounded-2xl p-4 sm:p-5 space-y-4">
       {/* Header Row */}
-      <div className="flex flex-wrap items-start justify-between gap-4 border-b border-slate-800/80 pb-4">
+      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800/80 pb-3">
         <div>
           <div className="flex items-center gap-2 text-xs font-medium text-cyan-400">
             <Server className="h-3.5 w-3.5" />
-            <span>NOC Operations Command · Multi-POP Matrix</span>
+            <span>NOC Operations Command · POP / Area Matrix</span>
           </div>
-          <h2 className="mt-1 font-display text-2xl font-bold tracking-tight text-slate-100">
-            POP &amp; Zone Summary Matrix
+          <h2 className="mt-0.5 font-display text-xl font-bold tracking-tight text-slate-100">
+            POP &amp; Area Summary List
           </h2>
-          <p className="mt-1 text-sm text-slate-400">
-            Click any POP/Area name or glowing status badge to drill directly into the Subscriber Directory pre-filtered for that exact segment.
-          </p>
         </div>
 
         <button
@@ -389,23 +365,23 @@ export const PopZoneSummaryMatrix: React.FC<PopZoneSummaryMatrixProps> = ({
           className="glass-noc-btn inline-flex items-center gap-2 whitespace-nowrap shrink-0 rounded-xl px-4 py-2 text-xs font-semibold text-cyan-300"
         >
           <Users className="h-3.5 w-3.5" />
-          <span>Open Subscriber Directory</span>
+          <span>Open User List</span>
           <ChevronRight className="h-3.5 w-3.5" />
         </button>
       </div>
 
       {/* Top KPI Ribbon — 5 Frosted Glass Summary Cards */}
-      <div className="grid grid-cols-2 gap-3.5 lg:grid-cols-5">
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
         <button
           type="button"
           onClick={() => onDrillDown({ statusFilter: 'all', sourceLabel: 'All POPs' })}
-          className="glass-noc-card rounded-xl p-4 text-left"
+          className="glass-noc-card rounded-xl p-3.5 text-left"
         >
           <div className="text-[11px] font-medium text-slate-400">Grand Total Subscribers</div>
-          <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-slate-100">
+          <div className="mt-1 font-mono text-xl font-bold tabular-nums text-slate-100">
             {grandTotals.total.toLocaleString()}
           </div>
-          <div className="mt-1 text-[11px] text-slate-500">
+          <div className="mt-0.5 text-[11px] text-slate-500">
             Across {allRows.length} POP / Area zones
           </div>
         </button>
@@ -413,19 +389,16 @@ export const PopZoneSummaryMatrix: React.FC<PopZoneSummaryMatrixProps> = ({
         <button
           type="button"
           onClick={() => onDrillDown({ statusFilter: 'online', sourceLabel: 'All POPs' })}
-          className="glass-noc-card rounded-xl p-4 text-left"
+          className="glass-noc-card rounded-xl p-3.5 text-left"
         >
           <div className="flex items-center justify-between text-[11px] font-medium text-cyan-300">
             <span>Live Online Sessions</span>
-            <span className="relative flex h-2 w-2">
-              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-cyan-400 opacity-75" />
-              <span className="relative inline-flex h-2 w-2 rounded-full bg-cyan-300" />
-            </span>
+            <span className="h-2 w-2 rounded-full bg-cyan-400" />
           </div>
-          <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-cyan-300">
+          <div className="mt-1 font-mono text-xl font-bold tabular-nums text-cyan-300">
             {grandTotals.online.toLocaleString()}
           </div>
-          <div className="mt-1 font-mono text-[11px] tabular-nums text-slate-400">
+          <div className="mt-0.5 font-mono text-[11px] tabular-nums text-slate-400">
             {grandTotals.total > 0
               ? `${Math.round((grandTotals.online / grandTotals.total) * 100)}% PPPoE active`
               : '0% online'}
@@ -435,27 +408,27 @@ export const PopZoneSummaryMatrix: React.FC<PopZoneSummaryMatrixProps> = ({
         <button
           type="button"
           onClick={() => onDrillDown({ statusFilter: 'ok', sourceLabel: 'All POPs' })}
-          className="glass-noc-card rounded-xl p-4 text-left"
+          className="glass-noc-card rounded-xl p-3.5 text-left"
         >
-          <div className="text-[11px] font-medium text-emerald-300">Active / OK Accounts</div>
-          <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-emerald-400">
+          <div className="text-[11px] font-medium text-emerald-300">_ OK _ Active Accounts</div>
+          <div className="mt-1 font-mono text-xl font-bold tabular-nums text-emerald-400">
             {grandTotals.okActive.toLocaleString()}
           </div>
-          <div className="mt-1 text-[11px] text-slate-400">
-            Zero dues · Healthy billing status
+          <div className="mt-0.5 text-[11px] text-slate-400">
+            Zero dues · Healthy billing
           </div>
         </button>
 
         <button
           type="button"
           onClick={() => onDrillDown({ statusFilter: 'unpaid', sourceLabel: 'All POPs' })}
-          className="glass-noc-card rounded-xl p-4 text-left"
+          className="glass-noc-card rounded-xl p-3.5 text-left"
         >
           <div className="text-[11px] font-medium text-amber-300">Unpaid Dues</div>
-          <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-amber-300">
+          <div className="mt-1 font-mono text-xl font-bold tabular-nums text-amber-300">
             {grandTotals.unpaid.toLocaleString()}
           </div>
-          <div className="mt-1 font-mono text-[11px] tabular-nums text-amber-400/80">
+          <div className="mt-0.5 font-mono text-[11px] tabular-nums text-amber-400/80">
             ৳{grandTotals.totalDueBdt.toLocaleString()} outstanding
           </div>
         </button>
@@ -463,133 +436,164 @@ export const PopZoneSummaryMatrix: React.FC<PopZoneSummaryMatrixProps> = ({
         <button
           type="button"
           onClick={() => onDrillDown({ statusFilter: 'locked', sourceLabel: 'All POPs' })}
-          className="glass-noc-card col-span-2 rounded-xl p-4 text-left lg:col-span-1"
+          className="glass-noc-card col-span-2 rounded-xl p-3.5 text-left lg:col-span-1"
         >
           <div className="text-[11px] font-medium text-rose-300">Expired &amp; Locked</div>
-          <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-rose-400">
+          <div className="mt-1 font-mono text-xl font-bold tabular-nums text-rose-400">
             {(grandTotals.expired + grandTotals.locked).toLocaleString()}
           </div>
-          <div className="mt-1 font-mono text-[11px] tabular-nums text-slate-400">
+          <div className="mt-0.5 font-mono text-[11px] tabular-nums text-slate-400">
             {grandTotals.expired} Expired · {grandTotals.locked} Locked
           </div>
         </button>
       </div>
 
-      {/* Universal Multi-Format Export Toolbar */}
-      <EnterpriseExportBar
-        fileNamePrefix="pop_zone_summary_matrix"
-        reportTitle="POP & Zone Summary Matrix"
-        companyName={companyName}
-        columns={exportColumns}
-        selectedRows={selectedRows}
-        filteredRows={filteredRows}
-        allRows={allRows}
-        buildSummary={buildExportSummary}
-        buildTotalsRow={buildTotalsRow}
-        onNotify={onNotify}
-      />
-
-      {/* Smart Controls: Recessed Neumorphic Search + Quick Filter Pills */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="neu-obsidian-well flex min-w-[260px] flex-1 max-w-md items-center gap-2.5 rounded-xl px-3.5 py-2">
-          <Search className="h-4 w-4 text-slate-500 shrink-0" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Filter POP name, zone, core router, or duty engineer..."
-            className="w-full bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+      {/* Spreadsheet Container: Centered Company Name + Copy/Excel/CSV/PDF + Search + Row & Column Grid */}
+      <div className="glass-sheet-frame overflow-hidden">
+        <div className="border-b border-slate-800/80 px-4 pt-3.5 pb-3 space-y-2.5">
+          {/* Centered Company Title + Compact Export Buttons */}
+          <EnterpriseExportBar
+            layout="sheet"
+            fileNamePrefix="pop_zone_summary_matrix"
+            reportTitle="POP & Zone Summary Matrix"
+            companyName={companyName}
+            columns={exportColumns}
+            selectedRows={selectedRows}
+            filteredRows={filteredRows}
+            allRows={allRows}
+            buildSummary={buildExportSummary}
+            buildTotalsRow={buildTotalsRow}
+            onNotify={onNotify}
           />
-          {searchQuery && (
-            <button
-              type="button"
-              onClick={() => setSearchQuery('')}
-              className="text-[11px] text-slate-400 hover:text-slate-200"
-            >
-              Clear
-            </button>
-          )}
+
+          {/* Filter Strip (Left) + Inline Search: Input (Right) */}
+          <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+            <div className="neu-obsidian-well inline-flex flex-wrap items-center gap-1 rounded-lg p-0.5 text-[11.5px]">
+              <button
+                type="button"
+                onClick={() => setQuickFilter('all')}
+                className={`whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 font-medium transition-colors ${
+                  quickFilter === 'all'
+                    ? 'bg-cyan-500/25 text-cyan-200'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                All POPs ({allRows.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuickFilter('fttx')}
+                className={`whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 font-medium transition-colors ${
+                  quickFilter === 'fttx'
+                    ? 'bg-emerald-500/25 text-emerald-200'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                FTTx Zones ({allRows.filter((r) => r.isFttx).length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setQuickFilter('high-unpaid')}
+                className={`inline-flex items-center gap-1 whitespace-nowrap shrink-0 rounded-md px-2.5 py-1 font-medium transition-colors ${
+                  quickFilter === 'high-unpaid'
+                    ? 'bg-amber-500/25 text-amber-200'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                <AlertTriangle className="h-3 w-3 text-amber-400" />
+                <span>High Unpaid ({allRows.filter((r) => r.highUnpaidAlert).length})</span>
+              </button>
+            </div>
+
+            <div className="flex items-center gap-2 ml-auto">
+              <label
+                htmlFor="pop-matrix-search"
+                className="text-xs font-semibold text-slate-300 whitespace-nowrap"
+              >
+                Search:
+              </label>
+              <div className="neu-obsidian-well flex w-56 sm:w-64 items-center gap-1.5 rounded-md px-2.5 py-1.5">
+                <Search className="h-3.5 w-3.5 text-slate-500 shrink-0" />
+                <input
+                  id="pop-matrix-search"
+                  type="text"
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  placeholder="POP, area, router..."
+                  className="w-full bg-transparent text-xs text-slate-100 placeholder:text-slate-500 focus:outline-none"
+                />
+                {searchQuery && (
+                  <button
+                    type="button"
+                    onClick={() => setSearchQuery('')}
+                    className="text-[10.5px] text-slate-400 hover:text-slate-200"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+            </div>
+          </div>
         </div>
 
-        <div className="neu-obsidian-well inline-flex flex-wrap items-center gap-1 rounded-xl p-1 text-xs">
-          <button
-            type="button"
-            onClick={() => setQuickFilter('all')}
-            className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 font-medium transition-colors ${
-              quickFilter === 'all'
-                ? 'bg-cyan-500/20 text-cyan-200'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            All POPs ({allRows.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setQuickFilter('fttx')}
-            className={`whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 font-medium transition-colors ${
-              quickFilter === 'fttx'
-                ? 'bg-emerald-500/20 text-emerald-200'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            FTTx Zones ({allRows.filter((r) => r.isFttx).length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setQuickFilter('high-unpaid')}
-            className={`inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg px-3 py-1.5 font-medium transition-colors ${
-              quickFilter === 'high-unpaid'
-                ? 'bg-amber-500/20 text-amber-200'
-                : 'text-slate-400 hover:text-slate-200'
-            }`}
-          >
-            <AlertTriangle className="h-3.5 w-3.5 text-amber-400" />
-            <span>High Unpaid Alert ({allRows.filter((r) => r.highUnpaidAlert).length})</span>
-          </button>
-        </div>
-      </div>
-
-      {/* Interactive POP Matrix Table inside Neumorphic Elevated Frame */}
-      <div className="neu-obsidian-frame overflow-hidden rounded-2xl">
-        <div className="max-h-[620px] overflow-auto">
-          <table className="w-full min-w-[1260px] border-collapse text-left text-xs">
-            <thead className="glass-noc-thead sticky top-0 z-20 text-[11px] font-semibold text-slate-300">
+        {/* Crisp Vertical & Horizontal Bordered Row/Column Matrix Table */}
+        <div className="max-h-[640px] overflow-auto">
+          <table className="glass-sheet-table min-w-[1260px] text-left">
+            <thead className="sticky top-0 z-20">
               <tr>
-                <th className="w-10 px-3 py-3.5 text-center">
+                <th className="w-9 text-center">
                   <input
                     type="checkbox"
                     checked={allVisibleSelected}
                     onChange={toggleSelectAllVisible}
                     aria-label="Select all visible POPs"
-                    className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-cyan-400"
+                    className="h-3.5 w-3.5 rounded border-slate-300 bg-slate-900 accent-cyan-300"
                   />
                 </th>
-                <th className="w-9 px-1 py-3.5 text-center text-slate-500">+</th>
-                {headerCols.map((col) => (
+
+                {/* POP/AREA Column */}
+                <th className="min-w-[230px] text-center">
+                  <button
+                    type="button"
+                    onClick={() => toggleSort('popName')}
+                    className="inline-flex w-full items-center justify-between gap-1.5 text-white hover:text-cyan-100"
+                  >
+                    <span className="mx-auto">POP/AREA</span>
+                    <ArrowUpDown className={`h-3 w-3 shrink-0 ${sortKey === 'popName' ? 'opacity-100 text-cyan-200' : 'opacity-65'}`} />
+                  </button>
+                </th>
+
+                {/* Expand + Column directly beside POP/AREA */}
+                <th className="w-9 text-center">
+                  <span className="sr-only">Expand</span>
+                  <ArrowUpDown className="mx-auto h-3 w-3 opacity-55" />
+                </th>
+
+                {numericHeaderCols.map((col) => (
                   <th
                     key={col.key}
-                    className={`px-2.5 py-3.5 whitespace-nowrap ${
-                      col.align === 'center' ? 'text-center' : 'text-left'
-                    }`}
+                    className="text-center whitespace-nowrap"
                   >
                     <button
                       type="button"
                       onClick={() => toggleSort(col.key)}
-                      className={`inline-flex items-center gap-1 transition-colors hover:text-cyan-300 ${
-                        sortKey === col.key ? 'text-cyan-300' : 'text-slate-300'
-                      }`}
+                      className="inline-flex w-full items-center justify-between gap-1 text-white hover:text-cyan-100"
                     >
-                      <span>{col.label}</span>
-                      <ArrowUpDown className="h-3 w-3 opacity-65" />
+                      <span className="mx-auto">{col.label}</span>
+                      <ArrowUpDown
+                        className={`h-3 w-3 shrink-0 ${
+                          sortKey === col.key ? 'opacity-100 text-cyan-200' : 'opacity-60'
+                        }`}
+                      />
                     </button>
                   </th>
                 ))}
               </tr>
             </thead>
 
-            <tbody className="divide-y divide-slate-800/70">
+            <tbody>
               {filteredRows.length === 0 ? (
-                <tr>
+                <tr className="glass-sheet-row">
                   <td colSpan={16} className="px-6 py-12 text-center">
                     <div className="text-sm font-medium text-slate-300">
                       No POPs match your current filter criteria.
@@ -613,13 +617,9 @@ export const PopZoneSummaryMatrix: React.FC<PopZoneSummaryMatrixProps> = ({
                   return (
                     <React.Fragment key={row.popId}>
                       <tr
-                        className={`transition-colors ${
-                          isChecked
-                            ? 'bg-cyan-500/[0.08]'
-                            : 'hover:bg-slate-800/35'
-                        }`}
+                        className={`glass-sheet-row ${isChecked ? 'glass-sheet-row-selected' : ''}`}
                       >
-                        <td className="px-3 py-3 text-center">
+                        <td className="text-center">
                           <input
                             type="checkbox"
                             checked={isChecked}
@@ -628,137 +628,160 @@ export const PopZoneSummaryMatrix: React.FC<PopZoneSummaryMatrixProps> = ({
                             className="h-3.5 w-3.5 rounded border-slate-600 bg-slate-900 accent-cyan-400"
                           />
                         </td>
-                        <td className="px-1 py-3 text-center">
-                          <button
-                            type="button"
-                            onClick={() => toggleExpand(row.popId)}
-                            title="Toggle POP router/OLT health & zone lead preview"
-                            className="glass-noc-btn inline-flex h-6 w-6 items-center justify-center rounded-md text-slate-300 hover:text-cyan-300"
-                          >
-                            {isExpanded ? <Minus className="h-3.5 w-3.5" /> : <Plus className="h-3.5 w-3.5" />}
-                          </button>
-                        </td>
 
-                        {/* POP / Area Name */}
-                        <td className="px-2.5 py-3">
+                        {/* POP/AREA Clickable Underlined Link */}
+                        <td className="whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => triggerDrill(row, 'all')}
-                            className="group text-left"
+                            title={`${row.popName} — ${row.zone}, ${row.city} (${row.code})`}
+                            className="text-left font-medium text-sky-300 underline decoration-sky-400/70 underline-offset-2 hover:text-cyan-200 cursor-pointer"
                           >
-                            <div className="flex items-center gap-2 font-semibold text-slate-100 group-hover:text-cyan-300">
-                              <span>{row.popName}</span>
-                              {row.highUnpaidAlert && (
-                                <span className="rounded-full border border-amber-400/35 bg-amber-500/15 px-2 py-0.5 text-[10px] font-medium text-amber-300">
-                                  Due Alert
-                                </span>
-                              )}
-                            </div>
-                            <div className="mt-0.5 text-[11px] text-slate-400">
-                              {row.zone} · {row.city} · <span className="font-mono text-slate-500">{row.code}</span>
-                            </div>
+                            {row.popName}
+                          </button>
+                          {row.highUnpaidAlert && (
+                            <span
+                              title="High unpaid ratio alert"
+                              className="ml-2 font-mono text-[10px] font-semibold text-amber-400"
+                            >
+                              [Due Alert]
+                            </span>
+                          )}
+                        </td>
+
+                        {/* Square Blue/Cyan + / - Expand Button */}
+                        <td className="text-center">
+                          <button
+                            type="button"
+                            data-open={isExpanded ? 'true' : 'false'}
+                            onClick={() => toggleExpand(row.popId)}
+                            title="Toggle POP router/OLT health & zone lead details"
+                            className="glass-sheet-plus-btn cursor-pointer"
+                          >
+                            {isExpanded ? <Minus className="h-3 w-3 stroke-[3]" /> : <Plus className="h-3 w-3 stroke-[3]" />}
                           </button>
                         </td>
 
                         {/* Bill Cycle */}
-                        <td className="px-2.5 py-3 whitespace-nowrap font-mono text-[11px] text-slate-300">
+                        <td className="whitespace-nowrap text-center font-mono text-[11px] text-slate-300">
                           {row.billCycleLabel}
                         </td>
 
-                        {/* Interactive Status Counter Badges */}
-                        <td className="px-2 py-3 text-center">
-                          <CounterPill
+                        {/* Total */}
+                        <td>
+                          <SheetMetricLink
                             count={row.total}
-                            tone="neutral"
+                            variant="plain"
                             title={`Inspect all ${row.total} subscribers in ${row.popName}`}
                             onClick={() => triggerDrill(row, 'all')}
                           />
                         </td>
-                        <td className="px-2 py-3 text-center">
-                          <CounterPill
+
+                        {/* _ OK _ */}
+                        <td>
+                          <SheetMetricLink
                             count={row.okActive}
-                            tone="emerald"
+                            variant="link"
                             title={`Inspect ${row.okActive} OK (Active) subscribers in ${row.popName}`}
                             onClick={() => triggerDrill(row, 'ok')}
                           />
                         </td>
-                        <td className="px-2 py-3 text-center">
-                          <CounterPill
+
+                        {/* Online */}
+                        <td>
+                          <SheetMetricLink
                             count={row.online}
-                            tone="cyan"
-                            pulse
+                            variant="plain"
                             title={`Inspect ${row.online} Live Online PPPoE sessions in ${row.popName}`}
                             onClick={() => triggerDrill(row, 'online')}
                           />
                         </td>
-                        <td className="px-2 py-3 text-center">
-                          <CounterPill
+
+                        {/* Unpaid */}
+                        <td>
+                          <SheetMetricLink
                             count={row.unpaid}
-                            tone="amber"
+                            variant="amber"
                             title={`Inspect ${row.unpaid} Unpaid subscribers in ${row.popName}`}
                             onClick={() => triggerDrill(row, 'unpaid')}
                           />
                         </td>
-                        <td className="px-2 py-3 text-center">
-                          <CounterPill
+
+                        {/* Expired */}
+                        <td>
+                          <SheetMetricLink
                             count={row.expired}
-                            tone="rose"
+                            variant="rose"
                             title={`Inspect ${row.expired} Expired subscribers in ${row.popName}`}
                             onClick={() => triggerDrill(row, 'expired')}
                           />
                         </td>
-                        <td className="px-2 py-3 text-center">
-                          <CounterPill
+
+                        {/* Expired (unlocked) */}
+                        <td>
+                          <SheetMetricLink
                             count={row.expiredUnlocked}
-                            tone="violet"
+                            variant="link"
                             title={`Inspect ${row.expiredUnlocked} Expired (Unlocked) subscribers in ${row.popName}`}
                             onClick={() => triggerDrill(row, 'expired-unlocked')}
                           />
                         </td>
-                        <td className="px-2 py-3 text-center">
-                          <CounterPill
+
+                        {/* FREE */}
+                        <td>
+                          <SheetMetricLink
                             count={row.free}
-                            tone="sky"
+                            variant="link"
                             title={`Inspect ${row.free} Free subscribers in ${row.popName}`}
                             onClick={() => triggerDrill(row, 'free')}
                           />
                         </td>
-                        <td className="px-2 py-3 text-center">
-                          <CounterPill
+
+                        {/* Locked (underlined like reference screenshot) */}
+                        <td>
+                          <SheetMetricLink
                             count={row.locked}
-                            tone="rose"
+                            variant="underline"
                             title={`Inspect ${row.locked} Locked subscribers in ${row.popName}`}
                             onClick={() => triggerDrill(row, 'locked')}
                           />
                         </td>
-                        <td className="px-2 py-3 text-center">
-                          <CounterPill
+
+                        {/* NO NID Blocked */}
+                        <td>
+                          <SheetMetricLink
                             count={row.noNidBlocked}
-                            tone="amber"
+                            variant="amber"
                             title={`Inspect ${row.noNidBlocked} No-NID Blocked subscribers in ${row.popName}`}
                             onClick={() => triggerDrill(row, 'no-nid')}
                           />
                         </td>
-                        <td className="px-2 py-3 text-center">
-                          <CounterPill
+
+                        {/* Grace */}
+                        <td>
+                          <SheetMetricLink
                             count={row.grace}
-                            tone="violet"
+                            variant="link"
                             title={`Inspect ${row.grace} Grace period subscribers in ${row.popName}`}
                             onClick={() => triggerDrill(row, 'grace')}
                           />
                         </td>
-                        <td className="px-2 py-3 text-center">
-                          <CounterPill
+
+                        {/* Unverified */}
+                        <td>
+                          <SheetMetricLink
                             count={row.unverified}
-                            tone="slate"
+                            variant="link"
                             title={`Inspect ${row.unverified} Unverified subscribers in ${row.popName}`}
                             onClick={() => triggerDrill(row, 'unverified')}
                           />
                         </td>
-                        <td className="px-2 py-3 text-center">
-                          <CounterPill
+
+                        {/* Disabled */}
+                        <td>
+                          <SheetMetricLink
                             count={row.disabled}
-                            tone="slate"
+                            variant="link"
                             title={`Inspect ${row.disabled} Disabled subscribers in ${row.popName}`}
                             onClick={() => triggerDrill(row, 'disabled')}
                           />
@@ -767,9 +790,9 @@ export const PopZoneSummaryMatrix: React.FC<PopZoneSummaryMatrixProps> = ({
 
                       {/* Expandable POP Router/OLT Health & Zone Lead Quick-Preview Drawer */}
                       {isExpanded && (
-                        <tr className="bg-[#060a14]/90">
-                          <td colSpan={16} className="px-5 py-4">
-                            <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+                        <tr className="bg-[#060b16]/95">
+                          <td colSpan={16} className="!p-4">
+                            <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-3">
                               {/* Router & Power Health */}
                               <div className="glass-noc-card rounded-xl p-3.5 space-y-2">
                                 <div className="flex items-center justify-between text-xs font-semibold text-slate-200">
@@ -850,7 +873,7 @@ export const PopZoneSummaryMatrix: React.FC<PopZoneSummaryMatrixProps> = ({
                                     {row.zoneLeadName} · <span className="font-mono text-slate-400">{row.zoneLeadPhone}</span>
                                   </div>
                                   <div className="font-mono text-[11px] text-amber-300">
-                                    Pending Zone Dues: ৳{row.totalDueBdt.toLocaleString()}
+                                    Zone: {row.zone} ({row.city}) · Pending Dues: ৳{row.totalDueBdt.toLocaleString()}
                                   </div>
                                 </div>
 
@@ -883,24 +906,24 @@ export const PopZoneSummaryMatrix: React.FC<PopZoneSummaryMatrixProps> = ({
 
             {/* Sticky Grand Total Footer */}
             {filteredRows.length > 0 && (
-              <tfoot className="border-t border-cyan-500/25 bg-[#0b1326]/95 font-mono text-xs font-bold tabular-nums text-slate-100">
+              <tfoot className="font-mono text-xs tabular-nums text-slate-100">
                 <tr>
-                  <td colSpan={3} className="px-3 py-3 text-left font-sans">
+                  <td colSpan={3} className="text-left font-sans text-cyan-200">
                     Grand Total ({filteredRows.length} POPs)
                   </td>
-                  <td className="px-2.5 py-3 text-slate-400">All Cycles</td>
-                  <td className="px-2 py-3 text-center text-slate-100">{visibleTotals.total}</td>
-                  <td className="px-2 py-3 text-center text-emerald-300">{visibleTotals.okActive}</td>
-                  <td className="px-2 py-3 text-center text-cyan-300">{visibleTotals.online}</td>
-                  <td className="px-2 py-3 text-center text-amber-300">{visibleTotals.unpaid}</td>
-                  <td className="px-2 py-3 text-center text-rose-300">{visibleTotals.expired}</td>
-                  <td className="px-2 py-3 text-center text-violet-300">{visibleTotals.expiredUnlocked}</td>
-                  <td className="px-2 py-3 text-center text-sky-300">{visibleTotals.free}</td>
-                  <td className="px-2 py-3 text-center text-rose-300">{visibleTotals.locked}</td>
-                  <td className="px-2 py-3 text-center text-amber-300">{visibleTotals.noNidBlocked}</td>
-                  <td className="px-2 py-3 text-center text-violet-300">{visibleTotals.grace}</td>
-                  <td className="px-2 py-3 text-center text-slate-300">{visibleTotals.unverified}</td>
-                  <td className="px-2 py-3 text-center text-slate-400">{visibleTotals.disabled}</td>
+                  <td className="text-center text-slate-400">All</td>
+                  <td className="text-right text-slate-100">{visibleTotals.total}</td>
+                  <td className="text-right text-emerald-300">{visibleTotals.okActive}</td>
+                  <td className="text-right text-cyan-300">{visibleTotals.online}</td>
+                  <td className="text-right text-amber-300">{visibleTotals.unpaid}</td>
+                  <td className="text-right text-rose-300">{visibleTotals.expired}</td>
+                  <td className="text-right text-violet-300">{visibleTotals.expiredUnlocked}</td>
+                  <td className="text-right text-sky-300">{visibleTotals.free}</td>
+                  <td className="text-right text-rose-300 underline decoration-rose-400/70 underline-offset-2">{visibleTotals.locked}</td>
+                  <td className="text-right text-amber-300">{visibleTotals.noNidBlocked}</td>
+                  <td className="text-right text-violet-300">{visibleTotals.grace}</td>
+                  <td className="text-right text-slate-300">{visibleTotals.unverified}</td>
+                  <td className="text-right text-slate-400">{visibleTotals.disabled}</td>
                 </tr>
               </tfoot>
             )}

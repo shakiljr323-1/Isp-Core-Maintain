@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import {
   Activity,
   Calculator,
+  ClipboardCheck,
+  CloudUpload,
   Navigation,
   Power,
   Radar,
@@ -13,8 +15,13 @@ import {
   Wrench,
 } from 'lucide-react';
 import { ispApi, oltEmsApi } from '../../api/client';
+import { useLanguage } from '../../contexts/LanguageContext';
+import { enqueueFieldOfflineAction } from '../../hooks/useOfflineSyncQueue';
 import { usePWAInstall } from '../../hooks/usePWAInstall';
 import { FieldAsset, OnuDisconnectReason, Subscriber, WorkspaceData } from '../../types';
+import { CashCollectionRoutePanel } from '../CashCollectionRoutePanel';
+import { CpeAssetWarrantyPanel } from '../CpeAssetWarrantyPanel';
+import { FieldJobProofPanel } from '../FieldJobProofPanel';
 import { FieldOpticalCalculatorsSuite } from '../FieldOpticalCalculatorsSuite';
 import { disconnectReasonTone, OnuRadarDrawer } from '../OnuRadarDrawer';
 import { OpticalMeter } from '../OpticalMeter';
@@ -62,8 +69,9 @@ export const EngineerPortal: React.FC<EngineerPortalProps> = ({
   const speedTests = data.speedTests || [];
   const fieldAssets = data.fieldAssets || [];
 
+  const { t } = useLanguage();
   const { canPromptNative, isInstalled, isIOS, promptInstall } = usePWAInstall();
-  const [engrView, setEngrView] = useState<'console' | 'calculators'>('console');
+  const [engrView, setEngrView] = useState<'console' | 'job-proof' | 'calculators'>('console');
   const [healthFilter, setHealthFilter] = useState<'All' | 'Optimal' | 'Weak Signal' | 'LOS / Critical'>('All');
   const [pollingSubId, setPollingSubId] = useState<string | null>(null);
   const [pollingOltId, setPollingOltId] = useState<string | null>(null);
@@ -229,6 +237,18 @@ export const EngineerPortal: React.FC<EngineerPortalProps> = ({
           </button>
           <button
             type="button"
+            onClick={() => setEngrView('job-proof')}
+            className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
+              engrView === 'job-proof'
+                ? 'border border-amber-500/40 bg-amber-500/15 text-amber-200'
+                : 'text-slate-400 hover:text-slate-100'
+            }`}
+          >
+            <ClipboardCheck className="h-3.5 w-3.5" />
+            <span>{t('eng.proofTab')}</span>
+          </button>
+          <button
+            type="button"
             onClick={() => setEngrView('calculators')}
             className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
               engrView === 'calculators'
@@ -242,6 +262,22 @@ export const EngineerPortal: React.FC<EngineerPortalProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              const targetSub = subscribers[0]?.userId || 'FC-1001';
+              enqueueFieldOfflineAction({
+                kind: 'Fiber Cut Update',
+                targetRef: targetSub,
+                detail: 'Field splice inspection logged in local queue (auto-replays online).',
+              });
+              onNotify(`Queued field inspection for ${targetSub} — check Offline Queue widget.`);
+            }}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/35 bg-cyan-500/10 px-3 py-1.5 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/20 whitespace-nowrap"
+          >
+            <CloudUpload className="h-3.5 w-3.5" />
+            <span>Queue Field Update</span>
+          </button>
           <button
             type="button"
             disabled={syncingDescs}
@@ -266,6 +302,16 @@ export const EngineerPortal: React.FC<EngineerPortalProps> = ({
 
       {engrView === 'calculators' ? (
         <FieldOpticalCalculatorsSuite />
+      ) : engrView === 'job-proof' ? (
+        <FieldJobProofPanel
+          token={token}
+          subscribers={subscribers}
+          tickets={data.tickets || []}
+          inventory={data.inventoryItems || []}
+          onRefresh={onRefresh}
+          onNotify={onNotify}
+          onOpenAuth={onOpenAuth}
+        />
       ) : (
         <>
           <UnconfiguredOnuBanner
@@ -498,6 +544,19 @@ export const EngineerPortal: React.FC<EngineerPortalProps> = ({
           </table>
         </div>
       </div>
+
+      <CashCollectionRoutePanel
+        token={token || null}
+        subscribers={subscribers}
+        canVerifySettlement={false}
+        onRefresh={onRefresh}
+        onNotify={onNotify}
+      />
+      <CpeAssetWarrantyPanel
+        token={token || null}
+        subscribers={subscribers}
+        onNotify={onNotify}
+      />
         </>
       )}
 

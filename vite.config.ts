@@ -77,11 +77,28 @@ export default defineConfig(() => {
                 },
               },
             },
+            {
+              urlPattern: ({url}) =>
+                url.pathname.startsWith('/api/public/') ||
+                url.pathname === '/api/iig/access-policy' ||
+                url.pathname === '/api/iig-portal/directory' ||
+                url.pathname === '/api/status/public',
+              handler: 'StaleWhileRevalidate',
+              options: {
+                cacheName: 'public-api-instant-cache',
+                expiration: {
+                  maxEntries: 40,
+                  maxAgeSeconds: 60 * 10,
+                },
+                cacheableResponse: {
+                  statuses: [200],
+                },
+              },
+            },
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like

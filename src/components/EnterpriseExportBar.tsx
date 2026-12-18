@@ -29,6 +29,8 @@ interface EnterpriseExportBarProps<T> {
   buildSummary: (rows: T[]) => Array<{ label: string; value: string | number }>;
   buildTotalsRow?: (rows: T[]) => Array<string | number>;
   onNotify?: (msg: string) => void;
+  layout?: 'default' | 'sheet';
+  subtitle?: string;
 }
 
 export function EnterpriseExportBar<T>({
@@ -42,6 +44,8 @@ export function EnterpriseExportBar<T>({
   buildSummary,
   buildTotalsRow,
   onNotify,
+  layout = 'default',
+  subtitle,
 }: EnterpriseExportBarProps<T>) {
   const [scope, setScope] = useState<ExportScopeMode>('filtered');
   const [copied, setCopied] = useState(false);
@@ -107,6 +111,105 @@ export function EnterpriseExportBar<T>({
       setBusyFormat(null);
     }
   };
+
+  if (layout === 'sheet') {
+    return (
+      <div className="flex flex-col items-center justify-center gap-2 pt-1 pb-1 text-center">
+        <div>
+          <h3 className="font-display text-base sm:text-lg font-bold tracking-tight text-emerald-400">
+            {companyName}
+          </h3>
+          {subtitle && (
+            <p className="text-[11px] text-slate-400 mt-0.5">{subtitle}</p>
+          )}
+        </div>
+
+        <div className="flex flex-wrap items-center justify-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => handleAction('copy')}
+            disabled={busyFormat !== null}
+            className="glass-sheet-export-btn inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+          >
+            {copied ? <Check className="h-3 w-3 text-emerald-400" /> : <Copy className="h-3 w-3 text-cyan-400" />}
+            <span>{copied ? 'Copied' : 'Copy'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleAction('xlsx')}
+            disabled={busyFormat !== null}
+            className="glass-sheet-export-btn inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+          >
+            <FileSpreadsheet className="h-3 w-3 text-emerald-400" />
+            <span>{busyFormat === 'xlsx' ? 'Building...' : 'Excel'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleAction('csv')}
+            disabled={busyFormat !== null}
+            className="glass-sheet-export-btn inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+          >
+            <FileText className="h-3 w-3 text-amber-400" />
+            <span>CSV</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleAction('pdf')}
+            disabled={busyFormat !== null}
+            className="glass-sheet-export-btn inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+          >
+            <Printer className="h-3 w-3 text-rose-400" />
+            <span>{busyFormat === 'pdf' ? 'Rendering...' : 'PDF'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => handleAction('docx')}
+            disabled={busyFormat !== null}
+            className="glass-sheet-export-btn inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 disabled:opacity-50"
+          >
+            <FileType2 className="h-3 w-3 text-sky-400" />
+            <span>{busyFormat === 'docx' ? 'Building...' : 'Word'}</span>
+          </button>
+
+          {selectedRows.length > 0 && (
+            <div className="neu-obsidian-well ml-1 inline-flex items-center rounded-md p-0.5 text-[10.5px]">
+              <button
+                type="button"
+                onClick={() => setScope('selected')}
+                className={`rounded px-2 py-0.5 font-medium transition-colors ${
+                  effectiveScope === 'selected' ? 'bg-cyan-500/25 text-cyan-200' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Selected ({selectedRows.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setScope('filtered')}
+                className={`rounded px-2 py-0.5 font-medium transition-colors ${
+                  effectiveScope === 'filtered' ? 'bg-cyan-500/25 text-cyan-200' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Filtered ({filteredRows.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setScope('all')}
+                className={`rounded px-2 py-0.5 font-medium transition-colors ${
+                  effectiveScope === 'all' ? 'bg-cyan-500/25 text-cyan-200' : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                All ({allRows.length})
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="glass-noc-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-4 py-2.5">

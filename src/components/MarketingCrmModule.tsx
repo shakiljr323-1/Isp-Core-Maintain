@@ -27,6 +27,7 @@ import {
   Route,
   Search,
   Send,
+  Tag,
   Trash2,
   TrendingUp,
   Upload,
@@ -45,12 +46,13 @@ import {
   WorkspaceData,
 } from '../types';
 import { DHAKA_DEFAULT_CENTER, haversineMeters } from '../utils/geo';
+import { MarketingPromoCommissionPanel } from './MarketingPromoCommissionPanel';
 import { MarketingRouteMap } from './MarketingRouteMap';
 import { MiniGpsMapPicker } from './MiniGpsMapPicker';
 
 Chart.register(BarController, BarElement, CategoryScale, LinearScale, Tooltip, Legend);
 
-export type MarketingSubTab = 'routes' | 'leads' | 'sms' | 'analytics';
+export type MarketingSubTab = 'routes' | 'leads' | 'sms' | 'analytics' | 'promos';
 
 interface MarketingCrmModuleProps {
   initialTab?: MarketingSubTab;
@@ -992,6 +994,7 @@ export const MarketingCrmModule: React.FC<MarketingCrmModuleProps> = ({
               { key: 'leads', label: 'Leads & CSV Upload', icon: Phone },
               { key: 'sms', label: 'Month-End Bulk SMS', icon: Send },
               { key: 'analytics', label: 'Funnel & Leaderboard', icon: BarChart3 },
+              { key: 'promos', label: 'Promos & Commissions', icon: Tag },
             ] as const
           ).map((t) => {
             const Icon = t.icon;
@@ -2121,6 +2124,15 @@ export const MarketingCrmModule: React.FC<MarketingCrmModuleProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {activeTab === 'promos' && (
+        <MarketingPromoCommissionPanel
+          token={token}
+          leaderboard={analytics.leaderboard}
+          isSupervisor={isSupervisor}
+          onNotify={onNotify}
+        />
       )}
 
       {/* BULK EXCEL / CSV UPLOAD MODAL */}

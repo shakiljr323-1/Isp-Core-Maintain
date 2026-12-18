@@ -1,8 +1,11 @@
 import React, { useState } from 'react';
-import { Activity, CreditCard, Film, LayoutDashboard, LifeBuoy, MapPin, Receipt, RefreshCw, Wifi, Zap } from 'lucide-react';
+import { Activity, CreditCard, Film, Languages, LayoutDashboard, LifeBuoy, MapPin, Receipt, RefreshCw, Tv, Wifi, Zap } from 'lucide-react';
 import { ispApi } from '../../api/client';
+import { useLanguage } from '../../contexts/LanguageContext';
 import {
   BillingTransaction,
+  LiveTvChannelItem,
+  LiveTvServerConfig,
   MediaAccessStatus,
   MediaCatalogItem,
   MediaServerConfig,
@@ -10,12 +13,17 @@ import {
   SupportTicket,
   WorkspaceData,
 } from '../../types';
+import { ClientCsatFeedbackCard } from '../ClientCsatFeedbackCard';
 import { ClientGrowthHub } from '../ClientGrowthHub';
 import { ClientMediaHub } from '../ClientMediaHub';
+import { ClientReferralCard } from '../ClientReferralCard';
+import { ClientSelfServiceHub } from '../ClientSelfServiceHub';
 import { EnterpriseNavKey } from '../EnterpriseSidebar';
+import { LiveTvHub } from '../LiveTvHub';
 import { OpticalMeter } from '../OpticalMeter';
 import { PwaCustomerInstallCard } from '../PwaCustomerInstallCard';
 import { SpeedTestWidget } from '../SpeedTestWidget';
+import { SubscriberTelemetryAndTr069Panel } from '../SubscriberTelemetryAndTr069Panel';
 import { NetworkThroughputChart } from '../TelemetryCharts';
 
 interface ClientPortalProps {
@@ -45,6 +53,23 @@ const FALLBACK_MEDIA_SERVER: MediaServerConfig = {
   lastCheckedAt: new Date().toISOString(),
 };
 
+const FALLBACK_LIVE_TV_SERVER: LiveTvServerConfig = {
+  enabled: true,
+  serverName: 'AloTV BDIX Live IPTV',
+  engine: 'HLS / M3U8 Playlist',
+  playlistUrl: 'https://tv.alobd.net/playlist.m3u8',
+  epgXmlUrl: 'https://tv.alobd.net/epg.xml',
+  serverIpOrCidr: '103.133.200.20/32',
+  managedByTeam: 'NOC Operations Team',
+  proxyEnabled: true,
+  status: 'Online',
+  bdixBoostMbps: 50,
+  activeViewers: 386,
+  latencyMs: 3,
+  totalChannels: 8,
+  lastCheckedAt: new Date().toISOString(),
+};
+
 export const ClientPortal: React.FC<ClientPortalProps> = ({
   token,
   data,
@@ -61,6 +86,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
   const speedTests = data.speedTests || [];
   const tickets: SupportTicket[] = data.tickets || [];
   const ispProfile = data.ispProfile;
+  const { lang, toggleLang } = useLanguage();
+  const isBn = lang === 'bn';
   const [polling, setPolling] = useState(false);
   const [ticketCategory, setTicketCategory] = useState<SupportTicket['category']>('Line Unblock');
   const [ticketMessage, setTicketMessage] = useState('');
@@ -115,6 +142,8 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
 
   const mediaServer: MediaServerConfig = data.mediaServer || FALLBACK_MEDIA_SERVER;
   const mediaCatalog: MediaCatalogItem[] = data.mediaCatalog || [];
+  const liveTvServer: LiveTvServerConfig = data.liveTvServer || FALLBACK_LIVE_TV_SERVER;
+  const liveTvChannels: LiveTvChannelItem[] = data.liveTvChannels || [];
   const mediaAccess: MediaAccessStatus = (() => {
     if (data.role === 'client' && data.mediaAccess && data.subscriber?.userId === sub.userId) {
       return data.mediaAccess;
@@ -153,11 +182,36 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
     label: string;
     icon: React.ComponentType<{ className?: string }>;
   }> = [
-    { key: 'client-overview', label: 'My Connection & Pay', icon: LayoutDashboard },
-    { key: 'client-growth', label: 'Fix Line, Referral & Turbo', icon: Zap },
-    { key: 'client-media', label: 'Movie & FTP Server', icon: Film },
-    { key: 'client-speedtest', label: 'Speed & Optical dBm', icon: Activity },
-    { key: 'client-invoices', label: 'Invoices & Ledger', icon: Receipt },
+    {
+      key: 'client-overview',
+      label: isBn ? 'আমার সংযোগ ও বিল' : 'My Connection & Pay',
+      icon: LayoutDashboard,
+    },
+    {
+      key: 'client-growth',
+      label: isBn ? 'লাইন ফিক্স, রেফারেল ও টার্বো' : 'Fix Line, Referral & Turbo',
+      icon: Zap,
+    },
+    {
+      key: 'client-media',
+      label: isBn ? 'মুভি ও FTP সার্ভার' : 'Movie & FTP Server',
+      icon: Film,
+    },
+    {
+      key: 'client-livetv',
+      label: isBn ? 'লাইভ টিভি (IPTV)' : 'Live TV (BDIX)',
+      icon: Tv,
+    },
+    {
+      key: 'client-speedtest',
+      label: isBn ? 'স্পিড ও অপটিক্যাল dBm' : 'Speed & Optical dBm',
+      icon: Activity,
+    },
+    {
+      key: 'client-invoices',
+      label: isBn ? 'ইনভয়েস ও বিল হিস্ট্রি' : 'Invoices & Ledger',
+      icon: Receipt,
+    },
   ];
 
   const renderClientTabBar = () => (
@@ -184,7 +238,16 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         })}
       </div>
 
-      <div className="flex items-center gap-2 text-xs text-slate-400">
+      <div className="flex items-center gap-2.5 text-xs text-slate-400">
+        <button
+          type="button"
+          onClick={toggleLang}
+          className="inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 rounded-lg border border-cyan-500/40 bg-cyan-500/10 px-2.5 py-1 text-xs font-semibold text-cyan-300 hover:bg-cyan-500/20"
+          title="Switch Client Portal Language (বাংলা / English)"
+        >
+          <Languages className="h-3.5 w-3.5" />
+          <span>{isBn ? 'English' : 'বাংলা'}</span>
+        </button>
         <span className="font-mono font-semibold text-slate-200">{sub.userId}</span>
         <span aria-hidden="true">·</span>
         <span className={sub.status === 'Active' ? 'text-emerald-400 font-medium' : 'text-rose-400 font-medium'}>
@@ -219,7 +282,28 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           mediaServer={mediaServer}
           mediaCatalog={mediaCatalog}
           mediaAccess={mediaAccess}
+          liveTvServer={liveTvServer}
+          liveTvChannels={liveTvChannels}
           variant="full"
+          onOpenPayBill={onOpenPayBill}
+          onOpenLiveTv={() => onSelectNav?.('client-livetv')}
+          onRefresh={handleAsyncRefresh}
+          onToast={onNotify}
+        />
+      </div>
+    );
+  }
+
+  if (activeNav === 'client-livetv') {
+    return (
+      <div className="space-y-6">
+        {renderClientTabBar()}
+        <LiveTvHub
+          token={token}
+          subscriber={sub}
+          liveTvServer={liveTvServer}
+          liveTvChannels={liveTvChannels}
+          mediaAccess={mediaAccess}
           onOpenPayBill={onOpenPayBill}
           onRefresh={handleAsyncRefresh}
           onToast={onNotify}
@@ -234,15 +318,19 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
 
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
         <div className="noc-card rounded-xl p-5">
-          <div className="text-xs font-medium text-slate-400">Subscriber User ID</div>
+          <div className="text-xs font-medium text-slate-400">
+            {isBn ? 'গ্রাহক ইউজার আইডি' : 'Subscriber User ID'}
+          </div>
           <div className="mt-2 font-mono text-2xl font-bold text-slate-100">{sub.userId}</div>
           <div className="mt-1 text-xs text-slate-400">
-            {sub.connectionType} · <span className={sub.status === 'Active' ? 'text-emerald-400' : 'text-amber-400'}>{sub.status}</span> · Uptime {sub.uptime}
+            {sub.connectionType} · <span className={sub.status === 'Active' ? 'text-emerald-400' : 'text-amber-400'}>{sub.status}</span> · {isBn ? 'আপটাইম' : 'Uptime'} {sub.uptime}
           </div>
         </div>
 
         <div className="noc-card rounded-xl p-5">
-          <div className="text-xs font-medium text-slate-400">Subscribed Speed & Live Traffic</div>
+          <div className="text-xs font-medium text-slate-400">
+            {isBn ? 'প্যাকেজ স্পিড ও লাইভ ট্রাফিক' : 'Subscribed Speed & Live Traffic'}
+          </div>
           <div className="mt-2 font-mono text-2xl font-bold text-cyan-300 tabular-nums">
             {sub.speedMbps} Mbps
           </div>
@@ -252,7 +340,9 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         </div>
 
         <div className="noc-card rounded-xl p-5">
-          <div className="text-xs font-medium text-slate-400">Due & Expiry Countdown</div>
+          <div className="text-xs font-medium text-slate-400">
+            {isBn ? 'বকেয়া বিল ও মেয়াদ' : 'Due & Expiry Countdown'}
+          </div>
           <div
             className={`mt-2 font-mono text-2xl font-bold tabular-nums ${
               sub.dueAmount > 0 ? 'text-amber-400' : 'text-emerald-400'
@@ -292,6 +382,17 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
         />
       )}
 
+      {/* Monthly GB Usage Chart, Plan Upgrade/Vacation Pause & Home Wi-Fi Control */}
+      {activeNav !== 'client-invoices' && (
+        <ClientSelfServiceHub
+          token={token}
+          subscriber={sub}
+          packages={data.packages || []}
+          onRefresh={handleAsyncRefresh}
+          onNotify={onNotify}
+        />
+      )}
+
       {/* Prominent ISP Movie & FTP Media Server Card & Latest Showcase */}
       {activeNav !== 'client-speedtest' && activeNav !== 'client-invoices' && (
         <ClientMediaHub
@@ -303,6 +404,7 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           variant="card"
           onOpenPayBill={onOpenPayBill}
           onOpenFullHub={() => onSelectNav?.('client-media')}
+          onOpenLiveTv={() => onSelectNav?.('client-livetv')}
           onRefresh={handleAsyncRefresh}
           onToast={onNotify}
         />
@@ -523,6 +625,24 @@ export const ClientPortal: React.FC<ClientPortalProps> = ({
           )}
         </div>
       </div>
+
+      {/* Refer-a-Friend ৳200 Reward Card (Bilingual) */}
+      <ClientReferralCard token={token} subscriber={sub} onNotify={onNotify} />
+
+      {/* TR-069 Connected Wi-Fi Devices, 7-Day Optical/Speed History & CSAT Rating */}
+      <SubscriberTelemetryAndTr069Panel
+        token={token || null}
+        subscriber={sub}
+        isClientView
+        onNotify={onNotify}
+      />
+
+      <ClientCsatFeedbackCard
+        token={token}
+        subscriber={sub}
+        recentTickets={tickets}
+        onNotify={onNotify}
+      />
     </div>
   );
 };

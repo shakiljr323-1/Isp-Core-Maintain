@@ -59,6 +59,7 @@ import {
   SequentialApprovalStepper,
 } from './StaffErpWidgets';
 import { StaffAbxBiometricGpsSuite } from './StaffAbxBiometricGpsSuite';
+import { ThemeTogglePill } from './ThemeTogglePill';
 
 export type ErpNavKey =
   | 'my-dashboard'
@@ -870,10 +871,19 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
 
   return (
     <div className={`${embedded ? '' : 'portal-glass-3d-canvas min-h-screen'} text-slate-100 flex`}>
+      {mobileNavOpen && (
+        <div
+          className="noc-drawer-backdrop fixed inset-0 z-40 bg-slate-950/25 backdrop-blur-[6px] lg:hidden"
+          onClick={() => setMobileNavOpen(false)}
+          aria-hidden="true"
+        />
+      )}
       {/* Left ERP Sidebar (260px on desktop) */}
       <aside
         className={`glass-neu-sidebar ${
-          mobileNavOpen ? 'fixed inset-y-0 left-0 z-50 flex' : 'hidden lg:flex'
+          mobileNavOpen
+            ? 'glass-neu-sidebar-drawer fixed inset-y-0 left-0 z-50 flex'
+            : 'hidden lg:flex'
         } w-[264px] shrink-0 flex-col`}
       >
         <div className="flex items-center justify-between border-b border-slate-700/40 px-4 py-3.5">
@@ -953,9 +963,13 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
       </aside>
 
       {/* Main ERP Viewport */}
-      <div className="flex-1 min-w-0 flex flex-col">
+      <div
+        className={`flex-1 min-w-0 flex flex-col transition-[filter] duration-200 ${
+          mobileNavOpen ? 'blur-[2px] lg:blur-none' : ''
+        }`}
+      >
         {/* Top Action & Role-Switcher Bar */}
-        <div className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-[#090e1a]/95 backdrop-blur px-4 py-3 sm:px-6">
+        <div className="theme-black-topbar sticky top-0 z-20 flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 bg-[#090e1a]/95 backdrop-blur px-4 py-3 sm:px-6">
           <div className="flex items-center gap-2.5">
             <button
               type="button"
@@ -1004,6 +1018,8 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
                 </button>
               ))}
             </div>
+
+            <ThemeTogglePill compact />
 
             <button
               type="button"

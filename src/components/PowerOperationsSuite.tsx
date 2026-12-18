@@ -1,7 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   AlertTriangle,
+  Check,
   CheckCircle2,
+  Copy,
   Cpu,
   DatabaseBackup,
   Download,
@@ -77,6 +79,8 @@ export const PowerOperationsSuite: React.FC<PowerOperationsSuiteProps> = ({
   const [botTokenInput, setBotTokenInput] = useState('');
   const [alertLogs, setAlertLogs] = useState<AlertLog[]>(data.alertLogs || []);
   const [botBusy, setBotBusy] = useState(false);
+  const [selectedTemplateId, setSelectedTemplateId] = useState<'due' | 'paid' | 'router' | 'olt-los'>('due');
+  const [copiedAlertTpl, setCopiedAlertTpl] = useState(false);
 
   useEffect(() => {
     if (data.alertBotConfig) setBotConfig(data.alertBotConfig);
@@ -526,6 +530,122 @@ export const PowerOperationsSuite: React.FC<PowerOperationsSuiteProps> = ({
               </div>
             ))}
           </div>
+        </div>
+
+        {/* 1-Click Smart Telegram & WhatsApp Alert Templates */}
+        <div className="noc-card rounded-xl p-6 space-y-4 xl:col-span-12">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
+            <div>
+              <h3 className="font-display text-sm font-bold text-slate-100">
+                Smart Telegram &amp; WhatsApp Alert Templates (Bangla + English)
+              </h3>
+              <p className="mt-0.5 text-xs text-slate-400">
+                Preview dynamic customer billing, router BGP flap, and OLT optical LOS alert messages before dispatching
+              </p>
+            </div>
+            <div className="flex flex-wrap items-center gap-2">
+              {([
+                { id: 'due', label: 'Billing Due Reminder' },
+                { id: 'paid', label: 'Payment Confirmation' },
+                { id: 'router', label: 'Router Down / BGP Flap' },
+                { id: 'olt-los', label: 'OLT High Temp / LOS Cut' },
+              ] as const).map((tpl) => (
+                <button
+                  key={tpl.id}
+                  type="button"
+                  onClick={() => setSelectedTemplateId(tpl.id)}
+                  className={`rounded-lg border px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                    selectedTemplateId === tpl.id
+                      ? 'border-cyan-500/60 bg-cyan-500/15 text-cyan-300'
+                      : 'border-slate-700 bg-[#080d18] text-slate-300 hover:border-slate-500'
+                  }`}
+                >
+                  {tpl.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {(() => {
+            const sampleUser = data.subscribers?.[0];
+            const userId = sampleUser?.id || 'FC-1042';
+            const subName = sampleUser?.fullName || 'Tanvir Hasan';
+            const dueAmount = sampleUser?.monthlyFee || 1000;
+            const origin = typeof window !== 'undefined' ? window.location.origin : 'https://portal.fibercore.net';
+
+            const templates: Record<'due' | 'paid' | 'router' | 'olt-los', { channel: string; text: string }> = {
+              due: {
+                channel: 'WhatsApp + SMS Customer Reminder',
+                text: `[FiberCore ISP] প্রিয় ${subName} (${userId}), আপনার এই মাসের ইন্টারনেট বিল ৳${dueAmount} বকেয়া রয়েছে। সংযোগ সচল রাখতে আজই অনলাইনে পেমেন্ট করুন: ${origin}/?userId=${encodeURIComponent(userId)}`,
+              },
+              paid: {
+                channel: 'WhatsApp Instant Receipt',
+                text: `[FiberCore Payment Confirmed] ধন্যবাদ ${subName}! আপনার ${userId} আইডিতে ৳${dueAmount} বিল পরিশোধ সম্পন্ন হয়েছে (TrxID: BK2609FC88)। আপনার স্পিড প্রোফাইল স্বয়ংক্রিয়ভাবে রিনিউ হয়েছে।`,
+              },
+              router: {
+                channel: 'Telegram Critical NOC Group',
+                text: `[CRITICAL NOC] Core MikroTik CCR2116 (103.145.120.1) BGP Peer 103.98.44.1 flapping detected! Packet loss: 18% | Active PPPoE: ${data.subscribers?.length || 140} | Action: Auto-failover to Secondary Uplink.`,
+              },
+              'olt-los': {
+                channel: 'Telegram + Field Engineer Dispatch',
+                text: `[OLT LOS / TEMP ALERT] VSOL-OLT-01 PON-3 High Temp (61°C) & Fiber LOS cut near Mirpur-10! Rx: -34.2 dBm | Distance: 840m | GPS: https://maps.google.com/?q=23.8069,90.3687`,
+              },
+            };
+
+            const current = templates[selectedTemplateId];
+
+            return (
+              <div className="grid grid-cols-1 gap-4 lg:grid-cols-12 items-start">
+                <div className="lg:col-span-8 rounded-lg border border-slate-800 bg-[#050912] p-4 space-y-2">
+                  <div className="flex items-center justify-between text-[11px] font-mono text-cyan-400">
+                    <span>Channel: {current.channel}</span>
+                    <span>Variables: {'{{userId}}, {{amount}}, {{dbm}}, {{gps}}'}</span>
+                  </div>
+                  <p className="text-xs leading-relaxed text-slate-200 whitespace-pre-wrap">{current.text}</p>
+                </div>
+                <div className="lg:col-span-4 flex flex-wrap lg:flex-col gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      void navigator.clipboard?.writeText(current.text);
+                      setCopiedAlertTpl(true);
+                      setTimeout(() => setCopiedAlertTpl(false), 1800);
+                      onNotify('Copied rendered alert template.');
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-700 bg-slate-800 px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-cyan-500/40 whitespace-nowrap"
+                  >
+                    {copiedAlertTpl ? <Check className="h-3.5 w-3.5 text-emerald-400" /> : <Copy className="h-3.5 w-3.5" />}
+                    <span>{copiedAlertTpl ? 'Copied!' : 'Copy Rendered Message'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={botBusy}
+                    onClick={async () => {
+                      if (!token) {
+                        onNotify(`Preview ready (${current.channel}). Sign in to dispatch live bot test.`);
+                        return;
+                      }
+                      setBotBusy(true);
+                      try {
+                        const res = await ispApi.sendTestAlertBot(token);
+                        setAlertLogs(res.logs);
+                        onNotify(`Dispatched '${current.channel}' test via ${res.log.channel}.`);
+                        onRefresh();
+                      } catch (err) {
+                        onNotify(err instanceof Error ? err.message : 'Test dispatch failed');
+                      } finally {
+                        setBotBusy(false);
+                      }
+                    }}
+                    className="inline-flex items-center justify-center gap-1.5 rounded-lg bg-cyan-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-cyan-500 disabled:opacity-60 whitespace-nowrap"
+                  >
+                    <Send className="h-3.5 w-3.5" />
+                    <span>Trigger Live Bot Dispatch</span>
+                  </button>
+                </div>
+              </div>
+            );
+          })()}
         </div>
       </div>
     );

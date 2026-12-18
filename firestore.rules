@@ -1,0 +1,620 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Core Reusable Primitives
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerifiedUser() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isBootstrappedAdmin() {
+      return isVerifiedUser() && request.auth.token.email == 'shakiljr323@gmail.com';
+    }
+
+    function isAdmin() {
+      return isBootstrappedAdmin() || (
+        isVerifiedUser() &&
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid))
+      );
+    }
+
+    // Entity Validation Blueprints (Anti-Update-Gap)
+    function isValidAdminUser(data) {
+      return data.keys().hasAll(['email', 'role', 'createdAt']) &&
+        data.keys().hasOnly(['email', 'role', 'createdAt']) &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.role in ['super_admin', 'noc_admin'] &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidIspTenant(data) {
+      return data.keys().hasAll([
+          'brandName', 'customDomain', 'accentColor', 'btrcLicenseNo', 'invoiceHeader',
+          'licenseTier', 'maxSubscribers', 'maxPops', 'licenseKey', 'status',
+          'expiresAt', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'brandName', 'customDomain', 'accentColor', 'btrcLicenseNo', 'invoiceHeader',
+          'licenseTier', 'maxSubscribers', 'maxPops', 'licenseKey', 'status',
+          'expiresAt', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.brandName is string && data.brandName.size() >= 2 && data.brandName.size() <= 100 &&
+        data.customDomain is string && data.customDomain.size() <= 140 &&
+        data.accentColor is string && data.accentColor.size() == 7 && data.accentColor.matches('^#[0-9a-fA-F]{6}$') &&
+        data.btrcLicenseNo is string && data.btrcLicenseNo.size() <= 80 &&
+        data.invoiceHeader is string && data.invoiceHeader.size() <= 180 &&
+        data.licenseTier in ['Regional ISP', 'National ISP', 'Carrier NISP'] &&
+        data.maxSubscribers is number && data.maxSubscribers >= 100 && data.maxSubscribers <= 5000000 &&
+        data.maxPops is number && data.maxPops >= 1 && data.maxPops <= 5000 &&
+        data.licenseKey is string && data.licenseKey.size() >= 8 && data.licenseKey.size() <= 80 &&
+        data.status in ['Active', 'Trial', 'Suspended'] &&
+        data.expiresAt is string && data.expiresAt.size() >= 8 && data.expiresAt.size() <= 32 &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidCorporateAccount(data) {
+      return data.keys().hasAll([
+          'companyName', 'industry', 'circuitId', 'committedMbps', 'burstableMbps',
+          'p95Mbps', 'slaTargetPct', 'currentUptimePct', 'branchesCount', 'monthlyBdt',
+          'status', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'companyName', 'industry', 'circuitId', 'committedMbps', 'burstableMbps',
+          'p95Mbps', 'slaTargetPct', 'currentUptimePct', 'branchesCount', 'monthlyBdt',
+          'status', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 120 &&
+        data.industry is string && data.industry.size() <= 60 &&
+        data.circuitId is string && data.circuitId.size() >= 2 && data.circuitId.size() <= 64 &&
+        data.committedMbps is number && data.committedMbps >= 1 && data.committedMbps <= 1000000 &&
+        data.burstableMbps is number && data.burstableMbps >= 1 && data.burstableMbps <= 1000000 &&
+        data.p95Mbps is number && data.p95Mbps >= 0 && data.p95Mbps <= 1000000 &&
+        data.slaTargetPct is number && data.slaTargetPct >= 90 && data.slaTargetPct <= 100 &&
+        data.currentUptimePct is number && data.currentUptimePct >= 0 && data.currentUptimePct <= 100 &&
+        data.branchesCount is number && data.branchesCount >= 1 && data.branchesCount <= 5000 &&
+        data.monthlyBdt is number && data.monthlyBdt >= 0 && data.monthlyBdt <= 500000000 &&
+        data.status in ['Active', 'Degraded', 'Maintenance'] &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidNttnLink(data) {
+      return data.keys().hasAll([
+          'vendor', 'circuitCode', 'popName', 'capacityGbps', 'monthlyCostBdt',
+          'popRevenueBdt', 'invoiceRef', 'reconciliationStatus', 'ownerId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'vendor', 'circuitCode', 'popName', 'capacityGbps', 'monthlyCostBdt',
+          'popRevenueBdt', 'invoiceRef', 'reconciliationStatus', 'ownerId',
+          'createdAt', 'updatedAt'
+        ]) &&
+        data.vendor in ['Summit', 'Fiber@Home', 'Bahon', 'BTCL', 'IIG'] &&
+        data.circuitCode is string && data.circuitCode.size() >= 2 && data.circuitCode.size() <= 80 &&
+        data.popName is string && data.popName.size() >= 2 && data.popName.size() <= 80 &&
+        data.capacityGbps is number && data.capacityGbps > 0 && data.capacityGbps <= 10000 &&
+        data.monthlyCostBdt is number && data.monthlyCostBdt >= 0 && data.monthlyCostBdt <= 500000000 &&
+        data.popRevenueBdt is number && data.popRevenueBdt >= 0 && data.popRevenueBdt <= 500000000 &&
+        data.invoiceRef is string && data.invoiceRef.size() <= 80 &&
+        data.reconciliationStatus in ['Matched', 'Disputed', 'Pending'] &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidFieldWorkOrder(data) {
+      return data.keys().hasAll([
+          'ticketCode', 'technicianName', 'targetName', 'zone', 'taskType',
+          'onuMac', 'splitterPort', 'gpsCoords', 'status', 'notes',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ticketCode', 'technicianName', 'targetName', 'zone', 'taskType',
+          'onuMac', 'splitterPort', 'gpsCoords', 'status', 'notes',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.ticketCode is string && data.ticketCode.size() >= 2 && data.ticketCode.size() <= 48 &&
+        data.technicianName is string && data.technicianName.size() >= 2 && data.technicianName.size() <= 80 &&
+        data.targetName is string && data.targetName.size() >= 2 && data.targetName.size() <= 120 &&
+        data.zone is string && data.zone.size() <= 80 &&
+        data.taskType in ['Fiber Cut Restore', 'New ONU Install', 'Splitter Swap', 'POP Power Check'] &&
+        data.onuMac is string && data.onuMac.size() <= 32 &&
+        data.splitterPort is string && data.splitterPort.size() <= 32 &&
+        data.gpsCoords is string && data.gpsCoords.size() <= 64 &&
+        data.status in ['Assigned', 'In Progress', 'Completed'] &&
+        data.notes is string && data.notes.size() <= 500 &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLiveTvCustomChannel(data) {
+      return data.keys().hasAll([
+          'channelNo', 'name', 'category', 'logoUrl', 'streamUrl',
+          'quality', 'currentProgram', 'nextProgram', 'language',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'channelNo', 'name', 'category', 'logoUrl', 'streamUrl',
+          'quality', 'currentProgram', 'nextProgram', 'language',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.channelNo is number && data.channelNo >= 1 && data.channelNo <= 99999 &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 72 &&
+        data.category in [
+          'Bangla', 'News', 'Sports', 'Entertainment', 'Kids',
+          'Movies', 'Documentary', 'Islamic', 'Music', 'Custom'
+        ] &&
+        data.logoUrl is string && data.logoUrl.size() <= 500 &&
+        data.streamUrl is string && data.streamUrl.size() >= 8 && data.streamUrl.size() <= 1024 &&
+        data.streamUrl.matches('^https?://.*') &&
+        data.quality in ['4K', 'FHD 1080p', 'HD 720p', 'SD'] &&
+        data.currentProgram is string && data.currentProgram.size() <= 80 &&
+        data.nextProgram is string && data.nextProgram.size() <= 80 &&
+        data.language is string && data.language.size() <= 40 &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidTvViewerPref(data) {
+      return data.keys().hasAll([
+          'favoriteIds', 'lastChannelId', 'volume', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'favoriteIds', 'lastChannelId', 'volume', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.favoriteIds is list && data.favoriteIds.size() <= 100 &&
+        data.lastChannelId is string && data.lastChannelId.size() <= 128 &&
+        data.volume is number && data.volume >= 0 && data.volume <= 100 &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidIigServicePackage(data) {
+      return data.keys().hasAll([
+          'title', 'subtitle', 'iconKey', 'accentColor', 'specs',
+          'tierLabel', 'slaCommitment', 'sortOrder', 'isActive',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'title', 'subtitle', 'iconKey', 'accentColor', 'specs',
+          'tierLabel', 'slaCommitment', 'sortOrder', 'isActive',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.title is string && data.title.size() >= 2 && data.title.size() <= 90 &&
+        data.subtitle is string && data.subtitle.size() >= 2 && data.subtitle.size() <= 220 &&
+        data.iconKey in ['network', 'globe', 'zap', 'shield'] &&
+        data.accentColor in ['amber', 'cyan', 'emerald'] &&
+        data.specs is list && data.specs.size() >= 1 && data.specs.size() <= 8 &&
+        data.specs[0] is string && data.specs[0].size() <= 180 &&
+        data.tierLabel is string && data.tierLabel.size() <= 48 &&
+        data.slaCommitment is string && data.slaCommitment.size() <= 48 &&
+        data.sortOrder is number && data.sortOrder >= 1 && data.sortOrder <= 999 &&
+        data.isActive is bool &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidIigPopLatencyEntry(data) {
+      return data.keys().hasAll([
+          'popName', 'facility', 'routeType', 'routeCategory', 'backupPath',
+          'avgLatencyMs', 'avgLatency', 'jitter', 'slaTarget', 'sortOrder',
+          'isActive', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'popName', 'facility', 'routeType', 'routeCategory', 'backupPath',
+          'avgLatencyMs', 'avgLatency', 'jitter', 'slaTarget', 'sortOrder',
+          'isActive', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.popName is string && data.popName.size() >= 2 && data.popName.size() <= 80 &&
+        data.facility is string && data.facility.size() >= 2 && data.facility.size() <= 140 &&
+        data.routeType is string && data.routeType.size() >= 2 && data.routeType.size() <= 90 &&
+        data.routeCategory in ['Submarine', 'ITC Backup'] &&
+        data.backupPath is string && data.backupPath.size() <= 120 &&
+        data.avgLatencyMs is number && data.avgLatencyMs >= 1 && data.avgLatencyMs <= 1000 &&
+        data.avgLatency is string && data.avgLatency.size() <= 24 &&
+        data.jitter is string && data.jitter.size() <= 32 &&
+        data.slaTarget is string && data.slaTarget.size() <= 24 &&
+        data.sortOrder is number && data.sortOrder >= 1 && data.sortOrder <= 999 &&
+        data.isActive is bool &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidIigQuoteRequest(data) {
+      return data.keys().hasAll([
+          'referenceId', 'companyName', 'contactName', 'businessEmail',
+          'phoneNumber', 'asnNumber', 'serviceType', 'requiredCapacityGbps',
+          'preferredPop', 'status', 'adminNotes', 'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'referenceId', 'companyName', 'contactName', 'businessEmail',
+          'phoneNumber', 'asnNumber', 'serviceType', 'requiredCapacityGbps',
+          'preferredPop', 'status', 'adminNotes', 'estimatedMonthlyUsd',
+          'protectionMode', 'contractTermMonths', 'burstPolicy', 'emailDispatchStatus',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.referenceId is string && data.referenceId.size() >= 4 && data.referenceId.size() <= 32 &&
+        data.companyName is string && data.companyName.size() >= 2 && data.companyName.size() <= 120 &&
+        data.contactName is string && data.contactName.size() >= 2 && data.contactName.size() <= 100 &&
+        data.businessEmail is string && data.businessEmail.size() >= 5 && data.businessEmail.size() <= 160 &&
+        data.phoneNumber is string && data.phoneNumber.size() >= 7 && data.phoneNumber.size() <= 40 &&
+        data.asnNumber is string && data.asnNumber.size() <= 24 &&
+        data.serviceType in ['IP Transit', 'IPLC', 'Peering', 'Anti-DDoS'] &&
+        data.requiredCapacityGbps is number && data.requiredCapacityGbps >= 1 && data.requiredCapacityGbps <= 1000 &&
+        data.preferredPop is string && data.preferredPop.size() >= 2 && data.preferredPop.size() <= 120 &&
+        data.status in ['New', 'In Review', 'LOA Issued', 'Quoted', 'Provisioned', 'Archived'] &&
+        data.adminNotes is string && data.adminNotes.size() <= 800 &&
+        (!('estimatedMonthlyUsd' in data) || (data.estimatedMonthlyUsd is number && data.estimatedMonthlyUsd >= 0 && data.estimatedMonthlyUsd <= 10000000)) &&
+        (!('protectionMode' in data) || data.protectionMode in ['Unprotected Wet', 'Protected 1+1', 'Diversity Trio']) &&
+        (!('contractTermMonths' in data) || data.contractTermMonths in [12, 24, 36]) &&
+        (!('burstPolicy' in data) || data.burstPolicy in ['Flat CIR', '+50% 95th Burst']) &&
+        (!('emailDispatchStatus' in data) || (data.emailDispatchStatus is string && data.emailDispatchStatus.size() <= 120)) &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidIigSectionConfig(data) {
+      return data.keys().hasAll([
+          'isSectionVisible', 'showIigPortalButton', 'showRedundancyDiagram',
+          'showQuoteForm', 'showLookingGlass', 'showPeeringPolicy',
+          'showBackboneMap', 'showColocationDarkFiber', 'showComplianceSla',
+          'showCoverageFinder', 'showMaintenanceRfo', 'showMrcCalculator',
+          'eyebrow', 'headline', 'subtitle', 'quickStats',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'isSectionVisible', 'showIigPortalButton', 'showRedundancyDiagram',
+          'showQuoteForm', 'showLookingGlass', 'showPeeringPolicy',
+          'showBackboneMap', 'showColocationDarkFiber', 'showComplianceSla',
+          'showCoverageFinder', 'showMaintenanceRfo', 'showMrcCalculator',
+          'eyebrow', 'headline', 'subtitle', 'quickStats',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.isSectionVisible is bool &&
+        data.showIigPortalButton is bool &&
+        data.showRedundancyDiagram is bool &&
+        data.showQuoteForm is bool &&
+        data.showLookingGlass is bool &&
+        data.showPeeringPolicy is bool &&
+        data.showBackboneMap is bool &&
+        data.showColocationDarkFiber is bool &&
+        data.showComplianceSla is bool &&
+        data.showCoverageFinder is bool &&
+        data.showMaintenanceRfo is bool &&
+        data.showMrcCalculator is bool &&
+        data.eyebrow is string && data.eyebrow.size() >= 2 && data.eyebrow.size() <= 100 &&
+        data.headline is string && data.headline.size() >= 2 && data.headline.size() <= 120 &&
+        data.subtitle is string && data.subtitle.size() >= 4 && data.subtitle.size() <= 320 &&
+        data.quickStats is list && data.quickStats.size() >= 1 && data.quickStats.size() <= 6 &&
+        data.quickStats[0] is map &&
+        data.quickStats[0].keys().hasAll(['label', 'value', 'detail']) &&
+        data.quickStats[0].keys().hasOnly(['label', 'value', 'detail']) &&
+        data.quickStats[0].label is string && data.quickStats[0].label.size() <= 60 &&
+        data.quickStats[0].value is string && data.quickStats[0].value.size() <= 80 &&
+        data.quickStats[0].detail is string && data.quickStats[0].detail.size() <= 120 &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidIigInfraPortal(data) {
+      return data.keys().hasAll([
+          'portalId', 'devices', 'ipamPools', 'asnPeers', 'updatedBy',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'portalId', 'devices', 'ipamPools', 'asnPeers', 'updatedBy',
+          'ownerId', 'createdAt', 'updatedAt'
+        ]) &&
+        data.portalId is string && data.portalId.size() >= 2 && data.portalId.size() <= 80 &&
+        data.devices is list && data.devices.size() <= 300 &&
+        data.ipamPools is list && data.ipamPools.size() <= 400 &&
+        data.asnPeers is list && data.asnPeers.size() <= 300 &&
+        data.updatedBy is string && data.updatedBy.size() >= 2 && data.updatedBy.size() <= 120 &&
+        isValidId(data.ownerId) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // 1. Admin Registry (PII / RBAC Isolated)
+    match /admins/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isAdmin();
+      allow create: if isAdmin() && isValidId(userId) && isValidAdminUser(incoming()) && incoming().createdAt == request.time;
+      allow update: if isAdmin() && isValidId(userId) && isValidAdminUser(incoming()) &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().diff(existing()).affectedKeys().hasOnly(['role', 'email']);
+      allow delete: if isBootstrappedAdmin() && isValidId(userId);
+    }
+
+    // 2. White-Label ISP Tenants & Commercial Licensing
+    match /ispTenants/{tenantId} {
+      allow get: if isVerifiedUser() && isValidId(tenantId) && (resource == null || existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(tenantId) &&
+        isValidIspTenant(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(tenantId) &&
+        isValidIspTenant(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          (isAdmin() && incoming().diff(existing()).affectedKeys().hasOnly([
+            'brandName', 'customDomain', 'accentColor', 'btrcLicenseNo', 'invoiceHeader',
+            'licenseTier', 'maxSubscribers', 'maxPops', 'licenseKey', 'status', 'expiresAt', 'updatedAt'
+          ])) ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'brandName', 'customDomain', 'accentColor', 'btrcLicenseNo', 'invoiceHeader',
+            'licenseTier', 'maxSubscribers', 'maxPops', 'licenseKey', 'status', 'expiresAt', 'updatedAt'
+          ]))
+        );
+      allow delete: if isVerifiedUser() && isValidId(tenantId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 3. B2B Corporate DIA/MPLS Accounts
+    match /corporateAccounts/{accountId} {
+      allow get: if isVerifiedUser() && isValidId(accountId) && (resource == null || existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(accountId) &&
+        isValidCorporateAccount(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(accountId) &&
+        isValidCorporateAccount(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'companyName', 'industry', 'committedMbps', 'burstableMbps', 'p95Mbps',
+            'slaTargetPct', 'currentUptimePct', 'branchesCount', 'monthlyBdt', 'status', 'updatedAt'
+          ]))
+        );
+      allow delete: if isVerifiedUser() && isValidId(accountId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 4. NTTN & Upstream Vendor Reconciliation Links
+    match /nttnLinks/{linkId} {
+      allow get: if isVerifiedUser() && isValidId(linkId) && (resource == null || existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(linkId) &&
+        isValidNttnLink(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(linkId) &&
+        isValidNttnLink(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'vendor', 'circuitCode', 'popName', 'capacityGbps', 'monthlyCostBdt',
+            'popRevenueBdt', 'invoiceRef', 'reconciliationStatus', 'updatedAt'
+          ]))
+        );
+      allow delete: if isVerifiedUser() && isValidId(linkId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 5. Field Technician Offline-Synced Work Orders (with Terminal State Lock)
+    match /fieldWorkOrders/{orderId} {
+      allow get: if isVerifiedUser() && isValidId(orderId) && (resource == null || existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(orderId) &&
+        isValidFieldWorkOrder(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(orderId) &&
+        isValidFieldWorkOrder(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid &&
+           existing().status != 'Completed' &&
+           incoming().diff(existing()).affectedKeys().hasOnly([
+             'onuMac', 'splitterPort', 'gpsCoords', 'status', 'notes', 'updatedAt'
+           ]))
+        );
+      allow delete: if isVerifiedUser() && isValidId(orderId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 6. Live TV Custom Channels (Cloud-Synced User / NOC Playlists)
+    match /tvCustomChannels/{channelId} {
+      allow get: if isVerifiedUser() && isValidId(channelId) && (resource == null || existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(channelId) &&
+        isValidLiveTvCustomChannel(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(channelId) &&
+        isValidLiveTvCustomChannel(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'channelNo', 'name', 'category', 'logoUrl', 'streamUrl',
+            'quality', 'currentProgram', 'nextProgram', 'language', 'updatedAt'
+          ]))
+        );
+      allow delete: if isVerifiedUser() && isValidId(channelId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 7. Live TV Viewer Preferences (Favorites, Last-Watched Recall, Audio Level)
+    match /tvViewerPrefs/{userId} {
+      allow get: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(userId) &&
+        userId == request.auth.uid &&
+        isValidTvViewerPref(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(userId) &&
+        isValidTvViewerPref(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'favoriteIds', 'lastChannelId', 'volume', 'updatedAt'
+          ]))
+        );
+      allow delete: if isVerifiedUser() && isValidId(userId) && (request.auth.uid == userId || isAdmin());
+    }
+
+    // 8. IIG Wholesale Service Packages Catalog
+    match /iigServices/{serviceId} {
+      allow get: if isVerifiedUser() && isValidId(serviceId) && (resource == null || existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(serviceId) &&
+        isValidIigServicePackage(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(serviceId) &&
+        isValidIigServicePackage(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'title', 'subtitle', 'iconKey', 'accentColor', 'specs',
+            'tierLabel', 'slaCommitment', 'sortOrder', 'isActive', 'updatedAt'
+          ]))
+        );
+      allow delete: if isVerifiedUser() && isValidId(serviceId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 9. IIG Global PoP Latency Benchmark Table
+    match /iigPopLatencies/{popId} {
+      allow get: if isVerifiedUser() && isValidId(popId) && (resource == null || existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(popId) &&
+        isValidIigPopLatencyEntry(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(popId) &&
+        isValidIigPopLatencyEntry(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'popName', 'facility', 'routeType', 'routeCategory', 'backupPath',
+            'avgLatencyMs', 'avgLatency', 'jitter', 'slaTarget', 'sortOrder', 'isActive', 'updatedAt'
+          ]))
+        );
+      allow delete: if isVerifiedUser() && isValidId(popId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 10. IIG Incoming B2B Quote Requests (PII Isolated + Terminal State Lock)
+    match /iigQuoteRequests/{quoteId} {
+      allow get: if isVerifiedUser() && isValidId(quoteId) && (resource == null || existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(quoteId) &&
+        isValidIigQuoteRequest(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(quoteId) &&
+        isValidIigQuoteRequest(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid &&
+           existing().status != 'Archived' &&
+           incoming().diff(existing()).affectedKeys().hasOnly([
+             'status', 'adminNotes', 'updatedAt'
+           ]))
+        );
+      allow delete: if isVerifiedUser() && isValidId(quoteId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 11. Master Owner IIG Section Visibility, Hero Banner & Quick Stats Config
+    match /iigSectionConfig/{configId} {
+      allow get: if isVerifiedUser() && isValidId(configId) && (resource == null || existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(configId) &&
+        isValidIigSectionConfig(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(configId) &&
+        isValidIigSectionConfig(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'isSectionVisible', 'showIigPortalButton', 'showRedundancyDiagram',
+            'showQuoteForm', 'showLookingGlass', 'showPeeringPolicy',
+            'showBackboneMap', 'showColocationDarkFiber', 'showComplianceSla',
+            'showCoverageFinder', 'showMaintenanceRfo', 'showMrcCalculator',
+            'eyebrow', 'headline', 'subtitle', 'quickStats', 'updatedAt'
+          ]))
+        );
+      allow delete: if isVerifiedUser() && isValidId(configId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+
+    // 12. Shared IIG Portal Core Hardware, Port Mapping, IPAM & ASN Registry
+    match /iigInfraPortals/{portalId} {
+      allow get: if isVerifiedUser() && isValidId(portalId) && (resource == null || existing().ownerId == request.auth.uid || isAdmin());
+      allow list: if isVerifiedUser() && (resource.data.ownerId == request.auth.uid || isAdmin());
+      allow create: if isVerifiedUser() && isValidId(portalId) &&
+        isValidIigInfraPortal(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+      allow update: if isVerifiedUser() && isValidId(portalId) &&
+        isValidIigInfraPortal(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          isAdmin() ||
+          (existing().ownerId == request.auth.uid && incoming().diff(existing()).affectedKeys().hasOnly([
+            'devices', 'ipamPools', 'asnPeers', 'updatedBy', 'updatedAt'
+          ]))
+        );
+      allow delete: if isVerifiedUser() && isValidId(portalId) && (existing().ownerId == request.auth.uid || isAdmin());
+    }
+  }
+}

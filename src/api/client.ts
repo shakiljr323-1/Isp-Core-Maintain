@@ -98,6 +98,9 @@ import {
   IpdrNatLog,
   IssuedLicenseKey,
   IspProfile,
+  LiveTvCategory,
+  LiveTvChannelItem,
+  LiveTvServerConfig,
   LoginBanner,
   LookingGlassProbeResult,
   MarketingCheckIn,
@@ -109,6 +112,7 @@ import {
   MediaAccessStatus,
   MediaCatalogItem,
   MediaServerConfig,
+  MediaSyncSourceType,
   MicroIspPlanTier,
   MikrotikRouter,
   MikrotikThroughputSnapshot,
@@ -220,10 +224,100 @@ export interface AuthSession {
   redirectPath?: string;
 }
 
+export type VendorStaffRole = 'accounts' | 'marketing' | 'installer' | 'helpdesk';
+export type VendorTeamRole = 'super-owner' | VendorStaffRole;
+
 export interface MasterOwnerSession {
   token: string;
   role: 'master-owner';
   actorName: string;
+  ownerTeamRole?: VendorTeamRole;
+  username?: string;
+}
+
+export interface VendorStaffMember {
+  id: string;
+  username: string;
+  fullName: string;
+  phone: string;
+  email: string;
+  teamRole: VendorStaffRole;
+  hasPassword: boolean;
+  active: boolean;
+  lastLoginAt?: string;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface VendorTeamActivityRecord {
+  id: string;
+  actorName: string;
+  teamRole: VendorTeamRole;
+  action: string;
+  target: string;
+  details: string;
+  createdAt: string;
+}
+
+export interface VendorOnboardingChecklist {
+  domainSslReady: boolean;
+  brandingApplied: boolean;
+  mikrotikRadiusLinked: boolean;
+  oltSnmpVerified: boolean;
+  csvMigrated: boolean;
+  adminTrained: boolean;
+}
+
+export interface VendorOnboardingJob {
+  id: string;
+  jobCode: string;
+  tenantCompany: string;
+  customDomain: string;
+  contactName: string;
+  contactPhone: string;
+  planName: string;
+  assignedTo: string;
+  status: 'Scheduled' | 'In Progress' | 'Completed';
+  checklist: VendorOnboardingChecklist;
+  notes: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type VendorHelpdeskCategory =
+  | 'RADIUS / MikroTik'
+  | 'OLT / Optical'
+  | 'Billing / Payment'
+  | 'Domain / SSL'
+  | 'General Support';
+
+export type VendorHelpdeskPriority = 'Critical' | 'High' | 'Normal';
+export type VendorHelpdeskStatus = 'Open' | 'In Progress' | 'Waiting on ISP' | 'Resolved';
+
+export interface VendorHelpdeskReply {
+  id: string;
+  authorName: string;
+  authorRole: VendorTeamRole;
+  message: string;
+  createdAt: string;
+}
+
+export interface VendorHelpdeskTicket {
+  id: string;
+  ticketNo: string;
+  tenantCompany: string;
+  contactName: string;
+  contactPhone: string;
+  category: VendorHelpdeskCategory;
+  priority: VendorHelpdeskPriority;
+  subject: string;
+  status: VendorHelpdeskStatus;
+  assignedTo: string;
+  slaDueAt: string;
+  replies: VendorHelpdeskReply[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 const API_BASE =
@@ -242,7 +336,42 @@ async function apiFetch<T>(
     headers.set('Authorization', `Bearer ${token}`);
   }
   const url = path.startsWith('http') ? path : `${API_BASE}${path}`;
-  const res = await fetch(url, { ...options, headers });
+  const controller = new AbortController();
+  let timedOut = false;
+  const timeoutId =
+    typeof window !== 'undefined'
+      ? window.setTimeout(() => {
+          timedOut = true;
+          controller.abort();
+        }, 15000)
+      : undefined;
+
+  const callerSignal = options.signal;
+  const forwardAbort = () => controller.abort();
+  if (callerSignal) {
+    if (callerSignal.aborted) {
+      controller.abort();
+    } else {
+      callerSignal.addEventListener('abort', forwardAbort, { once: true });
+    }
+  }
+
+  let res: Response;
+  try {
+    res = await fetch(url, { ...options, headers, signal: controller.signal });
+  } catch (err) {
+    if (timedOut) {
+      throw new Error(`Request timeout (${path})`);
+    }
+    throw err;
+  } finally {
+    if (timeoutId !== undefined && typeof window !== 'undefined') {
+      window.clearTimeout(timeoutId);
+    }
+    if (callerSignal) {
+      callerSignal.removeEventListener('abort', forwardAbort);
+    }
+  }
   const text = await res.text();
   let parsed: unknown = {};
   if (text) {
@@ -264,6 +393,111 @@ async function apiFetch<T>(
     throw err;
   }
   return parsed as T;
+}
+
+const CLIENT_INSTANT_CACHE_PREFIX = 'fc_edge_cache_v1:';
+const instantMemoryCache = new Map<string, { data: unknown; storedAt: number }>();
+const inflightRevalidations = new Map<string, Promise<unknown>>();
+
+export function invalidateInstantPublicCache(prefix?: string): void {
+  for (const key of instantMemoryCache.keys()) {
+    if (!prefix || key.startsWith(prefix)) {
+      instantMemoryCache.delete(key);
+    }
+  }
+  if (typeof window !== 'undefined') {
+    try {
+      const toRemove: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i += 1) {
+        const k = window.localStorage.key(i);
+        if (k && k.startsWith(CLIENT_INSTANT_CACHE_PREFIX)) {
+          const rawPath = k.slice(CLIENT_INSTANT_CACHE_PREFIX.length);
+          if (!prefix || rawPath.startsWith(prefix)) {
+            toRemove.push(k);
+          }
+        }
+      }
+      toRemove.forEach((k) => window.localStorage.removeItem(k));
+    } catch {
+      // Ignore storage quota errors
+    }
+  }
+}
+
+function writeInstantLocalCache(path: string, stamp: { data: unknown; storedAt: number }): void {
+  if (typeof window === 'undefined') return;
+  const fullKey = `${CLIENT_INSTANT_CACHE_PREFIX}${path}`;
+  const serialized = JSON.stringify(stamp);
+  try {
+    window.localStorage.setItem(fullKey, serialized);
+  } catch {
+    try {
+      const cacheKeys: string[] = [];
+      for (let i = 0; i < window.localStorage.length; i += 1) {
+        const k = window.localStorage.key(i);
+        if (k && k.startsWith(CLIENT_INSTANT_CACHE_PREFIX)) {
+          cacheKeys.push(k);
+        }
+      }
+      cacheKeys.forEach((k) => window.localStorage.removeItem(k));
+      window.localStorage.setItem(fullKey, serialized);
+    } catch {
+      // Ignore unrecoverable storage restrictions
+    }
+  }
+}
+
+async function instantPublicFetch<T>(path: string, ttlMs = 45000): Promise<T> {
+  const now = Date.now();
+  const hasDemoQuery =
+    typeof window !== 'undefined' && Boolean(new URLSearchParams(window.location.search).get('demo'));
+
+  if (!hasDemoQuery) {
+    let cached = instantMemoryCache.get(path);
+    if (!cached && typeof window !== 'undefined') {
+      try {
+        const raw = window.localStorage.getItem(`${CLIENT_INSTANT_CACHE_PREFIX}${path}`);
+        if (raw) {
+          const parsed = JSON.parse(raw) as { data?: unknown; storedAt?: number };
+          if (parsed && parsed.data !== undefined && typeof parsed.storedAt === 'number') {
+            cached = { data: parsed.data, storedAt: parsed.storedAt };
+            instantMemoryCache.set(path, cached);
+          }
+        }
+      } catch {
+        // Ignore corrupt localStorage snapshot
+      }
+    }
+
+    if (cached) {
+      const age = now - cached.storedAt;
+      if (age >= ttlMs && age < 15 * 60_000 && !inflightRevalidations.has(path)) {
+        const refreshPromise = apiFetch<T>(path)
+          .then((fresh) => {
+            const stamp = { data: fresh, storedAt: Date.now() };
+            instantMemoryCache.set(path, stamp);
+            writeInstantLocalCache(path, stamp);
+            return fresh;
+          })
+          .catch(() => cached?.data as T)
+          .finally(() => {
+            inflightRevalidations.delete(path);
+          });
+        inflightRevalidations.set(path, refreshPromise);
+      }
+      if (age < 15 * 60_000) {
+        return cached.data as T;
+      }
+    }
+  }
+
+  const fresh = await apiFetch<T>(path);
+  if (!hasDemoQuery) {
+    const stamp = { data: fresh, storedAt: Date.now() };
+    instantMemoryCache.set(path, stamp);
+    writeInstantLocalCache(path, stamp);
+  }
+  return fresh;
 }
 
 export const ispApi = {
@@ -675,12 +909,12 @@ export const ispApi = {
   ) =>
     apiFetch<SpeedCheckResult>('/api/speedtest/record', { method: 'POST', body: JSON.stringify(payload) }, token),
 
-  getPortalMeta: (checkPath?: string) =>
-    apiFetch<PublicPortalMeta>(
-      checkPath
-        ? `/api/public/portal-meta?checkPath=${encodeURIComponent(checkPath)}`
-        : '/api/public/portal-meta'
-    ),
+  getPortalMeta: (checkPath?: string) => {
+    const targetPath = checkPath
+      ? `/api/public/portal-meta?checkPath=${encodeURIComponent(checkPath)}`
+      : '/api/public/portal-meta';
+    return instantPublicFetch<PublicPortalMeta>(targetPath, 45000);
+  },
 
   submitNewConnection: (payload: {
     fullName: string;
@@ -1180,7 +1414,10 @@ export const ispApi = {
 
   // --- PUBLIC ACTIVE WHITE-LABEL TENANT BRAND & LICENSE STATUS ---
   getTenantBrand: () =>
-    apiFetch<{ activeTenant: TenantBrandPublic; saasVendor: SaasVendorInfo }>('/api/public/tenant-brand'),
+    instantPublicFetch<{ activeTenant: TenantBrandPublic; saasVendor: SaasVendorInfo }>(
+      '/api/public/tenant-brand',
+      45000
+    ),
 
   // --- BTRC COMPLIANCE & IPDR NAT LOG INVESTIGATOR ---
   searchIpdrLogs: (
@@ -1500,12 +1737,32 @@ export const ispApi = {
       message: string;
     }>('/api/media-server/probe', { method: 'POST', body: JSON.stringify({}) }, token),
 
-  updateMediaServerConfig: (token: string, payload: Partial<MediaServerConfig>) =>
+  updateMediaServerConfig: (
+    token: string,
+    payload: Partial<MediaServerConfig> & { apiKey?: string; clearApiKey?: boolean }
+  ) =>
     apiFetch<{ mediaServer: MediaServerConfig; message: string }>(
       '/api/media-server/config',
       { method: 'PUT', body: JSON.stringify(payload) },
       token
     ),
+
+  syncMediaServerCatalog: (
+    token: string,
+    payload: {
+      sourceType: MediaSyncSourceType;
+      serverUrl?: string;
+      ftpUrl?: string;
+      apiKey?: string;
+      rawDumpText?: string;
+    }
+  ) =>
+    apiFetch<{
+      importedCount: number;
+      catalog: MediaCatalogItem[];
+      mediaServer: MediaServerConfig;
+      message: string;
+    }>('/api/media-server/sync', { method: 'POST', body: JSON.stringify(payload) }, token),
 
   addMediaCatalogItem: (
     token: string,
@@ -1523,6 +1780,131 @@ export const ispApi = {
       { method: 'DELETE' },
       token
     ),
+
+  // --- LIVE TV (IPTV / M3U8) SERVER & NOC MANAGEMENT ---
+  getLiveTv: (token: string) =>
+    apiFetch<{
+      liveTvServer: LiveTvServerConfig;
+      liveTvChannels: LiveTvChannelItem[];
+      mediaAccess: MediaAccessStatus;
+    }>('/api/live-tv', {}, token),
+
+  probeLiveTv: (token: string, probeUrl?: string) =>
+    apiFetch<{
+      liveTvServer: LiveTvServerConfig;
+      probeResult: { ok: boolean; latencyMs: number; httpStatus?: number; detail: string };
+      message: string;
+    }>('/api/live-tv/probe', { method: 'POST', body: JSON.stringify({ probeUrl }) }, token),
+
+  updateLiveTvConfig: (
+    token: string,
+    payload: Partial<LiveTvServerConfig> & {
+      xtreamPassword?: string;
+      clearXtreamPassword?: boolean;
+    }
+  ) =>
+    apiFetch<{ liveTvServer: LiveTvServerConfig; message: string }>(
+      '/api/live-tv/config',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  importLiveTvM3u: (
+    token: string,
+    payload: { playlistUrl?: string; m3uContent?: string; replaceExisting?: boolean }
+  ) =>
+    apiFetch<{
+      importedCount: number;
+      liveTvServer: LiveTvServerConfig;
+      liveTvChannels: LiveTvChannelItem[];
+      message: string;
+    }>('/api/live-tv/import-m3u', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  addLiveTvChannel: (
+    token: string,
+    payload: {
+      channelNo?: number;
+      name: string;
+      category: LiveTvCategory;
+      streamUrl: string;
+      logoUrl?: string;
+      quality?: LiveTvChannelItem['quality'];
+      currentProgram?: string;
+      nextProgram?: string;
+      language?: string;
+    }
+  ) =>
+    apiFetch<{
+      channel: LiveTvChannelItem;
+      liveTvChannels: LiveTvChannelItem[];
+      message: string;
+    }>('/api/live-tv/channels', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  updateLiveTvChannel: (
+    token: string,
+    id: string,
+    payload: {
+      name?: string;
+      category?: LiveTvCategory;
+      streamUrl?: string;
+      logoUrl?: string;
+      quality?: LiveTvChannelItem['quality'];
+      currentProgram?: string;
+      nextProgram?: string;
+      language?: string;
+    }
+  ) =>
+    apiFetch<{
+      channel: LiveTvChannelItem;
+      liveTvChannels: LiveTvChannelItem[];
+      message: string;
+    }>(
+      `/api/live-tv/channels/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  syncLiveTvEpg: (
+    token: string,
+    payload: { epgUrl?: string; rawXml?: string }
+  ) =>
+    apiFetch<{
+      ok: boolean;
+      updatedCount: number;
+      parsedPrograms: number;
+      liveTvServer: LiveTvServerConfig;
+      liveTvChannels: LiveTvChannelItem[];
+      message: string;
+    }>('/api/live-tv/sync-epg', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  syncLiveTvXtream: (
+    token: string,
+    payload: {
+      xtreamHost?: string;
+      xtreamUsername?: string;
+      xtreamPassword?: string;
+      replaceExisting?: boolean;
+      includeVod?: boolean;
+    }
+  ) =>
+    apiFetch<{
+      ok: boolean;
+      importedCount: number;
+      vodImportedCount: number;
+      liveTvServer: LiveTvServerConfig;
+      liveTvChannels: LiveTvChannelItem[];
+      message: string;
+    }>('/api/live-tv/sync-xtream', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  deleteLiveTvChannel: (token: string, id: string) =>
+    apiFetch<{ deleted: boolean; liveTvChannels: LiveTvChannelItem[] }>(
+      `/api/live-tv/channels/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  getMediaTvMikrotikScript: (token: string) =>
+    apiFetch<{ script: string }>('/api/media-tv/mikrotik-script', {}, token),
 
   // --- 2-STAGE CUSTOMER ONBOARDING WORKFLOW (/marketing -> /engr) ---
   createConnectionOrder: (
@@ -1738,7 +2120,8 @@ export const ispApi = {
     ),
 
   // --- FREE ADVANCED ISP SUITE & PUBLIC LIVE NETWORK STATUS ---
-  getPublicNetworkStatus: () => apiFetch<PublicNetworkStatusPayload>('/api/public/network-status'),
+  getPublicNetworkStatus: () =>
+    instantPublicFetch<PublicNetworkStatusPayload>('/api/public/network-status', 30000),
 
   getFreeSuiteOverview: (token: string) =>
     apiFetch<{
@@ -2372,14 +2755,14 @@ export const ispApi = {
 
   // --- PUBLIC SAAS SHOWCASE & DEMO REQUEST ---
   getPublicShowcase: () =>
-    apiFetch<{
+    instantPublicFetch<{
       enabled: boolean;
       vendorCompany: string;
       supportEmail: string;
       supportHotline: string;
       activeIspTenantsCount: number;
       managedOnuCapacity: number;
-    }>('/api/public/showcase'),
+    }>('/api/public/showcase', 45000),
 
   submitPublicShowcaseLead: (payload: {
     ispCompanyName: string;
@@ -3094,8 +3477,126 @@ export interface SingleResellerDeskPayload {
   };
 }
 
+export interface EdgeSecurityConfig {
+  cacheEnabled: boolean;
+  defaultTtlSeconds: number;
+  staleWhileRevalidateSeconds: number;
+  gzipEnabled: boolean;
+  wafEnabled: boolean;
+  botShieldEnabled: boolean;
+  strictBotMode: boolean;
+  injectionGuardEnabled: boolean;
+  exploitPathShieldEnabled: boolean;
+  apiRateLimitPerMin: number;
+  authRateLimitPer5Min: number;
+  publicPostRateLimitPerMin: number;
+  autoBanThreshold: number;
+  autoBanMinutes: number;
+  blockedIps: string[];
+  allowlistedIps: string[];
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface EdgeSecurityOverviewPayload {
+  config: EdgeSecurityConfig;
+  telemetry: {
+    startedAt: string;
+    totalRequestsInspected: number;
+    cacheHits: number;
+    cacheMisses: number;
+    cache304Hits: number;
+    cacheInvalidations: number;
+    gzipServed: number;
+    blockedBots: number;
+    blockedExploitProbes: number;
+    blockedInjections: number;
+    blockedRateLimits: number;
+    blockedManualIps: number;
+    hitRatioPct: number;
+    totalBlocked: number;
+    cachedCount: number;
+    totalCachedBytes: number;
+  };
+  cacheEntries: Array<{
+    key: string;
+    bytes: number;
+    gzipBytes: number;
+    etag: string;
+    hits: number;
+    ageSeconds: number;
+    ttlRemainingSeconds: number;
+  }>;
+  activeQuarantines: Array<{
+    ip: string;
+    strikes: number;
+    remainingSeconds: number;
+    lastReason: string;
+  }>;
+  recentEvents: Array<{
+    id: string;
+    timestamp: string;
+    ip: string;
+    method: string;
+    path: string;
+    category:
+      | 'Blocked IP'
+      | 'Bot Scanner'
+      | 'Exploit Probe'
+      | 'Rate Limit'
+      | 'Auth Brute-Force'
+      | 'Injection Guard';
+    reason: string;
+    userAgent: string;
+    action: 'Blocked (403)' | 'Rate Limited (429)' | 'Auto-Quarantined (403)';
+  }>;
+}
+
 // --- SOFTWARE COMPANY OWNER PORTAL (/master-owner) API ---
 export const masterOwnerApi = {
+  getEdgeSecurityOverview: (token: string) =>
+    apiFetch<EdgeSecurityOverviewPayload>('/api/master-owner/edge-security', {}, token),
+
+  updateEdgeSecurityConfig: (token: string, patch: Partial<EdgeSecurityConfig>) =>
+    apiFetch<{ overview: EdgeSecurityOverviewPayload; message: string }>(
+      '/api/master-owner/edge-security/config',
+      { method: 'PUT', body: JSON.stringify(patch) },
+      token
+    ).then((res) => {
+      invalidateInstantPublicCache();
+      return res;
+    }),
+
+  purgeEdgeCache: (token: string, prefix?: string) =>
+    apiFetch<{ removed: number; overview: EdgeSecurityOverviewPayload; message: string }>(
+      '/api/master-owner/edge-security/cache/purge',
+      { method: 'POST', body: JSON.stringify({ prefix }) },
+      token
+    ).then((res) => {
+      invalidateInstantPublicCache(prefix);
+      return res;
+    }),
+
+  warmEdgeCache: (token: string) =>
+    apiFetch<{ warmed: number; routes: string[]; overview: EdgeSecurityOverviewPayload; message: string }>(
+      '/api/master-owner/edge-security/cache/warm',
+      { method: 'POST', body: JSON.stringify({}) },
+      token
+    ),
+
+  unbanEdgeIp: (token: string, ip: string) =>
+    apiFetch<{ removed: boolean; overview: EdgeSecurityOverviewPayload; message: string }>(
+      '/api/master-owner/edge-security/unban',
+      { method: 'POST', body: JSON.stringify({ ip }) },
+      token
+    ),
+
+  clearEdgeEvents: (token: string) =>
+    apiFetch<{ overview: EdgeSecurityOverviewPayload; message: string }>(
+      '/api/master-owner/edge-security/events/clear',
+      { method: 'POST', body: JSON.stringify({}) },
+      token
+    ),
   getAuthStatus: () =>
     apiFetch<{ needsOwnerSetup: boolean; envConfigured: boolean; vendorCompany: string }>(
       '/api/master-owner/auth/status'
@@ -3107,11 +3608,213 @@ export const masterOwnerApi = {
       body: JSON.stringify({ passcode }),
     }),
 
-  login: (passcode: string) =>
+  login: (passcode: string, totpCode?: string) =>
     apiFetch<MasterOwnerSession>('/api/master-owner/auth/login', {
       method: 'POST',
-      body: JSON.stringify({ passcode }),
+      body: JSON.stringify({ passcode, totpCode }),
     }),
+
+  get2faStatus: (token: string) =>
+    apiFetch<{ enabled: boolean; hasSecret: boolean }>('/api/master-owner/2fa/status', {}, token),
+
+  setup2fa: (token: string) =>
+    apiFetch<{ enabled: boolean; secret: string; otpauthUrl: string }>(
+      '/api/master-owner/2fa/setup',
+      { method: 'POST', body: JSON.stringify({}) },
+      token
+    ),
+
+  verify2fa: (token: string, payload: { action: 'enable' | 'disable' | 'rotate'; code?: string }) =>
+    apiFetch<{ enabled: boolean; secret?: string; otpauthUrl?: string; message: string }>(
+      '/api/master-owner/2fa/verify',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  staffLogin: (username: string, password: string) =>
+    apiFetch<MasterOwnerSession>('/api/master-owner/auth/staff-login', {
+      method: 'POST',
+      body: JSON.stringify({ username, password }),
+    }),
+
+  getVendorTeam: (token: string) =>
+    apiFetch<{
+      staff: VendorStaffMember[];
+      activityLogs: VendorTeamActivityRecord[];
+      summary: {
+        total: number;
+        active: number;
+        pendingPassword: number;
+        locked: number;
+        byRole: {
+          accounts: number;
+          marketing: number;
+          installer: number;
+          helpdesk: number;
+        };
+      };
+    }>('/api/master-owner/vendor-team', {}, token),
+
+  createVendorStaff: (
+    token: string,
+    payload: {
+      teamRole: VendorStaffRole;
+      username: string;
+      fullName: string;
+      phone?: string;
+      email?: string;
+      password: string;
+    }
+  ) =>
+    apiFetch<{ member: VendorStaffMember; message: string }>(
+      '/api/master-owner/vendor-team',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  resetVendorStaffPassword: (token: string, id: string, password: string) =>
+    apiFetch<{ member: VendorStaffMember; message: string }>(
+      `/api/master-owner/vendor-team/${id}/password`,
+      { method: 'PATCH', body: JSON.stringify({ password }) },
+      token
+    ),
+
+  toggleVendorStaffStatus: (token: string, id: string, active: boolean) =>
+    apiFetch<{ member: VendorStaffMember; message: string }>(
+      `/api/master-owner/vendor-team/${id}/status`,
+      { method: 'PATCH', body: JSON.stringify({ active }) },
+      token
+    ),
+
+  deleteVendorStaff: (token: string, id: string) =>
+    apiFetch<{ deleted: boolean; message: string }>(
+      `/api/master-owner/vendor-team/${id}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  getVendorAccountsOrders: (token: string) =>
+    apiFetch<{
+      orders: SaasLicenseOrderRecord[];
+      invoices: SaasSubscriptionInvoice[];
+      tenants: Array<{
+        id: string;
+        companyName: string;
+        customDomain: string;
+        plan: SaasPlan;
+        monthlyFeeBdt: number;
+        billingCycle: 'Monthly' | 'Annual' | 'Lifetime';
+        licenseStatus: TenantLicenseStatus;
+        expiryDate: string;
+        contactPhone: string;
+      }>;
+      summary: {
+        totalOrders: number;
+        pendingVerification: number;
+        verifiedOrders: number;
+        orderValueBdt: number;
+        activeTenantMrrBdt: number;
+      };
+    }>('/api/master-owner/vendor-accounts/orders', {}, token),
+
+  updateVendorAccountsOrderStatus: (
+    token: string,
+    id: string,
+    status: 'Pending Verification' | 'Payment Verified' | 'Provisioned' | 'Cancelled'
+  ) =>
+    apiFetch<{ order: SaasLicenseOrderRecord; message: string }>(
+      `/api/master-owner/vendor-accounts/orders/${id}/status`,
+      { method: 'PATCH', body: JSON.stringify({ status }) },
+      token
+    ),
+
+  getVendorOnboarding: (token: string) =>
+    apiFetch<{
+      jobs: VendorOnboardingJob[];
+      summary: {
+        total: number;
+        scheduled: number;
+        inProgress: number;
+        completed: number;
+      };
+    }>('/api/master-owner/vendor-onboarding', {}, token),
+
+  createVendorOnboarding: (
+    token: string,
+    payload: {
+      tenantCompany: string;
+      customDomain?: string;
+      contactName?: string;
+      contactPhone: string;
+      planName?: string;
+      assignedTo?: string;
+      notes?: string;
+    }
+  ) =>
+    apiFetch<{ job: VendorOnboardingJob; message: string }>(
+      '/api/master-owner/vendor-onboarding',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateVendorOnboarding: (
+    token: string,
+    id: string,
+    payload: {
+      checklist?: Partial<VendorOnboardingChecklist>;
+      notes?: string;
+      assignedTo?: string;
+    }
+  ) =>
+    apiFetch<{ job: VendorOnboardingJob; message: string }>(
+      `/api/master-owner/vendor-onboarding/${id}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+
+  getVendorHelpdesk: (token: string) =>
+    apiFetch<{
+      tickets: VendorHelpdeskTicket[];
+      summary: {
+        total: number;
+        open: number;
+        inProgress: number;
+        waiting: number;
+        resolved: number;
+        critical: number;
+      };
+    }>('/api/master-owner/vendor-helpdesk', {}, token),
+
+  createVendorHelpdesk: (
+    token: string,
+    payload: {
+      tenantCompany: string;
+      contactName?: string;
+      contactPhone?: string;
+      category: VendorHelpdeskCategory;
+      priority: VendorHelpdeskPriority;
+      subject: string;
+    }
+  ) =>
+    apiFetch<{ ticket: VendorHelpdeskTicket; message: string }>(
+      '/api/master-owner/vendor-helpdesk',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  replyVendorHelpdesk: (token: string, id: string, message: string) =>
+    apiFetch<{ ticket: VendorHelpdeskTicket; message: string }>(
+      `/api/master-owner/vendor-helpdesk/${id}/reply`,
+      { method: 'POST', body: JSON.stringify({ message }) },
+      token
+    ),
+
+  updateVendorHelpdeskStatus: (token: string, id: string, status: VendorHelpdeskStatus) =>
+    apiFetch<{ ticket: VendorHelpdeskTicket; message: string }>(
+      `/api/master-owner/vendor-helpdesk/${id}/status`,
+      { method: 'PATCH', body: JSON.stringify({ status }) },
+      token
+    ),
 
   getOverview: (token: string) =>
     apiFetch<MasterOwnerOverview>('/api/master-owner/overview', {}, token),
@@ -3513,6 +4216,83 @@ export const masterOwnerApi = {
     apiFetch<{ profile: TenantLicensingProfile; tenant: TenantOrganization; message: string }>(
       `/api/master-owner/tenants/${encodeURIComponent(tenantId)}/licensing`,
       { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  // --- MASTER OWNER IIG <-> HEAD PORTAL PACKAGE, DEMO & ACCESS CONTROL ---
+  getIigAccessControl: (token: string) =>
+    apiFetch<{
+      policy: import('../types').IigHeadBridgePolicy;
+      grants: import('../types').IigTenantAccessGrant[];
+      requests: import('../types').IigPackageAccessRequest[];
+      tenants: Array<{
+        id: string;
+        companyName: string;
+        customDomain: string;
+        plan: SaasPlan;
+        licenseStatus: TenantLicenseStatus;
+        isActive: boolean;
+      }>;
+    }>('/api/master-owner/iig-access', {}, token),
+
+  updateIigAccessPolicy: (
+    token: string,
+    payload: Partial<{
+      allowIigToHeadAccess: boolean;
+      allowHeadToRequestIig: boolean;
+      allowHeadInstantDemo: boolean;
+      defaultDemoDays: number;
+      iigMonthlyPackageBdt: number;
+    }>
+  ) =>
+    apiFetch<{
+      policy: import('../types').IigHeadBridgePolicy;
+      message: string;
+    }>(
+      '/api/master-owner/iig-access/policy',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateTenantIigGrant: (
+    token: string,
+    tenantId: string,
+    payload: Partial<{
+      iigPackageStatus: import('../types').IigPortalAccessStatus;
+      headAccessFromIig: import('../types').IigPortalAccessStatus;
+      packageTier: string;
+      monthlyFeeBdt: number;
+      demoDays: number;
+    }>
+  ) =>
+    apiFetch<{
+      grant: import('../types').IigTenantAccessGrant;
+      grants: import('../types').IigTenantAccessGrant[];
+      message: string;
+    }>(
+      `/api/master-owner/iig-access/tenants/${encodeURIComponent(tenantId)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  decideIigPackageRequest: (
+    token: string,
+    id: string,
+    payload: {
+      action: 'approve-active' | 'activate-demo' | 'reject' | 'expire';
+      demoDays?: number;
+      masterOwnerNotes?: string;
+    }
+  ) =>
+    apiFetch<{
+      request: import('../types').IigPackageAccessRequest;
+      grant: import('../types').IigTenantAccessGrant;
+      requests: import('../types').IigPackageAccessRequest[];
+      grants: import('../types').IigTenantAccessGrant[];
+      message: string;
+    }>(
+      `/api/master-owner/iig-access/requests/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
       token
     ),
 };
@@ -4463,9 +5243,3046 @@ export const oltEmsApi = {
     ),
 };
 
+export interface MikrotikBackupOverviewResponse {
+  schedule: {
+    enabled: boolean;
+    cadence: 'hourly' | '6h' | '12h' | 'daily' | 'weekly';
+    timeOfDayUtc: string;
+    retentionCount: number;
+    cloudProvider:
+      | 'Encrypted Cloud Vault (S3)'
+      | 'Cloudflare R2 (Zero-Egress)'
+      | 'Backblaze B2 Immutable'
+      | 'Google Cloud Storage';
+    cloudBucket: string;
+    cloudPrefix: string;
+    includeSensitiveExport: boolean;
+    includeBinaryBackup: boolean;
+    autoPruneOldest: boolean;
+    autoDeleteExpiredArchives: boolean;
+    maxRetentionDays: number;
+    routerIds: string[];
+    lastRunAt: string | null;
+    nextRunAt: string;
+    keyVersion: number;
+    keyFingerprint: string;
+    envKeyConfigured: boolean;
+    updatedAt: string;
+  };
+  snapshots: Array<{
+    id: string;
+    routerId: string;
+    routerName: string;
+    routerHost: string;
+    routerZone: string;
+    routerModel: string;
+    trigger: '1-Click Manual' | 'Auto-Schedule';
+    fileName: string;
+    cipher: 'AES-256-GCM';
+    keyMode: 'Server Vault Key' | 'Custom Passphrase';
+    keyVersion: number;
+    keyFingerprint: string;
+    ivHexPrefix: string;
+    plaintextBytes: number;
+    encryptedBytes: number;
+    plaintextSha256: string;
+    ciphertextSha256: string;
+    cloudProvider:
+      | 'Encrypted Cloud Vault (S3)'
+      | 'Cloudflare R2 (Zero-Egress)'
+      | 'Backblaze B2 Immutable'
+      | 'Google Cloud Storage';
+    cloudObjectPath: string;
+    cloudSyncStatus: 'Synced & Verified' | 'Queued';
+    integrityVerifiedAt: string;
+    createdAt: string;
+    actorName: string;
+  }>;
+  auditLogs: Array<{
+    id: string;
+    timestamp: string;
+    action: string;
+    actor: string;
+    target: string;
+    detail: string;
+  }>;
+  routers: Array<{
+    id: string;
+    name: string;
+    host: string;
+    zone: string;
+    model: string;
+    status: string;
+    routerRole: string;
+    lastBackupAt: string | null;
+    snapshotCount: number;
+  }>;
+}
 
+export const mikrotikBackupApi = {
+  getOverview: (token: string) =>
+    apiFetch<MikrotikBackupOverviewResponse>('/api/mikrotik/backups/overview', {}, token),
 
+  updateSchedule: (
+    token: string,
+    payload: Partial<MikrotikBackupOverviewResponse['schedule']>
+  ) =>
+    apiFetch<{
+      schedule: MikrotikBackupOverviewResponse['schedule'];
+      overview: MikrotikBackupOverviewResponse;
+      message: string;
+    }>(
+      '/api/mikrotik/backups/schedule',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
 
+  runNow: (
+    token: string,
+    payload: { routerIds?: string[]; customPassphrase?: string } = {}
+  ) =>
+    apiFetch<{
+      created: MikrotikBackupOverviewResponse['snapshots'];
+      prunedCount: number;
+      overview: MikrotikBackupOverviewResponse;
+      message: string;
+    }>(
+      '/api/mikrotik/backups/run-now',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  verifySnapshot: (token: string, snapshotId: string) =>
+    apiFetch<{
+      snapshot: MikrotikBackupOverviewResponse['snapshots'][number];
+      ciphertextChecksumMatch: boolean;
+      gcmTagVerified: boolean;
+      message: string;
+      overview: MikrotikBackupOverviewResponse;
+    }>(
+      `/api/mikrotik/backups/${encodeURIComponent(snapshotId)}/verify`,
+      { method: 'POST' },
+      token
+    ),
+
+  decryptSnapshot: (token: string, snapshotId: string, customPassphrase?: string) =>
+    apiFetch<{
+      snapshot: MikrotikBackupOverviewResponse['snapshots'][number];
+      plaintextRsc: string;
+      encryptedBundleJson: string;
+      sha256Verified: boolean;
+      overview: MikrotikBackupOverviewResponse;
+    }>(
+      `/api/mikrotik/backups/${encodeURIComponent(snapshotId)}/decrypt`,
+      { method: 'POST', body: JSON.stringify({ customPassphrase }) },
+      token
+    ),
+
+  deleteSnapshot: (token: string, snapshotId: string) =>
+    apiFetch<{
+      deletedFile: string;
+      overview: MikrotikBackupOverviewResponse;
+      message: string;
+    }>(`/api/mikrotik/backups/${encodeURIComponent(snapshotId)}`, { method: 'DELETE' }, token),
+
+  rotateKey: (token: string) =>
+    apiFetch<{
+      keyVersion: number;
+      keyFingerprint: string;
+      reencryptedCount: number;
+      overview: MikrotikBackupOverviewResponse;
+      message: string;
+    }>('/api/mikrotik/backups/rotate-key', { method: 'POST' }, token),
+};
+
+export interface NationalIspSuiteOverviewResponse {
+  activeTenantId: string;
+  tenants: Array<{
+    id: string;
+    brandName: string;
+    customDomain: string;
+    accentColor: string;
+    btrcLicenseNo: string;
+    invoiceHeader: string;
+    licenseTier: 'Regional ISP' | 'National ISP' | 'Carrier NISP';
+    maxSubscribers: number;
+    maxPops: number;
+    licenseKey: string;
+    status: 'Active' | 'Trial' | 'Suspended';
+    expiresAt: string;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  corporateAccounts: Array<{
+    id: string;
+    companyName: string;
+    industry: string;
+    circuitId: string;
+    committedMbps: number;
+    burstableMbps: number;
+    p95Mbps: number;
+    slaTargetPct: number;
+    currentUptimePct: number;
+    branchesCount: number;
+    monthlyBdt: number;
+    status: 'Active' | 'Degraded' | 'Maintenance';
+    createdAt: string;
+    updatedAt: string;
+    mrtg: {
+      points: Array<{ hourLabel: string; rxMbps: number; txMbps: number; totalMbps: number }>;
+      p95Mbps: number;
+      peakMbps: number;
+      avgMbps: number;
+    };
+  }>;
+  webhookEvents: Array<{
+    id: string;
+    provider: 'bkash' | 'nagad' | 'sslcommerz';
+    trxId: string;
+    subscriberId: string;
+    subscriberUserId: string;
+    subscriberName: string;
+    pppoeUsername: string;
+    amountBdt: number;
+    vatBdt: number;
+    netBdt: number;
+    mushakInvoiceNo: string;
+    signatureVerified: boolean;
+    previousStatus: string;
+    reconnectedViaCoa: boolean;
+    smsQueued: boolean;
+    latencyMs: number;
+    processedAt: string;
+    actor: string;
+  }>;
+  webhookEnvConfigured: boolean;
+  nttnLinks: Array<{
+    id: string;
+    vendor: 'Summit' | 'Fiber@Home' | 'Bahon' | 'BTCL' | 'IIG';
+    circuitCode: string;
+    popName: string;
+    capacityGbps: number;
+    monthlyCostBdt: number;
+    popRevenueBdt: number;
+    invoiceRef: string;
+    reconciliationStatus: 'Matched' | 'Disputed' | 'Pending';
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  fieldOrders: Array<{
+    id: string;
+    ticketCode: string;
+    technicianName: string;
+    targetName: string;
+    zone: string;
+    taskType: 'Fiber Cut Restore' | 'New ONU Install' | 'Splitter Swap' | 'POP Power Check';
+    onuMac: string;
+    splitterPort: string;
+    gpsCoords: string;
+    status: 'Assigned' | 'In Progress' | 'Completed';
+    notes: string;
+    syncedFromOffline?: boolean;
+    createdAt: string;
+    updatedAt: string;
+  }>;
+  edgeCollector: {
+    collectorId: string;
+    tokenHint: string;
+    rotatedAt: string;
+    rotatedBy: string;
+    enabledCollectors: {
+      mikrotikApi: boolean;
+      oltSnmp: boolean;
+      freeRadiusSql: boolean;
+      btrcSyslogNat: boolean;
+    };
+  };
+  subscriberTargets: Array<{
+    id: string;
+    userId: string;
+    fullName: string;
+    pppoeUsername: string;
+    phone: string;
+    status: string;
+    monthlyFee: number;
+    dueAmount: number;
+  }>;
+}
+
+export const nationalIspSuiteApi = {
+  getOverview: (token: string) =>
+    apiFetch<NationalIspSuiteOverviewResponse>('/api/national-suite/overview', {}, token),
+
+  createTenant: (
+    token: string,
+    payload: {
+      brandName: string;
+      customDomain: string;
+      accentColor: string;
+      btrcLicenseNo: string;
+      invoiceHeader: string;
+      licenseTier: 'Regional ISP' | 'National ISP' | 'Carrier NISP';
+      maxSubscribers: number;
+      maxPops: number;
+      expiresAt: string;
+      status: 'Active' | 'Trial' | 'Suspended';
+    }
+  ) =>
+    apiFetch<{ tenant: NationalIspSuiteOverviewResponse['tenants'][number]; message: string }>(
+      '/api/national-suite/tenants',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  setActiveTenant: (token: string, tenantId: string) =>
+    apiFetch<{
+      activeTenantId: string;
+      tenant: NationalIspSuiteOverviewResponse['tenants'][number];
+      message: string;
+    }>(
+      '/api/national-suite/tenants/active',
+      { method: 'PUT', body: JSON.stringify({ tenantId }) },
+      token
+    ),
+
+  createCorporateAccount: (
+    token: string,
+    payload: {
+      companyName: string;
+      industry: string;
+      circuitId: string;
+      committedMbps: number;
+      burstableMbps: number;
+      slaTargetPct: number;
+      currentUptimePct: number;
+      branchesCount: number;
+      monthlyBdt: number;
+    }
+  ) =>
+    apiFetch<{
+      account: NationalIspSuiteOverviewResponse['corporateAccounts'][number];
+      message: string;
+    }>(
+      '/api/national-suite/corporate',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  simulatePaymentWebhook: (
+    token: string,
+    payload: {
+      provider: 'bkash' | 'nagad' | 'sslcommerz';
+      subscriberQuery: string;
+      amountBdt: number;
+      trxId?: string;
+    }
+  ) =>
+    apiFetch<{
+      event: NationalIspSuiteOverviewResponse['webhookEvents'][number];
+      signaturePreview: string;
+      subscriber: {
+        id: string;
+        userId: string;
+        fullName: string;
+        status: string;
+        dueAmount: number;
+      };
+      message: string;
+    }>(
+      '/api/national-suite/webhooks/simulate',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  createNttnLink: (
+    token: string,
+    payload: {
+      vendor: 'Summit' | 'Fiber@Home' | 'Bahon' | 'BTCL' | 'IIG';
+      circuitCode: string;
+      popName: string;
+      capacityGbps: number;
+      monthlyCostBdt: number;
+      popRevenueBdt: number;
+      invoiceRef: string;
+      reconciliationStatus: 'Matched' | 'Disputed' | 'Pending';
+    }
+  ) =>
+    apiFetch<{ link: NationalIspSuiteOverviewResponse['nttnLinks'][number]; message: string }>(
+      '/api/national-suite/nttn',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateNttnStatus: (
+    token: string,
+    id: string,
+    reconciliationStatus: 'Matched' | 'Disputed' | 'Pending'
+  ) =>
+    apiFetch<{ link: NationalIspSuiteOverviewResponse['nttnLinks'][number]; message: string }>(
+      `/api/national-suite/nttn/${encodeURIComponent(id)}/status`,
+      { method: 'PUT', body: JSON.stringify({ reconciliationStatus }) },
+      token
+    ),
+
+  rotateEdgeCollectorToken: (token: string) =>
+    apiFetch<{
+      edgeCollector: NationalIspSuiteOverviewResponse['edgeCollector'];
+      plaintextToken: string;
+      message: string;
+    }>('/api/national-suite/edge-collector/rotate', { method: 'POST' }, token),
+
+  syncFieldOrders: (
+    token: string,
+    orders: Array<{
+      id?: string;
+      ticketCode: string;
+      technicianName: string;
+      targetName: string;
+      zone: string;
+      taskType: 'Fiber Cut Restore' | 'New ONU Install' | 'Splitter Swap' | 'POP Power Check';
+      onuMac: string;
+      splitterPort: string;
+      gpsCoords: string;
+      status: 'Assigned' | 'In Progress' | 'Completed';
+      notes: string;
+      syncedFromOffline?: boolean;
+    }>
+  ) =>
+    apiFetch<{
+      syncedCount: number;
+      fieldOrders: NationalIspSuiteOverviewResponse['fieldOrders'];
+      message: string;
+    }>(
+      '/api/national-suite/field-orders/sync',
+      { method: 'POST', body: JSON.stringify({ orders }) },
+      token
+    ),
+};
+
+// =========================================================================
+// GLOBAL OUTAGE BROADCAST & SHIFT HANDOVER API CLIENT
+// =========================================================================
+
+export interface PopOutageBroadcastRecord {
+  id: string;
+  popId: string;
+  popName: string;
+  zone: string;
+  severity: 'Critical' | 'Degraded' | 'Maintenance';
+  title: string;
+  message: string;
+  etaMinutes: number;
+  affectedCount: number;
+  smsQueuedCount: number;
+  showOnClientPortal: boolean;
+  showOnCallCenter: boolean;
+  status: 'Active' | 'Resolved';
+  createdBy: string;
+  createdByRole: PortalRole;
+  createdAt: string;
+  resolvedAt?: string;
+  resolvedBy?: string;
+}
+
+export interface ShiftHandoverNoteRecord {
+  id: string;
+  shift: 'Morning (08:00-16:00)' | 'Evening (16:00-00:00)' | 'Night (00:00-08:00)';
+  priority: 'Urgent' | 'Normal' | 'FYI';
+  title: string;
+  details: string;
+  popName: string;
+  status: 'Open' | 'Done';
+  authorName: string;
+  authorRole: PortalRole;
+  createdAt: string;
+  completedBy?: string;
+  completedAt?: string;
+}
+
+export interface OpsControlOverviewResponse {
+  outages: PopOutageBroadcastRecord[];
+  handovers: ShiftHandoverNoteRecord[];
+  updatedAt: string;
+}
+
+export const opsControlApi = {
+  getPublicOutages: () =>
+    apiFetch<{ outages: PopOutageBroadcastRecord[]; updatedAt: string }>(
+      '/api/ops-control/public-outages'
+    ),
+
+  getOverview: (token: string) =>
+    apiFetch<OpsControlOverviewResponse>('/api/ops-control/overview', {}, token),
+
+  createOutage: (
+    token: string,
+    payload: {
+      popId: string;
+      popName?: string;
+      zone?: string;
+      severity: 'Critical' | 'Degraded' | 'Maintenance';
+      title: string;
+      message: string;
+      etaMinutes: number;
+      showOnClientPortal: boolean;
+      showOnCallCenter: boolean;
+      queueSms: boolean;
+    }
+  ) =>
+    apiFetch<{
+      outage: PopOutageBroadcastRecord;
+      outages: PopOutageBroadcastRecord[];
+      message: string;
+    }>(
+      '/api/ops-control/outages',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  resolveOutage: (token: string, id: string, sendRestoreSms = true) =>
+    apiFetch<{
+      outage: PopOutageBroadcastRecord;
+      outages: PopOutageBroadcastRecord[];
+      message: string;
+    }>(
+      `/api/ops-control/outages/${encodeURIComponent(id)}/resolve`,
+      { method: 'PUT', body: JSON.stringify({ sendRestoreSms }) },
+      token
+    ),
+
+  createHandover: (
+    token: string,
+    payload: {
+      shift: 'Morning (08:00-16:00)' | 'Evening (16:00-00:00)' | 'Night (00:00-08:00)';
+      priority: 'Urgent' | 'Normal' | 'FYI';
+      title: string;
+      details: string;
+      popName: string;
+    }
+  ) =>
+    apiFetch<{
+      note: ShiftHandoverNoteRecord;
+      handovers: ShiftHandoverNoteRecord[];
+      message: string;
+    }>(
+      '/api/ops-control/handovers',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateHandoverStatus: (token: string, id: string, status: 'Open' | 'Done') =>
+    apiFetch<{
+      note: ShiftHandoverNoteRecord;
+      handovers: ShiftHandoverNoteRecord[];
+      message: string;
+    }>(
+      `/api/ops-control/handovers/${encodeURIComponent(id)}/status`,
+      { method: 'PUT', body: JSON.stringify({ status }) },
+      token
+    ),
+};
+
+// =========================================================================
+// CROSS-PORTAL SMART OPS API CLIENT (GRACE UNLOCK, FIELD PROOF, CLIENT SELF-SERVICE,
+// RESELLER CREDIT POLICY, CHURN WIN-BACK)
+// =========================================================================
+
+export interface GraceUnlockRecord {
+  id: string;
+  subscriberId: string;
+  userId: string;
+  subscriberName: string;
+  phone: string;
+  durationHours: 24 | 48;
+  reason: string;
+  grantedBy: string;
+  grantedAt: string;
+  expiresAt: string;
+  status: 'Active' | 'Expired';
+}
+
+export interface FieldJobProofRecord {
+  id: string;
+  userId: string;
+  subscriberName: string;
+  ticketNo?: string;
+  jobType: 'New Installation' | 'Fiber Splice Repair' | 'ONU Replacement' | 'Drop Relocate';
+  dropCableMeters: number;
+  patchCordCount: number;
+  onuReplaced: boolean;
+  onuSerial?: string;
+  liveRxDbm: number;
+  customerSignName: string;
+  photoLabel?: string;
+  notes: string;
+  stockDeductedSummary: string[];
+  completedBy: string;
+  createdAt: string;
+}
+
+export interface ClientSelfServiceRequestRecord {
+  id: string;
+  userId: string;
+  subscriberName: string;
+  type: 'Package Change' | 'Vacation Pause';
+  currentPackage: string;
+  requestedPackage?: string;
+  requestedSpeedMbps?: number;
+  requestedMonthlyFee?: number;
+  pauseDays?: number;
+  effectiveDate: string;
+  note?: string;
+  status: 'Pending' | 'Approved' | 'Rejected' | 'Completed';
+  decidedBy?: string;
+  decidedAt?: string;
+  decisionNote?: string;
+  createdAt: string;
+}
+
+export interface ClientWifiPrefRecord {
+  userId: string;
+  ssid24: string;
+  ssid5: string;
+  guestWifiEnabled: boolean;
+  guestSsid: string;
+  passwordLength: number;
+  passwordLastChangedAt: string;
+  updatedAt: string;
+}
+
+export interface ResellerCreditPolicyRecord {
+  resellerId: string;
+  creditLimitBdt: number;
+  autoFreezeEnabled: boolean;
+  customRetailMarginPct: number;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface ChurnWinbackLogRecord {
+  id: string;
+  userId: string;
+  subscriberName: string;
+  phone: string;
+  riskScore: number;
+  offerText: string;
+  sentBy: string;
+  createdAt: string;
+}
+
+export interface PortalAuditLogRecord {
+  id: string;
+  actorName: string;
+  actorRole: string;
+  category: 'Billing' | 'Subscriber' | 'Inventory' | 'Reseller' | 'Marketing' | 'Governance';
+  action: string;
+  target: string;
+  details: string;
+  createdAt: string;
+}
+
+export interface BillingAutomationRulesRecord {
+  enabled: boolean;
+  remind3DaysBefore: boolean;
+  remind1DayBefore: boolean;
+  remindOnDueDay: boolean;
+  autoDisconnectEnabled: boolean;
+  autoDisconnectTime: string;
+  skipFridays: boolean;
+  skipPublicHolidays: boolean;
+  holidayDates: string[];
+  dailyDigestEnabled: boolean;
+  dailyDigestChannel: 'SMS' | 'WhatsApp' | 'Email';
+  dailyDigestRecipient: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface MarketingPromoCouponRecord {
+  id: string;
+  code: string;
+  title: string;
+  discountType: 'Percent' | 'Flat BDT' | 'Free Install';
+  value: number;
+  validUntil: string;
+  maxUses: number;
+  usedCount: number;
+  status: 'Active' | 'Paused';
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface ThermalReceiptBrandingRecord {
+  headerTitle: string;
+  subtitle: string;
+  hotline: string;
+  addressLine: string;
+  footerNote: string;
+  showQrCode: boolean;
+  paperWidthMm: 80 | 58;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface CashCollectionRecord {
+  id: string;
+  userId: string;
+  subscriberName: string;
+  phone: string;
+  zone: string;
+  amountBdt: number;
+  collectorId: string;
+  collectorName: string;
+  receiptNo: string;
+  settled: boolean;
+  settlementId?: string;
+  note?: string;
+  collectedAt: string;
+}
+
+export interface CashSettlementRecord {
+  id: string;
+  collectorId: string;
+  collectorName: string;
+  collectionsCount: number;
+  collectedTotalBdt: number;
+  handedOverBdt: number;
+  varianceBdt: number;
+  verifiedBy: string;
+  note?: string;
+  settledAt: string;
+}
+
+export interface Tr069ConnectedDevice {
+  mac: string;
+  hostname: string;
+  ip: string;
+  band: '2.4 GHz' | '5 GHz' | 'LAN';
+  rssiDbm: number;
+  rxMbps: number;
+  blocked: boolean;
+}
+
+export interface Tr069RouterStateRecord {
+  userId: string;
+  model: string;
+  firmware: string;
+  wanIp: string;
+  uptimeHours: number;
+  wifiChannel24: number;
+  wifiChannel5: number;
+  cpuPct: number;
+  memoryPct: number;
+  lastOptimizedAt?: string;
+  lastRebootAt?: string;
+  devices: Tr069ConnectedDevice[];
+}
+
+export type IspExpenseCategory =
+  | 'IIG / NTTN Bandwidth'
+  | 'POP Rent'
+  | 'Electricity & Diesel'
+  | 'Staff Salary'
+  | 'Fiber & Hardware'
+  | 'Marketing & Other';
+
+export interface IspExpenseRecord {
+  id: string;
+  category: IspExpenseCategory;
+  vendorName: string;
+  popName: string;
+  amountBdt: number;
+  paymentStatus: 'Paid' | 'Payable';
+  expenseDate: string;
+  voucherNo: string;
+  note?: string;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface CsatRatingRecord {
+  id: string;
+  userId: string;
+  subscriberName: string;
+  referenceNo: string;
+  serviceType: 'Support Ticket' | 'New Installation' | 'Fiber Repair';
+  staffName: string;
+  staffRole: 'Field Engineer' | 'Call Center';
+  rating: 1 | 2 | 3 | 4 | 5;
+  comment: string;
+  createdAt: string;
+}
+
+export interface SmsTemplateRecord {
+  id: string;
+  name: string;
+  language: 'Bangla' | 'English';
+  category: 'Fiber Cut / Outage' | 'Due Bill Reminder' | 'Line Restored' | 'Promo / Notice';
+  body: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface MassBroadcastLogRecord {
+  id: string;
+  scopeType: 'ALL' | 'OLT' | 'SPLITTER' | 'ZONE' | 'DUE_ONLY' | 'ROUTER';
+  scopeLabel: string;
+  channel: 'SMS' | 'WhatsApp';
+  templateName: string;
+  messagePreview: string;
+  recipientCount: number;
+  sentBy: string;
+  createdAt: string;
+}
+
+export interface SubscriberReferralRecord {
+  id: string;
+  referralCode: string;
+  referrerUserId: string;
+  referrerName: string;
+  friendName: string;
+  friendPhone: string;
+  friendAddress: string;
+  rewardBdt: number;
+  status: 'Pending' | 'Approved & Credited' | 'Rejected';
+  decidedBy?: string;
+  decidedAt?: string;
+  createdAt: string;
+}
+
+export type CpeAssetStatus =
+  | 'Installed (Active)'
+  | 'RMA Repair'
+  | 'Replaced'
+  | 'Returned to Store'
+  | 'Unreturned (Risk)';
+
+export interface CpeHardwareAssetRecord {
+  id: string;
+  serialNo: string;
+  macAddress: string;
+  deviceType: 'GPON ONU' | 'EPON ONU' | 'XPON Dual-Band ONT' | 'Wi-Fi Router';
+  brandModel: string;
+  userId: string;
+  subscriberName: string;
+  issuedDate: string;
+  warrantyUntil: string;
+  depositBdt: number;
+  status: CpeAssetStatus;
+  rmaNote?: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface BackupCheckpointRecord {
+  id: string;
+  label: string;
+  subscribersCount: number;
+  transactionsCount: number;
+  sizeKb: number;
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface ReadinessCheckItem {
+  id: string;
+  label: string;
+  status: 'pass' | 'warn';
+  detail: string;
+}
+
+export interface ReadinessAuditResponse {
+  scorePct: number;
+  passedCount: number;
+  totalCount: number;
+  checks: ReadinessCheckItem[];
+  backupCheckpoints: BackupCheckpointRecord[];
+}
+
+export type SaasOrderStatus =
+  | 'Pending Verification'
+  | 'Payment Verified'
+  | 'Provisioned'
+  | 'Cancelled';
+
+export interface SaasLicenseOrderRecord {
+  id: string;
+  orderNo: string;
+  planName: string;
+  billingCycle: 'Monthly' | 'Annual (15% Off)';
+  payableBdt: number;
+  companyName: string;
+  ownerName: string;
+  phone: string;
+  email?: string;
+  desiredDomain?: string;
+  estimatedSubscribers: number;
+  paymentMethod: 'bKash' | 'Nagad' | 'Rocket' | 'Bank Transfer' | 'Sales Callback';
+  trxId?: string;
+  senderPhone?: string;
+  notes?: string;
+  status: SaasOrderStatus;
+  updatedBy?: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SubmarineAddonPackageRecord {
+  enabled: boolean;
+  requestStatus: 'Not Requested' | 'Pending Approval' | 'Included';
+  packageName: string;
+  priceBdt: number;
+  priceUsd: number;
+  preferredCurrency: 'USD' | 'SGD' | 'EUR' | 'AED' | 'BDT';
+  selectedCapabilities: string[];
+  requestedBy?: string;
+  requestedAt?: string;
+  approvedBy?: string;
+  approvedAt?: string;
+  notes?: string;
+  updatedAt: string;
+}
+
+export interface PortalOpsStateResponse {
+  graceUnlocks: GraceUnlockRecord[];
+  jobProofs: FieldJobProofRecord[];
+  clientRequests: ClientSelfServiceRequestRecord[];
+  clientWifi: ClientWifiPrefRecord | null;
+  resellerPolicy: ResellerCreditPolicyRecord | null;
+  resellerPolicies: Record<string, ResellerCreditPolicyRecord>;
+  winbackLogs: ChurnWinbackLogRecord[];
+  auditLogs: PortalAuditLogRecord[];
+  billingRules: BillingAutomationRulesRecord | null;
+  promoCoupons: MarketingPromoCouponRecord[];
+  receiptBranding: ThermalReceiptBrandingRecord | null;
+  cashCollections?: CashCollectionRecord[];
+  cashSettlements?: CashSettlementRecord[];
+  routerStates?: Record<string, Tr069RouterStateRecord>;
+  expenses?: IspExpenseRecord[];
+  csatRatings?: CsatRatingRecord[];
+  smsTemplates?: SmsTemplateRecord[];
+  broadcastLogs?: MassBroadcastLogRecord[];
+  referrals?: SubscriberReferralRecord[];
+  cpeAssets?: CpeHardwareAssetRecord[];
+  backupCheckpoints?: BackupCheckpointRecord[];
+  saasOrders?: SaasLicenseOrderRecord[];
+  updatedAt: string;
+}
+
+export const portalOpsApi = {
+  getState: (token: string) =>
+    apiFetch<PortalOpsStateResponse>('/api/portal-ops/state', {}, token),
+
+  grantGraceUnlock: (
+    token: string,
+    payload: { subscriberId?: string; userId?: string; durationHours: 24 | 48; reason?: string }
+  ) =>
+    apiFetch<{ record: GraceUnlockRecord; graceUnlocks: GraceUnlockRecord[]; message: string }>(
+      '/api/portal-ops/grace-unlock',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  sendQuickReply: (
+    token: string,
+    payload: { userId: string; message: string; channel?: 'SMS' | 'WhatsApp' }
+  ) =>
+    apiFetch<{ log: SmsLog; message: string }>(
+      '/api/portal-ops/quick-reply',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  submitJobProof: (
+    token: string,
+    payload: {
+      userId: string;
+      ticketNo?: string;
+      jobType: FieldJobProofRecord['jobType'];
+      dropCableMeters: number;
+      patchCordCount: number;
+      onuReplaced: boolean;
+      onuSerial?: string;
+      liveRxDbm: number;
+      customerSignName: string;
+      photoLabel?: string;
+      notes?: string;
+    }
+  ) =>
+    apiFetch<{ proof: FieldJobProofRecord; jobProofs: FieldJobProofRecord[]; message: string }>(
+      '/api/portal-ops/job-proof',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  submitClientRequest: (
+    token: string,
+    payload: {
+      userId?: string;
+      type: 'Package Change' | 'Vacation Pause';
+      packageId?: string;
+      pauseDays?: number;
+      effectiveDate: string;
+      note?: string;
+    }
+  ) =>
+    apiFetch<{
+      request: ClientSelfServiceRequestRecord;
+      clientRequests: ClientSelfServiceRequestRecord[];
+      message: string;
+    }>(
+      '/api/portal-ops/client-request',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateClientWifi: (
+    token: string,
+    payload: {
+      userId?: string;
+      ssid24: string;
+      ssid5?: string;
+      guestWifiEnabled: boolean;
+      guestSsid?: string;
+      newPassword?: string;
+    }
+  ) =>
+    apiFetch<{ clientWifi: ClientWifiPrefRecord; message: string }>(
+      '/api/portal-ops/client-wifi',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateResellerPolicy: (
+    token: string,
+    payload: {
+      resellerId?: string;
+      creditLimitBdt?: number;
+      autoFreezeEnabled?: boolean;
+      customRetailMarginPct?: number;
+    }
+  ) =>
+    apiFetch<{ resellerPolicy: ResellerCreditPolicyRecord; message: string }>(
+      '/api/portal-ops/reseller-policy',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  sendChurnWinback: (
+    token: string,
+    payload: { userId: string; riskScore: number; offerText: string }
+  ) =>
+    apiFetch<{ log: ChurnWinbackLogRecord; winbackLogs: ChurnWinbackLogRecord[]; message: string }>(
+      '/api/portal-ops/churn-winback',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  decideClientRequest: (
+    token: string,
+    id: string,
+    payload: { decision: 'approve' | 'reject'; note?: string }
+  ) =>
+    apiFetch<{
+      request: ClientSelfServiceRequestRecord;
+      clientRequests: ClientSelfServiceRequestRecord[];
+      auditLogs: PortalAuditLogRecord[];
+      message: string;
+    }>(
+      `/api/portal-ops/client-requests/${encodeURIComponent(id)}/decide`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateBillingRules: (
+    token: string,
+    payload: Partial<BillingAutomationRulesRecord>
+  ) =>
+    apiFetch<{
+      billingRules: BillingAutomationRulesRecord;
+      auditLogs: PortalAuditLogRecord[];
+      message: string;
+    }>(
+      '/api/portal-ops/billing-rules',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  createPromoCoupon: (
+    token: string,
+    payload: {
+      code: string;
+      title: string;
+      discountType: 'Percent' | 'Flat BDT' | 'Free Install';
+      value: number;
+      validUntil: string;
+      maxUses: number;
+    }
+  ) =>
+    apiFetch<{
+      promo: MarketingPromoCouponRecord;
+      promoCoupons: MarketingPromoCouponRecord[];
+      message: string;
+    }>(
+      '/api/portal-ops/promos',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  togglePromoCoupon: (token: string, id: string) =>
+    apiFetch<{
+      promo: MarketingPromoCouponRecord;
+      promoCoupons: MarketingPromoCouponRecord[];
+      message: string;
+    }>(
+      `/api/portal-ops/promos/${encodeURIComponent(id)}/toggle`,
+      { method: 'PUT', body: JSON.stringify({}) },
+      token
+    ),
+
+  updateReceiptBranding: (
+    token: string,
+    payload: Partial<ThermalReceiptBrandingRecord>
+  ) =>
+    apiFetch<{
+      receiptBranding: ThermalReceiptBrandingRecord;
+      auditLogs: PortalAuditLogRecord[];
+      message: string;
+    }>(
+      '/api/portal-ops/receipt-branding',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  collectFieldCash: (
+    token: string,
+    payload: { userId: string; amountBdt: number; note?: string }
+  ) =>
+    apiFetch<{
+      collection: CashCollectionRecord;
+      cashCollections: CashCollectionRecord[];
+      message: string;
+    }>(
+      '/api/portal-ops/cash-collections',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  settleCollectorCash: (
+    token: string,
+    payload: { collectorId: string; handedOverBdt: number; note?: string }
+  ) =>
+    apiFetch<{
+      settlement: CashSettlementRecord;
+      cashCollections: CashCollectionRecord[];
+      cashSettlements: CashSettlementRecord[];
+      message: string;
+    }>(
+      '/api/portal-ops/cash-settlements',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  runTr069Action: (
+    token: string,
+    payload: {
+      userId?: string;
+      action: 'reboot' | 'optimize-channel' | 'toggle-block-device';
+      mac?: string;
+    }
+  ) =>
+    apiFetch<{
+      routerState: Tr069RouterStateRecord;
+      message: string;
+    }>(
+      '/api/portal-ops/tr069/action',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  createExpense: (
+    token: string,
+    payload: {
+      category: IspExpenseCategory;
+      vendorName: string;
+      popName: string;
+      amountBdt: number;
+      paymentStatus: 'Paid' | 'Payable';
+      expenseDate: string;
+      note?: string;
+    }
+  ) =>
+    apiFetch<{
+      expense: IspExpenseRecord;
+      expenses: IspExpenseRecord[];
+      message: string;
+    }>(
+      '/api/portal-ops/expenses',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  markExpensePaid: (token: string, id: string) =>
+    apiFetch<{
+      expense: IspExpenseRecord;
+      expenses: IspExpenseRecord[];
+      message: string;
+    }>(
+      `/api/portal-ops/expenses/${encodeURIComponent(id)}/pay`,
+      { method: 'PATCH', body: JSON.stringify({}) },
+      token
+    ),
+
+  deleteExpense: (token: string, id: string) =>
+    apiFetch<{
+      deleted: boolean;
+      expenses: IspExpenseRecord[];
+      message: string;
+    }>(
+      `/api/portal-ops/expenses/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  submitCsatRating: (
+    token: string,
+    payload: {
+      userId?: string;
+      referenceNo?: string;
+      serviceType: CsatRatingRecord['serviceType'];
+      staffName: string;
+      staffRole: 'Field Engineer' | 'Call Center';
+      rating: 1 | 2 | 3 | 4 | 5;
+      comment: string;
+    }
+  ) =>
+    apiFetch<{
+      csat: CsatRatingRecord;
+      csatRatings: CsatRatingRecord[];
+      message: string;
+    }>(
+      '/api/portal-ops/csat',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  getReadinessAudit: (token: string) =>
+    apiFetch<ReadinessAuditResponse>('/api/portal-ops/readiness', {}, token),
+
+  exportBackupSnapshot: (token: string) =>
+    apiFetch<{
+      checkpoint: BackupCheckpointRecord;
+      backupCheckpoints: BackupCheckpointRecord[];
+      snapshot: Record<string, unknown>;
+      message: string;
+    }>('/api/portal-ops/backup/snapshot', {}, token),
+
+  restoreBackupSnapshot: (token: string, snapshot: Record<string, unknown>) =>
+    apiFetch<{
+      restoredSections: number;
+      backupCheckpoints: BackupCheckpointRecord[];
+      message: string;
+    }>(
+      '/api/portal-ops/backup/restore',
+      { method: 'POST', body: JSON.stringify({ snapshot }) },
+      token
+    ),
+
+  createSmsTemplate: (
+    token: string,
+    payload: {
+      name: string;
+      language: 'Bangla' | 'English';
+      category: SmsTemplateRecord['category'];
+      body: string;
+    }
+  ) =>
+    apiFetch<{
+      template: SmsTemplateRecord;
+      smsTemplates: SmsTemplateRecord[];
+      message: string;
+    }>(
+      '/api/portal-ops/sms-templates',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteSmsTemplate: (token: string, id: string) =>
+    apiFetch<{ deleted: boolean; smsTemplates: SmsTemplateRecord[]; message: string }>(
+      `/api/portal-ops/sms-templates/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  sendMassBroadcast: (
+    token: string,
+    payload: {
+      scopeType: MassBroadcastLogRecord['scopeType'];
+      scopeValue?: string;
+      channel: 'SMS' | 'WhatsApp';
+      templateName: string;
+      message: string;
+      eta?: string;
+    }
+  ) =>
+    apiFetch<{
+      log: MassBroadcastLogRecord;
+      broadcastLogs: MassBroadcastLogRecord[];
+      message: string;
+    }>(
+      '/api/portal-ops/broadcast-alert',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  bulkImportSubscribers: (
+    token: string,
+    rows: Array<{
+      userId?: string;
+      fullName: string;
+      phone: string;
+      address?: string;
+      packageName?: string;
+      speedMbps?: number;
+      monthlyFee?: number;
+      dueAmount?: number;
+      pppoeUsername?: string;
+    }>
+  ) =>
+    apiFetch<{
+      importedCount: number;
+      skippedDuplicates: number;
+      invalidRows: number;
+      message: string;
+    }>(
+      '/api/portal-ops/subscribers/bulk-import',
+      { method: 'POST', body: JSON.stringify({ rows }) },
+      token
+    ),
+
+  submitReferral: (
+    token: string,
+    payload: {
+      referrerUserId?: string;
+      friendName: string;
+      friendPhone: string;
+      friendAddress?: string;
+    }
+  ) =>
+    apiFetch<{
+      referral: SubscriberReferralRecord;
+      referrals: SubscriberReferralRecord[];
+      message: string;
+    }>(
+      '/api/portal-ops/referrals',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  decideReferral: (token: string, id: string, decision: 'approve' | 'reject') =>
+    apiFetch<{
+      referral: SubscriberReferralRecord;
+      referrals: SubscriberReferralRecord[];
+      message: string;
+    }>(
+      `/api/portal-ops/referrals/${encodeURIComponent(id)}/decide`,
+      { method: 'POST', body: JSON.stringify({ decision }) },
+      token
+    ),
+
+  registerCpeAsset: (
+    token: string,
+    payload: {
+      serialNo: string;
+      macAddress?: string;
+      deviceType: CpeHardwareAssetRecord['deviceType'];
+      brandModel: string;
+      userId: string;
+      issuedDate?: string;
+      warrantyUntil?: string;
+      depositBdt?: number;
+      rmaNote?: string;
+    }
+  ) =>
+    apiFetch<{
+      asset: CpeHardwareAssetRecord;
+      cpeAssets: CpeHardwareAssetRecord[];
+      message: string;
+    }>(
+      '/api/portal-ops/cpe-assets',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateCpeAssetStatus: (
+    token: string,
+    id: string,
+    payload: { status: CpeAssetStatus; rmaNote?: string }
+  ) =>
+    apiFetch<{
+      asset: CpeHardwareAssetRecord;
+      cpeAssets: CpeHardwareAssetRecord[];
+      message: string;
+    }>(
+      `/api/portal-ops/cpe-assets/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+
+  testRadiusSandbox: (
+    token: string,
+    payload: {
+      mode: 'radius-auth' | 'freeradius-mysql' | 'mikrotik-api' | 'olt-snmp';
+      host: string;
+      port: number;
+      sharedSecret?: string;
+      username?: string;
+      password?: string;
+      nasIdentifier?: string;
+      snmpCommunity?: string;
+      simulateDemo?: boolean;
+    }
+  ) =>
+    apiFetch<{ result: RadiusSandboxResult }>(
+      '/api/portal-ops/radius-sandbox/test',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  submitSaasOrder: (payload: {
+    planName: string;
+    billingCycle: 'Monthly' | 'Annual (15% Off)';
+    companyName: string;
+    ownerName: string;
+    phone: string;
+    email?: string;
+    desiredDomain?: string;
+    estimatedSubscribers: number;
+    paymentMethod: 'bKash' | 'Nagad' | 'Rocket' | 'Bank Transfer' | 'Sales Callback';
+    trxId?: string;
+    senderPhone?: string;
+    notes?: string;
+  }) =>
+    apiFetch<{ order: SaasLicenseOrderRecord; message: string }>(
+      '/api/portal-ops/saas-orders',
+      { method: 'POST', body: JSON.stringify(payload) }
+    ),
+
+  updateSaasOrderStatus: (token: string, id: string, status: SaasOrderStatus) =>
+    apiFetch<{
+      order: SaasLicenseOrderRecord;
+      saasOrders: SaasLicenseOrderRecord[];
+      message: string;
+    }>(
+      `/api/portal-ops/saas-orders/${encodeURIComponent(id)}/status`,
+      { method: 'PATCH', body: JSON.stringify({ status }) },
+      token
+    ),
+
+  getSubmarineAddon: () =>
+    apiFetch<{ addon: SubmarineAddonPackageRecord }>('/api/portal-ops/submarine-addon'),
+
+  requestSubmarineAddon: (
+    token: string,
+    payload: {
+      preferredCurrency?: SubmarineAddonPackageRecord['preferredCurrency'];
+      selectedCapabilities?: string[];
+      notes?: string;
+    }
+  ) =>
+    apiFetch<{ addon: SubmarineAddonPackageRecord; orderNo: string; message: string }>(
+      '/api/portal-ops/submarine-addon/request',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  toggleSubmarineAddon: (
+    token: string,
+    payload: {
+      enabled: boolean;
+      preferredCurrency?: SubmarineAddonPackageRecord['preferredCurrency'];
+    }
+  ) =>
+    apiFetch<{
+      addon: SubmarineAddonPackageRecord;
+      calculatedMonthlyBdt: number;
+      message: string;
+    }>(
+      '/api/portal-ops/submarine-addon/toggle',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+};
+
+export interface RadiusSandboxResult {
+  ok: boolean;
+  mode: 'radius-auth' | 'freeradius-mysql' | 'mikrotik-api' | 'olt-snmp';
+  sandboxIsolated: true;
+  simulated: boolean;
+  verdict:
+    | 'Access-Accept'
+    | 'Access-Reject'
+    | 'Access-Challenge'
+    | 'Port Reachable'
+    | 'Blocked (Private / Restricted IP)'
+    | 'Unreachable / Timeout'
+    | 'Invalid Input';
+  targetHost: string;
+  resolvedIp?: string;
+  port: number;
+  latencyMs: number;
+  packetCode?: number;
+  attributes: Array<{ name: string; value: string }>;
+  summary: string;
+  guidance?: string;
+  testedAt: string;
+}
+
+export type MacCorporateDivision = 'MAC' | 'Corporate';
+export type MacCorporateServiceType =
+  | 'MAC Bandwidth Pool'
+  | 'MAC Per-User PPPoE'
+  | 'Corporate DIA (1:1)'
+  | 'MPLS / P2P Data Link'
+  | 'Dual-Path BGP Enterprise';
+
+export type MacCorporateDealStage =
+  | 'Lead'
+  | 'Feasibility Requested'
+  | 'Feasible'
+  | 'Not Feasible'
+  | 'PO / Work Order'
+  | 'Commissioning'
+  | 'UAT Handover'
+  | 'Billing Active';
+
+export interface MacCorporateDealRecord {
+  id: string;
+  dealCode: string;
+  division: MacCorporateDivision;
+  clientCompany: string;
+  contactName: string;
+  contactPhone: string;
+  locationAddress: string;
+  district: string;
+  serviceType: MacCorporateServiceType;
+  requestedMbps: number;
+  proposedMrcBdt: number;
+  proposedOtcBdt: number;
+  kamStaffId: string;
+  kamName: string;
+  stage: MacCorporateDealStage;
+  poReference?: string;
+  contractMonths: number;
+  slaTargetPct: string;
+  feasibility: {
+    status: 'Pending' | 'Feasible' | 'Not Feasible';
+    nearestPop: string;
+    nttnCarrier: string;
+    fiberDistanceMeters: number;
+    capexEstimateBdt: number;
+    nttnMonthlyCostBdt: number;
+    engineerNotes: string;
+    reviewedBy?: string;
+    reviewedAt?: string;
+  };
+  commissioning: {
+    vlanId?: number;
+    publicIpBlock?: string;
+    bgpAsn?: string;
+    primaryUplink: string;
+    backupUplink?: string;
+    oltPort?: string;
+    assignedEngineer?: string;
+    uatDownloadMbps?: number;
+    uatUploadMbps?: number;
+    uatLatencyMs?: number;
+    uatSignedBy?: string;
+    uatSignedAt?: string;
+    billingStartedAt?: string;
+  };
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface MacCorporateKamLeaderboardRow {
+  id: string;
+  kamName: string;
+  division: MacCorporateDivision;
+  monthlyMrcTargetBdt: number;
+  monthlyOtcTargetBdt: number;
+  commissionPct: number;
+  dealsCount: number;
+  achievedMrcBdt: number;
+  achievedOtcBdt: number;
+  achievementPct: number;
+  earnedCommissionBdt: number;
+}
+
+export interface MacCorporateOverviewResponse {
+  scope: {
+    lockedDivision: MacCorporateDivision | null;
+    canCreateDeal: boolean;
+    canRecordWorkOrder: boolean;
+    canApproveFeasibility: boolean;
+    canCommissionUat: boolean;
+    canManageTargets: boolean;
+  };
+  deals: MacCorporateDealRecord[];
+  kamLeaderboard: MacCorporateKamLeaderboardRow[];
+  teamRoster: StaffAccount[];
+  summary: {
+    totalDeals: number;
+    pendingFeasibility: number;
+    readyForPo: number;
+    inCommissioning: number;
+    billingActiveCount: number;
+    activeMrcBdt: number;
+    pipelineMrcBdt: number;
+    activeOtcBdt: number;
+  };
+}
+
+export const macCorporateApi = {
+  getOverview: (token: string) =>
+    apiFetch<MacCorporateOverviewResponse>('/api/mac-corporate/overview', {}, token),
+
+  createDeal: (
+    token: string,
+    payload: {
+      division: MacCorporateDivision;
+      clientCompany: string;
+      contactName?: string;
+      contactPhone: string;
+      locationAddress: string;
+      district?: string;
+      serviceType: MacCorporateServiceType;
+      requestedMbps: number;
+      proposedMrcBdt: number;
+      proposedOtcBdt: number;
+      contractMonths?: number;
+      slaTargetPct?: string;
+      nearestPop?: string;
+      notes?: string;
+    }
+  ) =>
+    apiFetch<{ deal: MacCorporateDealRecord; message: string }>(
+      '/api/mac-corporate/deals',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  submitFeasibility: (
+    token: string,
+    id: string,
+    payload: {
+      status: 'Feasible' | 'Not Feasible';
+      nearestPop: string;
+      nttnCarrier: string;
+      fiberDistanceMeters: number;
+      capexEstimateBdt: number;
+      nttnMonthlyCostBdt: number;
+      engineerNotes?: string;
+    }
+  ) =>
+    apiFetch<{ deal: MacCorporateDealRecord; message: string }>(
+      `/api/mac-corporate/deals/${encodeURIComponent(id)}/feasibility`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+
+  recordWorkOrder: (
+    token: string,
+    id: string,
+    payload: {
+      poReference: string;
+      proposedMrcBdt?: number;
+      proposedOtcBdt?: number;
+    }
+  ) =>
+    apiFetch<{ deal: MacCorporateDealRecord; message: string }>(
+      `/api/mac-corporate/deals/${encodeURIComponent(id)}/work-order`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+
+  commissionLink: (
+    token: string,
+    id: string,
+    payload: {
+      vlanId?: number;
+      publicIpBlock?: string;
+      bgpAsn?: string;
+      primaryUplink: string;
+      backupUplink?: string;
+      oltPort?: string;
+    }
+  ) =>
+    apiFetch<{ deal: MacCorporateDealRecord; message: string }>(
+      `/api/mac-corporate/deals/${encodeURIComponent(id)}/commission`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+
+  completeUatHandover: (
+    token: string,
+    id: string,
+    payload: {
+      uatDownloadMbps: number;
+      uatUploadMbps: number;
+      uatLatencyMs: number;
+      uatSignedBy: string;
+    }
+  ) =>
+    apiFetch<{ deal: MacCorporateDealRecord; message: string }>(
+      `/api/mac-corporate/deals/${encodeURIComponent(id)}/uat-handover`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  saveKamTarget: (
+    token: string,
+    payload: {
+      kamName: string;
+      division: MacCorporateDivision;
+      monthlyMrcTargetBdt: number;
+      monthlyOtcTargetBdt: number;
+      commissionPct: number;
+    }
+  ) =>
+    apiFetch<{ message: string }>(
+      '/api/mac-corporate/kam-targets',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+};
+
+// ============================================================================
+// AUTOMATED MONTHLY BILLING CRON & AUTO-SUSPEND SCHEDULER API
+// ============================================================================
+export interface BillingSchedulerRunRecord {
+  id: string;
+  executedAt: string;
+  trigger: 'cron' | 'manual';
+  actorName: string;
+  dryRun: boolean;
+  invoicesGenerated: number;
+  remindersSent: number;
+  suspendedCount: number;
+  vipProtectedCount: number;
+  summary: string;
+}
+
+export interface BillingSchedulerConfig {
+  cronEnabled: boolean;
+  autoGenerateMonthlyInvoices: boolean;
+  autoSendPreDueSms: boolean;
+  autoDisconnectEnabled: boolean;
+  graceDays: number;
+  preDueReminderDays: number[];
+  runHourUtc: number;
+  lastAutoRunDate?: string;
+  lastRunAt?: string;
+  runs: BillingSchedulerRunRecord[];
+}
+
+export interface BillingSchedulerTargetPreview {
+  subscriberId: string;
+  userId: string;
+  fullName: string;
+  phone: string;
+  zone: string;
+  packageName: string;
+  monthlyFee: number;
+  dueAmount: number;
+  nextBillingDate: string;
+  vipPostpaid: boolean;
+  action: 'Generate Invoice' | 'Pre-Due SMS Reminder' | 'Grace Auto-Suspend' | 'VIP Protected';
+  reason: string;
+}
+
+export interface BillingSchedulerPreviewSnapshot {
+  evaluatedAt: string;
+  counts: {
+    toInvoice: number;
+    toRemind: number;
+    toSuspend: number;
+    vipProtected: number;
+  };
+  targets: BillingSchedulerTargetPreview[];
+}
+
+export const billingSchedulerApi = {
+  getStatus: (token: string) =>
+    apiFetch<{ config: BillingSchedulerConfig; preview: BillingSchedulerPreviewSnapshot }>(
+      '/api/ops/billing-scheduler/status',
+      {},
+      token
+    ),
+
+  updateConfig: (
+    token: string,
+    payload: Partial<
+      Pick<
+        BillingSchedulerConfig,
+        | 'cronEnabled'
+        | 'autoGenerateMonthlyInvoices'
+        | 'autoSendPreDueSms'
+        | 'autoDisconnectEnabled'
+        | 'graceDays'
+        | 'preDueReminderDays'
+        | 'runHourUtc'
+      >
+    >
+  ) =>
+    apiFetch<{
+      config: BillingSchedulerConfig;
+      preview: BillingSchedulerPreviewSnapshot;
+      message: string;
+    }>(
+      '/api/ops/billing-scheduler/config',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  execute: (token: string, dryRun = false) =>
+    apiFetch<{
+      config: BillingSchedulerConfig;
+      run: BillingSchedulerRunRecord;
+      preview: BillingSchedulerPreviewSnapshot;
+    }>(
+      '/api/ops/billing-scheduler/execute',
+      { method: 'POST', body: JSON.stringify({ dryRun }) },
+      token
+    ),
+};
+
+// ============================================================================
+// DEDICATED CORPORATE / B2B CLIENT SELF-SERVICE PORTAL API (/corporate-client)
+// ============================================================================
+export interface CorporateClientDemoOption {
+  circuitId: string;
+  companyName: string;
+  serviceType: string;
+  committedMbps: number;
+  demoPin?: string;
+}
+
+export interface CorporateClientVatInvoice {
+  invoiceNo: string;
+  billingMonth: string;
+  mushakNo: string;
+  baseAmountBdt: number;
+  vat5PctBdt: number;
+  totalBdt: number;
+  status: 'Paid' | 'Due';
+  issuedAt: string;
+  paidAt?: string;
+}
+
+export interface CorporateClientAccountView {
+  id: string;
+  circuitId: string;
+  companyName: string;
+  industry: string;
+  contactName: string;
+  contactEmail: string;
+  contactPhone: string;
+  address: string;
+  binNumber: string;
+  serviceType: string;
+  committedMbps: number;
+  burstableMbps: number;
+  p95Mbps: number;
+  primaryPop: string;
+  backupPop: string;
+  vlanId: number;
+  publicIpBlock: string;
+  asnNumber: string;
+  slaTargetPct: number;
+  currentUptimePct: number;
+  avgLatencyMs: number;
+  packetLossPct: number;
+  monthlyMrcBdt: number;
+  status: 'Active' | 'Degraded' | 'Maintenance';
+  invoices: CorporateClientVatInvoice[];
+}
+
+export interface CorporateClientMrtgPoint {
+  hourLabel: string;
+  inboundMbps: number;
+  outboundMbps: number;
+  p95Mbps: number;
+}
+
+export interface CorporateClientTicketView {
+  id: string;
+  ticketNo: string;
+  circuitId: string;
+  subject: string;
+  priority: 'Critical' | 'High' | 'Normal';
+  category: 'Latency / Packet Loss' | 'BGP / Routing' | 'Link Down' | 'Bandwidth Upgrade' | 'Billing / VAT';
+  status: 'Open' | 'Investigating' | 'Resolved';
+  nocNote: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export const corporateClientApi = {
+  getDemoAccounts: () =>
+    apiFetch<{ accounts: CorporateClientDemoOption[] }>('/api/corporate-client/demo-accounts'),
+
+  login: (circuitId: string, accessPin: string) =>
+    apiFetch<{ token: string; account: CorporateClientAccountView }>('/api/corporate-client/login', {
+      method: 'POST',
+      body: JSON.stringify({ circuitId, accessPin }),
+    }),
+
+  getDashboard: (token: string) =>
+    apiFetch<{
+      account: CorporateClientAccountView;
+      mrtg24h: CorporateClientMrtgPoint[];
+      tickets: CorporateClientTicketView[];
+      ispBrand: { companyName: string; supportPhone: string; binNumber: string };
+    }>('/api/corporate-client/dashboard', {}, token),
+
+  createTicket: (
+    token: string,
+    payload: {
+      subject: string;
+      category: CorporateClientTicketView['category'];
+      priority: CorporateClientTicketView['priority'];
+    }
+  ) =>
+    apiFetch<{
+      ticket: CorporateClientTicketView;
+      tickets: CorporateClientTicketView[];
+      message: string;
+    }>(
+      '/api/corporate-client/tickets',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+};
+
+// ============================================================================
+// BANGLADESH SMS GATEWAY & SIGNED PAYMENT WEBHOOK DIAGNOSTIC API
+// ============================================================================
+export const gatewayTestApi = {
+  testPaymentWebhook: (
+    token: string,
+    payload: { provider: 'bKash' | 'Nagad' | 'SSLCommerz'; subscriberUserId?: string; amountBdt?: number }
+  ) =>
+    apiFetch<{
+      ok: boolean;
+      provider: string;
+      webhookUrl: string;
+      signatureHeader: string;
+      signaturePreview: string;
+      hmacVerified: boolean;
+      subscriberChecked: string;
+      autoReconnectReady: boolean;
+      secretSource: string;
+      message: string;
+    }>(
+      '/api/admin/test-webhook-payment',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  testSmsGateway: (
+    token: string,
+    payload: { smsApiUrl: string; smsApiKey?: string; presetName?: string }
+  ) =>
+    apiFetch<{
+      ok: boolean;
+      reachable: boolean;
+      httpStatus: number;
+      hasApiKey: boolean;
+      mode: string;
+      hostname: string;
+      message: string;
+    }>(
+      '/api/admin/test-sms-gateway',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+};
+
+// ============================================================================
+// OFFLINE SYNC QUEUE, FIELD PUSH/WHATSAPP DISPATCH & MUSHAK 6.3 AUTO-EMAIL API
+// ============================================================================
+export interface OfflineSyncQueueItem {
+  clientQueueId: string;
+  kind: 'Ticket Note' | 'Fiber Cut Update' | 'Cash Collection Receipt' | 'ONU Swap';
+  targetRef: string;
+  detail: string;
+  amountBdt?: number;
+  capturedAt: string;
+}
+
+export const opsFieldApi = {
+  syncOfflineBatch: (token: string, items: OfflineSyncQueueItem[]) =>
+    apiFetch<{
+      ok: boolean;
+      syncedIds: string[];
+      processedCount: number;
+      skippedDuplicates: number;
+      message: string;
+    }>(
+      '/api/ops/offline-sync/batch',
+      { method: 'POST', body: JSON.stringify({ items }) },
+      token
+    ),
+
+  dispatchPushAlert: (
+    token: string,
+    payload: {
+      targetGroup: 'field-engineers' | 'resellers' | 'all-ops';
+      eventPreset: 'ONU LOS Cut' | 'New Install Assigned' | 'Reseller Wallet / Due Alert';
+      message: string;
+      gpsPin?: string;
+    }
+  ) =>
+    apiFetch<{
+      ok: boolean;
+      targetCount: number;
+      whatsappShareText: string;
+      channel: string;
+      delivered: boolean;
+      message: string;
+    }>(
+      '/api/ops/push-dispatch',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  dispatchMonthlyMushakEmails: (
+    token: string,
+    payload?: { billingMonth?: string; circuitIds?: string[] }
+  ) =>
+    apiFetch<{
+      ok: boolean;
+      dispatchedCount: number;
+      sentViaResendCount: number;
+      sandboxCount: number;
+      billingMonth: string;
+      mode: string;
+      results: Array<{
+        circuitId: string;
+        companyName: string;
+        contactEmail: string;
+        invoiceNo: string;
+        mushakNo: string;
+        totalBdt: number;
+        status: string;
+      }>;
+      message: string;
+    }>(
+      '/api/ops/invoices/auto-email-dispatch',
+      { method: 'POST', body: JSON.stringify(payload || {}) },
+      token
+    ),
+};
+
+// ============================================================================
+// STANDALONE MULTINATIONAL IIG COMPANY PORTAL & ROLE MANAGEMENT API (/iig-portal)
+// ============================================================================
+export interface IigDirectoryAccountOption {
+  id: string;
+  employeeCode: string;
+  fullName: string;
+  designation: string;
+  department: string;
+  popRegion: string;
+  roleKey: import('../types').IigRoleKey;
+  status: 'Active' | 'Suspended';
+}
+
+export const iigPortalApi = {
+  getDirectory: () =>
+    apiFetch<{
+      companyProfile: import('../types').IigCompanyProfile;
+      roles: import('../types').IigRoleDefinition[];
+      accounts: IigDirectoryAccountOption[];
+    }>('/api/iig-portal/directory'),
+
+  login: (employeeCode: string, passcode: string) =>
+    apiFetch<{
+      token: string;
+      staff: import('../types').IigStaffPublicView;
+      companyProfile: import('../types').IigCompanyProfile;
+    }>('/api/iig-portal/login', {
+      method: 'POST',
+      body: JSON.stringify({ employeeCode, passcode }),
+    }),
+
+  getWorkspace: (token: string) =>
+    apiFetch<import('../types').IigPortalWorkspaceData>(
+      '/api/iig-portal/workspace',
+      {},
+      token
+    ),
+
+  toggleSubseaFault: (
+    token: string,
+    id: string,
+    payload: { mode: 'fault' | 'restore'; faultKm?: number; repairShip?: string; etaHours?: number }
+  ) =>
+    apiFetch<{
+      system: import('../types').IigSubseaSystem;
+      message: string;
+    }>(
+      `/api/iig-portal/subsea/${encodeURIComponent(id)}/fault-toggle`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  switchBgpSession: (
+    token: string,
+    id: string,
+    state: 'Established' | 'Drain / Backup' | 'Failover Active'
+  ) =>
+    apiFetch<{
+      session: import('../types').IigBgpSession;
+      message: string;
+    }>(
+      `/api/iig-portal/bgp/${encodeURIComponent(id)}/switch`,
+      { method: 'POST', body: JSON.stringify({ state }) },
+      token
+    ),
+
+  createCircuit: (
+    token: string,
+    payload: {
+      customerName: string;
+      country: string;
+      corridor: string;
+      serviceType: import('../types').IigWholesaleCircuit['serviceType'];
+      capacityGbps: 10 | 40 | 100 | 400;
+      protectionMode: import('../types').IigWholesaleCircuit['protectionMode'];
+      contractType: import('../types').IigWholesaleCircuit['contractType'];
+      monthlyUsd: number;
+    }
+  ) =>
+    apiFetch<{
+      circuit: import('../types').IigWholesaleCircuit;
+      message: string;
+    }>(
+      '/api/iig-portal/circuits',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  createSettlement: (
+    token: string,
+    payload: {
+      counterparty: string;
+      country: string;
+      direction: 'Receivable' | 'Payable';
+      amount: number;
+      currency: import('../types').IigCurrency;
+      dueDate: string;
+    }
+  ) =>
+    apiFetch<{
+      settlement: import('../types').IigSwiftSettlement;
+      message: string;
+    }>(
+      '/api/iig-portal/settlements',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  reconcileSettlement: (
+    token: string,
+    id: string,
+    payload?: { swiftRef?: string; mode?: 'Settled' | 'Bilateral Netted' }
+  ) =>
+    apiFetch<{
+      settlement: import('../types').IigSwiftSettlement;
+      message: string;
+    }>(
+      `/api/iig-portal/settlements/${encodeURIComponent(id)}/settle`,
+      { method: 'POST', body: JSON.stringify(payload || {}) },
+      token
+    ),
+
+  issueRfo: (
+    token: string,
+    payload: {
+      title: string;
+      affectedSystem: string;
+      outageMinutes: number;
+      protectionSwitchMs: number;
+      rootCause: string;
+      remediation: string;
+      slaCreditPct: number;
+    }
+  ) =>
+    apiFetch<{
+      rfo: import('../types').IigRfoReport;
+      message: string;
+    }>(
+      '/api/iig-portal/rfo',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateRolePermissions: (
+    token: string,
+    roleKey: import('../types').IigRoleKey,
+    payload: { defaultPermissions: import('../types').IigPermissionKey[]; summary?: string }
+  ) =>
+    apiFetch<{
+      role: import('../types').IigRoleDefinition;
+      staff: import('../types').IigStaffPublicView[];
+      message: string;
+    }>(
+      `/api/iig-portal/roles/${encodeURIComponent(roleKey)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  createStaffMember: (
+    token: string,
+    payload: {
+      employeeCode: string;
+      fullName: string;
+      email?: string;
+      designation?: string;
+      popRegion: string;
+      roleKey: import('../types').IigRoleKey;
+      passcode: string;
+      mfaRequired?: boolean;
+    }
+  ) =>
+    apiFetch<{
+      staffMember: import('../types').IigStaffPublicView;
+      staff: import('../types').IigStaffPublicView[];
+      message: string;
+    }>(
+      '/api/iig-portal/staff',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateStaffMember: (
+    token: string,
+    id: string,
+    payload: {
+      roleKey?: import('../types').IigRoleKey;
+      designation?: string;
+      status?: 'Active' | 'Suspended';
+      popRegion?: string;
+      mfaRequired?: boolean;
+      customPermissions?: import('../types').IigPermissionKey[];
+      deniedPermissions?: import('../types').IigPermissionKey[];
+      newPasscode?: string;
+    }
+  ) =>
+    apiFetch<{
+      staffMember: import('../types').IigStaffPublicView;
+      staff: import('../types').IigStaffPublicView[];
+      message: string;
+    }>(
+      `/api/iig-portal/staff/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+
+  listRtbh: (token: string) =>
+    apiFetch<{ rtbhRules: import('../types').IigRtbhRule[] }>(
+      '/api/iig-portal/rtbh',
+      {},
+      token
+    ),
+
+  announceRtbh: (
+    token: string,
+    payload: {
+      prefix: string;
+      mode: 'RTBH Blackhole (65535:666)' | 'FlowSpec Scrubbing (138901:999)';
+      reason: string;
+      customerName?: string;
+    }
+  ) =>
+    apiFetch<{
+      rule: import('../types').IigRtbhRule;
+      rtbhRules: import('../types').IigRtbhRule[];
+      message: string;
+    }>(
+      '/api/iig-portal/rtbh',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  withdrawRtbh: (token: string, id: string) =>
+    apiFetch<{
+      rule: import('../types').IigRtbhRule;
+      rtbhRules: import('../types').IigRtbhRule[];
+      message: string;
+    }>(
+      `/api/iig-portal/rtbh/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token
+    ),
+};
+
+// ============================================================================
+// STRUCTURED IIG CATALOG, LATENCY MATRIX & B2B QUOTE MANAGEMENT API
+// ============================================================================
+export const iigCmsApi = {
+  getPublicCatalog: () =>
+    instantPublicFetch<{
+      sectionConfig?: import('../types').IigSectionConfig;
+      services: import('../types').IigServicePackageItem[];
+      pops: import('../types').IigPopLatencyItem[];
+      maintenanceEvents?: import('../types').IigMaintenanceRfoEvent[];
+      publicConnectors?: {
+        lookingGlassMode: 'simulated' | 'frr-http-proxy';
+        peeringDbLiveEnabled: boolean;
+      };
+      updatedAt: string;
+    }>('/api/public/iig-catalog', 45000),
+
+  lookupPeeringDb: (asn: string) =>
+    apiFetch<import('../types').IigPeeringDbResult>(
+      `/api/public/iig-peeringdb/${encodeURIComponent(asn)}`
+    ),
+
+  runPublicLookingGlass: (payload: {
+    routerPopId: string;
+    queryType: import('../types').IigLookingGlassQueryType;
+    target: string;
+  }) =>
+    apiFetch<import('../types').IigLookingGlassResult>('/api/public/iig-looking-glass', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  submitPublicQuote: (payload: {
+    companyName: string;
+    contactName: string;
+    businessEmail: string;
+    phoneNumber: string;
+    asnNumber?: string;
+    serviceType: import('../types').IigQuoteServiceType;
+    requiredCapacityGbps: number;
+    preferredPop: string;
+    estimatedMonthlyUsd?: number;
+    protectionMode?: import('../types').IigProtectionOption;
+    contractTermMonths?: import('../types').IigContractTermMonths;
+    burstPolicy?: import('../types').IigBurstPolicy;
+  }) =>
+    apiFetch<{
+      referenceId: string;
+      receivedAt: string;
+      emailDispatchStatus?: string;
+      quote: import('../types').IigB2bQuoteInquiry;
+    }>('/api/public/iig-quotes', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  getAdminWorkspace: (token: string) =>
+    apiFetch<import('../types').IigCmsAdminWorkspace>(
+      '/api/admin/iig-cms',
+      {},
+      token
+    ),
+
+  updateSectionConfig: (
+    token: string,
+    payload: Partial<{
+      isSectionVisible: boolean;
+      showIigPortalButton: boolean;
+      showRedundancyDiagram: boolean;
+      showQuoteForm: boolean;
+      showLookingGlass: boolean;
+      showPeeringPolicy: boolean;
+      showBackboneMap: boolean;
+      showColocationDarkFiber: boolean;
+      showComplianceSla: boolean;
+      showCoverageFinder: boolean;
+      showMaintenanceRfo: boolean;
+      showMrcCalculator: boolean;
+      eyebrow: string;
+      headline: string;
+      subtitle: string;
+      quickStats: import('../types').IigQuickStatConfig[];
+    }>
+  ) =>
+    apiFetch<{
+      sectionConfig: import('../types').IigSectionConfig;
+      message: string;
+    }>(
+      '/api/admin/iig-cms/section-config',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  createService: (
+    token: string,
+    payload: {
+      title: string;
+      subtitle: string;
+      iconKey: import('../types').IigServiceIconKey;
+      accentColor: import('../types').IigServiceAccentColor;
+      specs: string[];
+      tierLabel: string;
+      slaCommitment: string;
+      sortOrder?: number;
+      isActive?: boolean;
+    }
+  ) =>
+    apiFetch<{
+      service: import('../types').IigServicePackageItem;
+      services: import('../types').IigServicePackageItem[];
+      message: string;
+    }>(
+      '/api/admin/iig-cms/services',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateService: (
+    token: string,
+    id: string,
+    payload: Partial<{
+      title: string;
+      subtitle: string;
+      iconKey: import('../types').IigServiceIconKey;
+      accentColor: import('../types').IigServiceAccentColor;
+      specs: string[];
+      tierLabel: string;
+      slaCommitment: string;
+      sortOrder: number;
+      isActive: boolean;
+    }>
+  ) =>
+    apiFetch<{
+      service: import('../types').IigServicePackageItem;
+      services: import('../types').IigServicePackageItem[];
+      message: string;
+    }>(
+      `/api/admin/iig-cms/services/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteService: (token: string, id: string) =>
+    apiFetch<{
+      services: import('../types').IigServicePackageItem[];
+      message: string;
+    }>(
+      `/api/admin/iig-cms/services/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  createPop: (
+    token: string,
+    payload: {
+      popName: string;
+      facility: string;
+      routeType: string;
+      routeCategory: import('../types').IigPopRouteCategory;
+      backupPath: string;
+      avgLatencyMs: number;
+      jitter: string;
+      slaTarget: string;
+      sortOrder?: number;
+      isActive?: boolean;
+    }
+  ) =>
+    apiFetch<{
+      pop: import('../types').IigPopLatencyItem;
+      pops: import('../types').IigPopLatencyItem[];
+      message: string;
+    }>(
+      '/api/admin/iig-cms/pops',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updatePop: (
+    token: string,
+    id: string,
+    payload: Partial<{
+      popName: string;
+      facility: string;
+      routeType: string;
+      routeCategory: import('../types').IigPopRouteCategory;
+      backupPath: string;
+      avgLatencyMs: number;
+      jitter: string;
+      slaTarget: string;
+      sortOrder: number;
+      isActive: boolean;
+    }>
+  ) =>
+    apiFetch<{
+      pop: import('../types').IigPopLatencyItem;
+      pops: import('../types').IigPopLatencyItem[];
+      message: string;
+    }>(
+      `/api/admin/iig-cms/pops/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deletePop: (token: string, id: string) =>
+    apiFetch<{
+      pops: import('../types').IigPopLatencyItem[];
+      message: string;
+    }>(
+      `/api/admin/iig-cms/pops/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  updateQuote: (
+    token: string,
+    id: string,
+    payload: {
+      status?: import('../types').IigQuoteStatus;
+      adminNotes?: string;
+    }
+  ) =>
+    apiFetch<{
+      quote: import('../types').IigB2bQuoteInquiry;
+      quotes: import('../types').IigB2bQuoteInquiry[];
+      message: string;
+    }>(
+      `/api/admin/iig-cms/quotes/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteQuote: (token: string, id: string) =>
+    apiFetch<{
+      quotes: import('../types').IigB2bQuoteInquiry[];
+      message: string;
+    }>(
+      `/api/admin/iig-cms/quotes/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  sendQuoteLoa: (token: string, id: string) =>
+    apiFetch<{
+      quote: import('../types').IigB2bQuoteInquiry;
+      quotes: import('../types').IigB2bQuoteInquiry[];
+      message: string;
+    }>(
+      `/api/admin/iig-cms/quotes/${encodeURIComponent(id)}/send-loa`,
+      { method: 'POST' },
+      token
+    ),
+
+  updateConnectors: (
+    token: string,
+    payload: Partial<import('../types').IigCmsConnectorConfig>
+  ) =>
+    apiFetch<{
+      connectors: import('../types').IigCmsConnectorConfig;
+      message: string;
+    }>(
+      '/api/admin/iig-cms/connectors',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  createMaintenanceEvent: (
+    token: string,
+    payload: {
+      kind: 'Planned Maintenance' | 'Incident RFO';
+      title: string;
+      affectedPath: string;
+      windowStart: string;
+      windowEnd: string;
+      impactSummary: string;
+      rootCause?: string;
+      status?: 'Scheduled' | 'In Progress' | 'Completed' | 'Resolved';
+    }
+  ) =>
+    apiFetch<{
+      event: import('../types').IigMaintenanceRfoEvent;
+      maintenanceEvents: import('../types').IigMaintenanceRfoEvent[];
+      message: string;
+    }>(
+      '/api/admin/iig-cms/maintenance',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateMaintenanceEvent: (
+    token: string,
+    id: string,
+    payload: Partial<{
+      status: 'Scheduled' | 'In Progress' | 'Completed' | 'Resolved';
+      impactSummary: string;
+      rootCause: string;
+    }>
+  ) =>
+    apiFetch<{
+      event: import('../types').IigMaintenanceRfoEvent;
+      maintenanceEvents: import('../types').IigMaintenanceRfoEvent[];
+      message: string;
+    }>(
+      `/api/admin/iig-cms/maintenance/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteMaintenanceEvent: (token: string, id: string) =>
+    apiFetch<{
+      maintenanceEvents: import('../types').IigMaintenanceRfoEvent[];
+      message: string;
+    }>(
+      `/api/admin/iig-cms/maintenance/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  // --- IIG <-> HEAD PORTAL ACCESS & PACKAGE / DEMO REQUESTS ---
+  getAccessPolicy: (token?: string | null, tenantId?: string) => {
+    const qs = tenantId ? `?tenantId=${encodeURIComponent(tenantId)}` : '';
+    return apiFetch<{
+      policy: import('../types').IigHeadBridgePolicy;
+      activeTenantId: string;
+      activeTenantName: string;
+      grant: import('../types').IigTenantAccessGrant;
+      requests: import('../types').IigPackageAccessRequest[];
+    }>(`/api/iig/access-policy${qs}`, {}, token || undefined);
+  },
+
+  submitHeadIigPackageRequest: (
+    token: string,
+    payload: {
+      requestType: import('../types').IigBridgeRequestType;
+      billingCycle?: 'Monthly' | 'Annual (15% Off)';
+      tenantId?: string;
+      contactEmail?: string;
+      contactPhone?: string;
+      notes?: string;
+    }
+  ) =>
+    apiFetch<{
+      request: import('../types').IigPackageAccessRequest;
+      grant: import('../types').IigTenantAccessGrant;
+      policy: import('../types').IigHeadBridgePolicy;
+      message: string;
+    }>(
+      '/api/head/iig-package-request',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  submitIigHeadAccessRequest: (
+    payload: {
+      requestType: import('../types').IigBridgeRequestType;
+      tenantId?: string;
+      companyName?: string;
+      requesterName?: string;
+      contactEmail?: string;
+      contactPhone?: string;
+      notes?: string;
+    },
+    token?: string | null
+  ) =>
+    apiFetch<{
+      request: import('../types').IigPackageAccessRequest;
+      grant: import('../types').IigTenantAccessGrant;
+      policy: import('../types').IigHeadBridgePolicy;
+      demoSession?: {
+        token: string;
+        role: PortalRole;
+        actorId: string;
+        actorName: string;
+        employeeCode?: string;
+        permissions?: StaffPermission[];
+      };
+      message: string;
+    }>(
+      '/api/iig/head-access-request',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token || undefined
+    ),
+
+  openHeadPortalFromIig: (token?: string | null) =>
+    apiFetch<{
+      session: {
+        token: string;
+        role: PortalRole;
+        actorId: string;
+        actorName: string;
+        employeeCode?: string;
+        permissions?: StaffPermission[];
+      };
+      grant: import('../types').IigTenantAccessGrant;
+      message: string;
+    }>('/api/iig/open-head-bridge', { method: 'POST' }, token || undefined),
+};
+
+export interface IigInfraPortalSnapshotDto {
+  portalId: string;
+  devices: import('../utils/iigInfrastructureCatalog').IigEngineerDeviceRecord[];
+  ipamPools: import('../utils/iigInfrastructureCatalog').IigIpamPoolRecord[];
+  asnPeers: import('../utils/iigInfrastructureCatalog').IigAsnPeerRecord[];
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export const iigInfraApi = {
+  getPortalSnapshot: (token: string, portalId: string) =>
+    apiFetch<{ portalId: string; snapshot: IigInfraPortalSnapshotDto | null }>(
+      `/api/iig-infra/${encodeURIComponent(portalId || 'primary-iig-portal')}`,
+      {},
+      token
+    ),
+
+  savePortalSnapshot: (
+    token: string,
+    portalId: string,
+    payload: Partial<{
+      devices: import('../utils/iigInfrastructureCatalog').IigEngineerDeviceRecord[];
+      ipamPools: import('../utils/iigInfrastructureCatalog').IigIpamPoolRecord[];
+      asnPeers: import('../utils/iigInfrastructureCatalog').IigAsnPeerRecord[];
+      updatedBy: string;
+    }>
+  ) =>
+    apiFetch<{ snapshot: IigInfraPortalSnapshotDto; message: string }>(
+      `/api/iig-infra/${encodeURIComponent(portalId || 'primary-iig-portal')}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+};
+
+export type EnterpriseCurrencyDto = 'USD' | 'SGD' | 'EUR' | 'AED' | 'BDT';
+export type DataResidencyRegionDto = 'BD-DHAKA' | 'APAC-SG' | 'EU-FRANKFURT' | 'MENA-UAE';
+export type SsoProviderTypeDto = 'oidc' | 'saml2';
+export type HardwareProbeProtocolDto = 'HTTP-LookingGlass' | 'TCP-Socket' | 'UDP-SNMP' | 'UDP-RADIUS';
+
+export interface EnterprisePaymentOrderDto {
+  id: string;
+  invoiceRef: string;
+  customerName: string;
+  customerEmail: string;
+  circuitCode: string;
+  currency: EnterpriseCurrencyDto;
+  amount: number;
+  method: 'Stripe Checkout' | 'SWIFT MT103 Wire';
+  mode: 'live' | 'sandbox';
+  status: 'Pending' | 'Paid (Stripe Verified)' | 'Settled (SWIFT MT103)' | 'Expired';
+  stripeSessionId?: string;
+  checkoutUrl?: string;
+  swiftBic?: string;
+  swiftUetr?: string;
+  valueDate?: string;
+  paidAt?: string;
+  createdAt: string;
+  createdBy: string;
+}
+
+export interface EnterpriseSsoConfigDto {
+  enabled: boolean;
+  providerType: SsoProviderTypeDto;
+  providerName: string;
+  issuerUrl: string;
+  clientId: string;
+  allowedDomains: string[];
+  defaultRoleKey: string;
+  enforceMfa: boolean;
+  discoveredEndpoints?: {
+    authorizationEndpoint: string;
+    tokenEndpoint: string;
+    jwksUri: string;
+    checkedAt: string;
+  };
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface EnterpriseHardwareConnectorDto {
+  id: string;
+  nodeName: string;
+  vendor: string;
+  popLocation: string;
+  protocol: HardwareProbeProtocolDto;
+  hostOrUrl: string;
+  port: number;
+  status: 'Online' | 'Degraded' | 'Unreachable' | 'Untested';
+  lastRttMs: number | null;
+  lastProbeDetail: string;
+  lastCheckedAt: string;
+}
+
+export interface EnterpriseMsaContractDto {
+  id: string;
+  contractCode: string;
+  customerCompany: string;
+  country: string;
+  serviceScope: string;
+  slaCommitmentPct: string;
+  dataResidency: DataResidencyRegionDto;
+  monthlyCommitUsd: number;
+  termMonths: number;
+  status: 'Draft' | 'Sent for Acceptance' | 'Signed & Active';
+  signedByName?: string;
+  signedByTitle?: string;
+  signedByEmail?: string;
+  signedAt?: string;
+  acceptanceSha256?: string;
+  createdAt: string;
+}
+
+export interface CompliancePostureConfigDto {
+  primaryRegion: DataResidencyRegionDto;
+  failoverRegion: DataResidencyRegionDto;
+  auditRetentionDays: number;
+  gdprDpaAccepted: boolean;
+  iso27001ControlsActive: boolean;
+  soc2Type2LoggingActive: boolean;
+  updatedAt: string;
+}
+
+export interface ImmutableAuditEntryDto {
+  seq: number;
+  id: string;
+  timestamp: string;
+  actor: string;
+  category: 'Payment' | 'Enterprise SSO' | 'Hardware Probe' | 'MSA Contract' | 'Compliance';
+  action: string;
+  detail: string;
+  prevHash: string;
+  entryHash: string;
+}
+
+export interface MultinationalEnterpriseOverviewDto {
+  paymentOrders: EnterprisePaymentOrderDto[];
+  ssoConfig: EnterpriseSsoConfigDto;
+  hardwareConnectors: EnterpriseHardwareConnectorDto[];
+  msaContracts: EnterpriseMsaContractDto[];
+  compliancePosture: CompliancePostureConfigDto;
+  auditLedger: ImmutableAuditEntryDto[];
+  updatedAt: string;
+  runtimeFlags: {
+    stripeLiveConfigured: boolean;
+    stripeWebhookConfigured: boolean;
+    oidcSecretConfigured: boolean;
+    resendConfigured: boolean;
+  };
+  auditVerification: {
+    valid: boolean;
+    checkedEntries: number;
+    brokenAtSeq?: number;
+  };
+}
+
+export const iigEnterpriseApi = {
+  getOverview: (token: string) =>
+    apiFetch<MultinationalEnterpriseOverviewDto>('/api/iig-enterprise/overview', {}, token),
+
+  createCheckout: (
+    token: string,
+    payload: {
+      invoiceRef: string;
+      customerName: string;
+      customerEmail: string;
+      circuitCode: string;
+      currency: EnterpriseCurrencyDto;
+      amount: number;
+    }
+  ) =>
+    apiFetch<{
+      order: EnterprisePaymentOrderDto;
+      overview: MultinationalEnterpriseOverviewDto;
+      message: string;
+    }>(
+      '/api/iig-enterprise/payments/checkout',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  completeSandboxPayment: (token: string, orderId: string) =>
+    apiFetch<{
+      order: EnterprisePaymentOrderDto;
+      overview: MultinationalEnterpriseOverviewDto;
+      message: string;
+    }>(
+      `/api/iig-enterprise/payments/${encodeURIComponent(orderId)}/sandbox-complete`,
+      { method: 'POST' },
+      token
+    ),
+
+  recordSwiftMt103: (
+    token: string,
+    payload: {
+      invoiceRef: string;
+      customerName: string;
+      customerEmail?: string;
+      circuitCode?: string;
+      currency: EnterpriseCurrencyDto;
+      amount: number;
+      swiftBic: string;
+      swiftUetr: string;
+      valueDate?: string;
+    }
+  ) =>
+    apiFetch<{
+      order: EnterprisePaymentOrderDto;
+      overview: MultinationalEnterpriseOverviewDto;
+      message: string;
+    }>(
+      '/api/iig-enterprise/payments/swift-mt103',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  saveSsoConfig: (
+    token: string,
+    payload: Partial<
+      Pick<
+        EnterpriseSsoConfigDto,
+        | 'enabled'
+        | 'providerType'
+        | 'providerName'
+        | 'issuerUrl'
+        | 'clientId'
+        | 'allowedDomains'
+        | 'defaultRoleKey'
+        | 'enforceMfa'
+      >
+    >
+  ) =>
+    apiFetch<{ overview: MultinationalEnterpriseOverviewDto; message: string }>(
+      '/api/iig-enterprise/sso/config',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  discoverOidc: (token: string, issuerUrl: string) =>
+    apiFetch<{
+      discovered: NonNullable<EnterpriseSsoConfigDto['discoveredEndpoints']>;
+      overview: MultinationalEnterpriseOverviewDto;
+      message: string;
+    }>(
+      '/api/iig-enterprise/sso/discover',
+      { method: 'POST', body: JSON.stringify({ issuerUrl }) },
+      token
+    ),
+
+  getAuthorizeUrl: () =>
+    apiFetch<{ authorizationUrl: string }>('/api/auth/sso/authorize'),
+
+  addHardwareConnector: (
+    token: string,
+    payload: {
+      nodeName: string;
+      vendor: string;
+      popLocation: string;
+      protocol: HardwareProbeProtocolDto;
+      hostOrUrl: string;
+      port: number;
+    }
+  ) =>
+    apiFetch<{
+      connector: EnterpriseHardwareConnectorDto;
+      overview: MultinationalEnterpriseOverviewDto;
+      message: string;
+    }>(
+      '/api/iig-enterprise/hardware/connectors',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  probeHardwareConnector: (token: string, connectorId: string) =>
+    apiFetch<{
+      connector: EnterpriseHardwareConnectorDto;
+      overview: MultinationalEnterpriseOverviewDto;
+      message: string;
+    }>(
+      `/api/iig-enterprise/hardware/connectors/${encodeURIComponent(connectorId)}/probe`,
+      { method: 'POST' },
+      token
+    ),
+
+  deleteHardwareConnector: (token: string, connectorId: string) =>
+    apiFetch<{ overview: MultinationalEnterpriseOverviewDto; message: string }>(
+      `/api/iig-enterprise/hardware/connectors/${encodeURIComponent(connectorId)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  createContract: (
+    token: string,
+    payload: {
+      customerCompany: string;
+      country: string;
+      serviceScope: string;
+      slaCommitmentPct: string;
+      dataResidency: DataResidencyRegionDto;
+      monthlyCommitUsd: number;
+      termMonths: number;
+    }
+  ) =>
+    apiFetch<{
+      contract: EnterpriseMsaContractDto;
+      overview: MultinationalEnterpriseOverviewDto;
+      message: string;
+    }>(
+      '/api/iig-enterprise/contracts',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  signContract: (
+    token: string,
+    contractId: string,
+    payload: {
+      signedByName: string;
+      signedByTitle: string;
+      signedByEmail: string;
+    }
+  ) =>
+    apiFetch<{
+      contract: EnterpriseMsaContractDto;
+      overview: MultinationalEnterpriseOverviewDto;
+      message: string;
+    }>(
+      `/api/iig-enterprise/contracts/${encodeURIComponent(contractId)}/sign`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  saveCompliancePosture: (
+    token: string,
+    payload: Partial<
+      Pick<
+        CompliancePostureConfigDto,
+        | 'primaryRegion'
+        | 'failoverRegion'
+        | 'auditRetentionDays'
+        | 'gdprDpaAccepted'
+        | 'iso27001ControlsActive'
+        | 'soc2Type2LoggingActive'
+      >
+    >
+  ) =>
+    apiFetch<{ overview: MultinationalEnterpriseOverviewDto; message: string }>(
+      '/api/iig-enterprise/compliance',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  verifyAuditChain: (token: string) =>
+    apiFetch<{
+      auditVerification: { valid: boolean; checkedEntries: number; brokenAtSeq?: number };
+      message: string;
+    }>('/api/iig-enterprise/audit/verify', {}, token),
+};
 
 
 

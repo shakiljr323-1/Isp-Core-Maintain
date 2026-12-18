@@ -38,16 +38,21 @@
 }
 
 .noc-leaflet-tooltip {
-  background: #0d1526 !important;
-  border: 1px solid #334155 !important;
+  background: rgba(8, 14, 28, 0.96) !important;
+  border: 1px solid rgba(56, 189, 248, 0.34) !important;
   color: #e2e8f0 !important;
-  border-radius: 8px !important;
-  padding: 5px 8px !important;
-  box-shadow: 0 10px 25px -8px rgba(2, 6, 23, 0.9) !important;
+  border-radius: 9px !important;
+  padding: 7px 10px !important;
+  box-shadow:
+    0 14px 30px -10px rgba(2, 6, 23, 0.94),
+    0 0 0 1px rgba(15, 23, 42, 0.8) inset !important;
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  font-variant-numeric: tabular-nums;
 }
 
 .noc-leaflet-tooltip::before {
-  border-top-color: #334155 !important;
+  border-top-color: rgba(56, 189, 248, 0.38) !important;
 }
 
 @layer base {
@@ -152,35 +157,87 @@
   border-color: rgba(34, 211, 238, 0.38);
 }
 
-/* 3D Frosted Glass Sidebar Slab */
+/* 3D Frosted Glass Sidebar Slab (Soft Translucent Fill + Luminous Highlight Rim) */
 .glass-neu-sidebar {
   background: linear-gradient(
-    180deg,
-    rgba(13, 21, 38, 0.84) 0%,
-    rgba(8, 13, 25, 0.9) 55%,
-    rgba(7, 11, 22, 0.94) 100%
+    168deg,
+    rgba(16, 26, 48, 0.7) 0%,
+    rgba(9, 16, 32, 0.74) 55%,
+    rgba(7, 12, 24, 0.8) 100%
   );
-  backdrop-filter: blur(14px) saturate(140%);
-  -webkit-backdrop-filter: blur(14px) saturate(140%);
-  border-right: 1px solid rgba(148, 163, 184, 0.16);
+  backdrop-filter: blur(22px) saturate(165%);
+  -webkit-backdrop-filter: blur(22px) saturate(165%);
+  border-right: 1px solid rgba(56, 189, 248, 0.34);
   box-shadow:
-    12px 0 32px -12px rgba(2, 6, 23, 0.85),
-    inset -1px 0 0 rgba(255, 255, 255, 0.06);
+    14px 0 38px -10px rgba(2, 6, 23, 0.75),
+    0 0 28px -8px rgba(34, 211, 238, 0.16),
+    inset -1px 0 0 rgba(255, 255, 255, 0.12),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
 }
 
-/* Floating 3D Glass Topbar */
+.glass-neu-sidebar-drawer > .glass-neu-sidebar,
+.glass-neu-sidebar.glass-neu-sidebar-drawer {
+  border-right: 1.5px solid rgba(56, 189, 248, 0.56);
+  box-shadow:
+    20px 0 50px -8px rgba(2, 6, 23, 0.82),
+    0 0 34px -4px rgba(34, 211, 238, 0.28),
+    inset -1px 0 0 rgba(255, 255, 255, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 0.18);
+}
+
+/* Floating 3D Glass Topbar (Soft Translucent Fill) */
 .glass-neu-topbar {
   background: linear-gradient(
     180deg,
-    rgba(14, 22, 40, 0.84) 0%,
-    rgba(9, 14, 27, 0.8) 100%
+    rgba(13, 21, 38, 0.68) 0%,
+    rgba(8, 13, 26, 0.72) 100%
   );
-  backdrop-filter: blur(14px) saturate(145%);
-  -webkit-backdrop-filter: blur(14px) saturate(145%);
-  border-bottom: 1px solid rgba(148, 163, 184, 0.17);
+  backdrop-filter: blur(20px) saturate(160%);
+  -webkit-backdrop-filter: blur(20px) saturate(160%);
+  border-bottom: 1px solid rgba(56, 189, 248, 0.26);
   box-shadow:
-    0 12px 28px -14px rgba(2, 6, 23, 0.85),
-    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+    0 12px 30px -12px rgba(2, 6, 23, 0.72),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* Mobile Bottom Quick Navigation Bar (Soft Translucent Glass) */
+.theme-glass-bottombar {
+  background: linear-gradient(
+    180deg,
+    rgba(10, 17, 34, 0.72) 0%,
+    rgba(6, 11, 22, 0.8) 100%
+  );
+  backdrop-filter: blur(20px) saturate(165%);
+  -webkit-backdrop-filter: blur(20px) saturate(165%);
+  border-top: 1px solid rgba(56, 189, 248, 0.34);
+  box-shadow:
+    0 -10px 28px -10px rgba(2, 6, 23, 0.75),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+/* Soft Blurred Translucent Scrim for Sidebars, Navigation Drawers & Modals (Main Page Visible & Gently Blurred) */
+.noc-drawer-backdrop,
+html[data-theme="dark"] .fixed[class*="inset-0"]:is([class*="bg-slate-9"], [class*="bg-black"]):not(.glass-neu-sidebar):not(.glass-neu-sidebar-drawer):not(.theme-preserve-dark) {
+  background: rgba(4, 9, 20, 0.36) !important;
+  backdrop-filter: blur(6px) saturate(120%) !important;
+  -webkit-backdrop-filter: blur(6px) saturate(120%) !important;
+}
+
+/* Highlighted Frosted Glass Right Side Drawer */
+.glass-neu-drawer-right {
+  background: linear-gradient(
+    168deg,
+    rgba(16, 26, 48, 0.74) 0%,
+    rgba(9, 16, 32, 0.78) 55%,
+    rgba(7, 12, 24, 0.84) 100%
+  ) !important;
+  backdrop-filter: blur(22px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
+  border-left: 1.5px solid rgba(56, 189, 248, 0.45) !important;
+  box-shadow:
+    -18px 0 46px -10px rgba(2, 6, 23, 0.8),
+    0 0 32px -6px rgba(34, 211, 238, 0.22),
+    inset 1px 0 0 rgba(255, 255, 255, 0.16) !important;
 }
 
 /* Carved Concave 3D Neumorphic Dock (for Portal Switcher / Tab Bars) */
@@ -331,6 +388,14 @@
     inset -1px -1px 4px rgba(56, 88, 136, 0.12);
 }
 
+html[data-theme="light"] .glass-neu-shimmer {
+  background: rgba(244, 236, 218, 0.85);
+  border: 1px solid rgba(201, 155, 46, 0.24);
+  box-shadow:
+    inset 1px 1px 4px rgba(180, 140, 52, 0.12),
+    inset -1px -1px 4px rgba(255, 255, 255, 0.75);
+}
+
 .glass-neu-shimmer::after {
   content: "";
   position: absolute;
@@ -338,14 +403,33 @@
   background: linear-gradient(
     90deg,
     transparent 0%,
-    rgba(148, 163, 184, 0.1) 50%,
+    rgba(148, 163, 184, 0.12) 50%,
     transparent 100%
   );
   animation: glassSkeletonShimmer 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
   will-change: transform;
 }
 
-/* Custom dark NOC scrollbar */
+html[data-theme="light"] .glass-neu-shimmer::after {
+  background: linear-gradient(
+    90deg,
+    transparent 0%,
+    rgba(212, 165, 56, 0.24) 50%,
+    transparent 100%
+  );
+}
+
+/* Branded Custom Scrollbar (Brushed Gold in Light Mode · Sleek Slate/Cyan in Dark Mode) */
+html[data-theme="dark"] {
+  scrollbar-color: rgba(56, 189, 248, 0.35) #070b14;
+  scrollbar-width: thin;
+}
+
+html[data-theme="light"] {
+  scrollbar-color: rgba(201, 155, 46, 0.55) #f5efe0;
+  scrollbar-width: thin;
+}
+
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
@@ -358,7 +442,40 @@
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: rgba(56, 189, 248, 0.45);
+  background: rgba(56, 189, 248, 0.5);
+}
+
+html[data-theme="light"] ::-webkit-scrollbar-track {
+  background: #f5efe0;
+}
+html[data-theme="light"] ::-webkit-scrollbar-thumb {
+  background: linear-gradient(180deg, rgba(212, 165, 56, 0.65), rgba(185, 135, 28, 0.72));
+  border-radius: 9999px;
+}
+html[data-theme="light"] ::-webkit-scrollbar-thumb:hover {
+  background: linear-gradient(180deg, #ebd074, #c99b2e);
+}
+
+/* Sleek Floating Glass Toast Card */
+.glass-toast-card {
+  background: linear-gradient(145deg, rgba(16, 26, 48, 0.88) 0%, rgba(9, 15, 30, 0.94) 100%);
+  backdrop-filter: blur(18px) saturate(160%);
+  -webkit-backdrop-filter: blur(18px) saturate(160%);
+  border: 1px solid rgba(56, 189, 248, 0.48);
+  box-shadow:
+    0 18px 40px -10px rgba(2, 6, 23, 0.72),
+    0 0 24px -6px rgba(34, 211, 238, 0.25),
+    inset 0 1px 0 rgba(255, 255, 255, 0.16);
+}
+
+html[data-theme="light"] .glass-toast-card {
+  background: linear-gradient(145deg, rgba(22, 18, 12, 0.88) 0%, rgba(12, 10, 7, 0.94) 100%) !important;
+  border: 1px solid rgba(212, 165, 56, 0.62) !important;
+  box-shadow:
+    0 18px 40px -10px rgba(14, 12, 8, 0.35),
+    0 0 24px -6px rgba(212, 165, 56, 0.32),
+    inset 0 1px 0 rgba(255, 243, 207, 0.2) !important;
+  color: #faf7ee !important;
 }
 
 /* ============================================================================
@@ -700,6 +817,1060 @@
   );
 }
 
+/* ============================================================================
+   Glassy Neomorphism 3D Row & Column Spreadsheet Matrix Grid
+   ============================================================================ */
+.glass-sheet-frame {
+  background: linear-gradient(160deg, rgba(16, 26, 48, 0.84) 0%, rgba(8, 14, 28, 0.92) 100%);
+  backdrop-filter: blur(12px) saturate(135%);
+  -webkit-backdrop-filter: blur(12px) saturate(135%);
+  border: 1px solid rgba(56, 189, 248, 0.24);
+  border-radius: 14px;
+  box-shadow:
+    12px 14px 30px rgba(2, 6, 23, 0.84),
+    -6px -6px 16px rgba(48, 82, 132, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.14);
+}
+
+.glass-sheet-table {
+  width: 100%;
+  border-collapse: collapse;
+  border-spacing: 0;
+  font-size: 12px;
+}
+
+.glass-sheet-table thead th {
+  background: linear-gradient(180deg, rgba(16, 154, 174, 0.94) 0%, rgba(11, 122, 144, 0.97) 100%);
+  color: #f8fafc;
+  font-weight: 700;
+  font-size: 11.5px;
+  line-height: 1.25;
+  padding: 9px 10px;
+  border-top: 1px solid rgba(103, 232, 249, 0.4);
+  border-bottom: 2px solid rgba(14, 165, 233, 0.55);
+  border-right: 1px solid rgba(255, 255, 255, 0.22);
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.28);
+  text-shadow: 0 1px 2px rgba(2, 6, 23, 0.35);
+  vertical-align: middle;
+}
+
+.glass-sheet-table thead th:last-child {
+  border-right: none;
+}
+
+.glass-sheet-table tbody tr {
+  transition: background-color 120ms ease;
+}
+
+.glass-sheet-table tbody tr.glass-sheet-row:nth-child(odd) {
+  background-color: rgba(11, 19, 36, 0.78);
+}
+
+.glass-sheet-table tbody tr.glass-sheet-row:nth-child(even) {
+  background-color: rgba(18, 30, 54, 0.62);
+}
+
+.glass-sheet-table tbody tr.glass-sheet-row:hover {
+  background-color: rgba(14, 165, 233, 0.14);
+}
+
+.glass-sheet-table tbody tr.glass-sheet-row-selected {
+  background-color: rgba(6, 182, 212, 0.18) !important;
+}
+
+.glass-sheet-table tbody td {
+  padding: 7px 10px;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.18);
+  border-right: 1px solid rgba(148, 163, 184, 0.16);
+  vertical-align: middle;
+}
+
+.glass-sheet-table tbody td:last-child {
+  border-right: none;
+}
+
+.glass-sheet-table tfoot td {
+  background: linear-gradient(180deg, rgba(13, 30, 56, 0.96) 0%, rgba(9, 20, 38, 0.98) 100%);
+  padding: 9px 10px;
+  border-top: 2px solid rgba(34, 211, 238, 0.42);
+  border-right: 1px solid rgba(148, 163, 184, 0.2);
+  font-weight: 700;
+}
+
+.glass-sheet-table tfoot td:last-child {
+  border-right: none;
+}
+
+.glass-sheet-plus-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 4px;
+  background: linear-gradient(145deg, #2294e8 0%, #0d6efd 100%);
+  color: #ffffff;
+  border: 1px solid rgba(125, 211, 252, 0.6);
+  box-shadow:
+    2px 2px 6px rgba(2, 6, 23, 0.55),
+    inset 0 1px 0 rgba(255, 255, 255, 0.35);
+  transition: transform 120ms ease, filter 120ms ease;
+}
+
+.glass-sheet-plus-btn:hover {
+  filter: brightness(1.12);
+  transform: scale(1.06);
+}
+
+.glass-sheet-plus-btn[data-open="true"] {
+  background: linear-gradient(145deg, #0ea5e9 0%, #0369a1 100%);
+}
+
+.glass-sheet-export-btn {
+  background: linear-gradient(145deg, rgba(28, 43, 72, 0.85) 0%, rgba(14, 22, 40, 0.92) 100%);
+  border: 1px solid rgba(148, 163, 184, 0.28);
+  color: #e2e8f0;
+  border-radius: 6px;
+  padding: 4px 11px;
+  font-size: 11.5px;
+  font-weight: 600;
+  box-shadow:
+    3px 4px 10px rgba(2, 6, 23, 0.65),
+    -2px -2px 6px rgba(56, 94, 150, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.15);
+  transition: border-color 140ms ease, color 140ms ease, transform 120ms ease;
+}
+
+.glass-sheet-export-btn:hover:not(:disabled) {
+  border-color: rgba(34, 211, 238, 0.55);
+  color: #67e8f9;
+  transform: translateY(-1px);
+}
+
+/* Interactive OLT -> ONU Optical Path Trace Pulse Flow */
+@keyframes nocFiberTraceFlow {
+  from {
+    stroke-dashoffset: 36;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.noc-fiber-trace-flow {
+  animation: nocFiberTraceFlow 1.4s linear infinite;
+}
+
+/* Smooth Optical Heartbeat & Status-Change Pulse for Active PON Ports (OltOnuMonitor) */
+@keyframes ponActiveBreath {
+  0%,
+  100% {
+    opacity: 0.25;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.72;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes ponStatusRipple {
+  0% {
+    opacity: 0.9;
+    transform: scale(0.96);
+  }
+  65% {
+    opacity: 0.35;
+    transform: scale(1.22);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.32);
+  }
+}
+
+@keyframes ponBarGlowSweep {
+  0% {
+    opacity: 0;
+    transform: translateX(-100%);
+  }
+  35% {
+    opacity: 0.65;
+  }
+  100% {
+    opacity: 0;
+    transform: translateX(100%);
+  }
+}
+
+.pon-slot-active {
+  position: relative;
+  transition:
+    background-color 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    color 320ms cubic-bezier(0.16, 1, 0.3, 1),
+    transform 200ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pon-slot-active::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  border: 1.5px solid currentColor;
+  pointer-events: none;
+  animation: ponActiveBreath 2.6s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.pon-slot-status-shift::after {
+  content: "";
+  position: absolute;
+  inset: -2px;
+  border-radius: inherit;
+  border: 2px solid currentColor;
+  pointer-events: none;
+  animation: ponStatusRipple 1.1s cubic-bezier(0.16, 1, 0.3, 1) 2;
+  will-change: transform, opacity;
+}
+
+.pon-bar-segment {
+  position: relative;
+  overflow: hidden;
+  transition:
+    width 520ms cubic-bezier(0.16, 1, 0.3, 1),
+    background-color 320ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.pon-bar-segment-pulse::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.45) 50%, transparent 100%);
+  animation: ponBarGlowSweep 1.1s cubic-bezier(0.16, 1, 0.3, 1) 2;
+  will-change: transform, opacity;
+}
+
+/* GIS Fiber Map: Subtle PON Port Pulse & Active Fiber Line Optical Pulse */
+@keyframes gisPonPulseHalo {
+  0% {
+    transform: scale(0.92);
+    opacity: 0.62;
+  }
+  70% {
+    transform: scale(1.48);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(1.48);
+    opacity: 0;
+  }
+}
+
+@keyframes gisPonCoreBreath {
+  0%,
+  100% {
+    opacity: 0.65;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.06);
+  }
+}
+
+@keyframes gisFiberLightPulse {
+  from {
+    stroke-dashoffset: 48;
+  }
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+.gis-pon-pulse-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.gis-pon-pulse-ring {
+  position: absolute;
+  inset: -4px;
+  border-radius: inherit;
+  border: 1.5px solid var(--gis-pulse-color, #22d3ee);
+  pointer-events: none;
+  animation: gisPonPulseHalo 3.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.gis-pon-port-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--gis-pulse-color, #22d3ee);
+  box-shadow: 0 0 6px var(--gis-pulse-color, #22d3ee);
+  animation: gisPonCoreBreath 2.6s ease-in-out infinite;
+  will-change: transform, opacity;
+}
+
+.gis-pon-marker-card {
+  transition:
+    transform 170ms cubic-bezier(0.16, 1, 0.3, 1),
+    filter 170ms ease,
+    border-color 170ms ease;
+}
+
+.gis-pon-marker-card:hover {
+  transform: scale(1.08);
+  filter: brightness(1.14);
+}
+
+.gis-fiber-active-pulse {
+  animation: gisFiberLightPulse 2.6s linear infinite;
+  pointer-events: none;
+}
+
+.gis-fiber-active-pulse-drop {
+  animation: gisFiberLightPulse 3.6s linear infinite;
+  pointer-events: none;
+}
+
+.gis-fiber-interactive-line {
+  cursor: pointer;
+  transition: stroke-opacity 150ms ease, stroke-width 150ms ease;
+}
+
+/* Multi-Router Health Grid: GPU-Composited Real-Time Status Glow & Telemetry Pulse */
+@keyframes routerGlowBreath {
+  0%,
+  100% {
+    opacity: 0.42;
+    transform: scale(0.99);
+  }
+  50% {
+    opacity: 0.88;
+    transform: scale(1.015);
+  }
+}
+
+@keyframes routerCriticalPulse {
+  0%,
+  100% {
+    opacity: 0.48;
+    transform: scale(0.995);
+  }
+  50% {
+    opacity: 1;
+    transform: scale(1.02);
+  }
+}
+
+@keyframes routerBeaconRipple {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.78;
+  }
+  70% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+  100% {
+    transform: scale(2.15);
+    opacity: 0;
+  }
+}
+
+@keyframes routerTelemetrySweep {
+  0% {
+    transform: translateX(-110%);
+    opacity: 0;
+  }
+  35% {
+    opacity: 0.55;
+  }
+  100% {
+    transform: translateX(120%);
+    opacity: 0;
+  }
+}
+
+@keyframes routerSampleSyncFlash {
+  0% {
+    box-shadow: 0 0 0 0 rgba(34, 211, 238, 0.35);
+    border-color: rgba(34, 211, 238, 0.55);
+  }
+  100% {
+    box-shadow: 0 0 0 6px rgba(34, 211, 238, 0);
+    border-color: rgba(30, 41, 59, 0.8);
+  }
+}
+
+.router-health-card {
+  position: relative;
+  overflow: hidden;
+  transition:
+    transform 180ms cubic-bezier(0.16, 1, 0.3, 1),
+    border-color 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.router-health-card:hover {
+  transform: translateY(-2px);
+}
+
+.router-health-card::before {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: 0.55;
+  will-change: opacity, transform;
+}
+
+.router-health-card--healthy {
+  border-color: rgba(16, 185, 129, 0.34);
+  box-shadow:
+    0 10px 28px -12px rgba(16, 185, 129, 0.28),
+    0 0 18px -6px rgba(34, 211, 238, 0.16),
+    inset 0 1px 0 rgba(16, 185, 129, 0.2);
+}
+
+.router-health-card--healthy::before {
+  background: radial-gradient(240px circle at 100% 0%, rgba(16, 185, 129, 0.14), transparent 70%);
+  animation: routerGlowBreath 3.4s ease-in-out infinite;
+}
+
+.router-health-card--healthy:hover {
+  border-color: rgba(52, 211, 153, 0.56);
+  box-shadow:
+    0 14px 32px -10px rgba(16, 185, 129, 0.38),
+    0 0 24px -4px rgba(34, 211, 238, 0.24),
+    inset 0 1px 0 rgba(52, 211, 153, 0.28);
+}
+
+.router-health-card--warning {
+  border-color: rgba(245, 158, 11, 0.42);
+  box-shadow:
+    0 10px 28px -12px rgba(245, 158, 11, 0.3),
+    0 0 20px -6px rgba(245, 158, 11, 0.2),
+    inset 0 1px 0 rgba(251, 191, 36, 0.22);
+}
+
+.router-health-card--warning::before {
+  background: radial-gradient(240px circle at 100% 0%, rgba(245, 158, 11, 0.16), transparent 70%);
+  animation: routerGlowBreath 2.3s ease-in-out infinite;
+}
+
+.router-health-card--critical {
+  border-color: rgba(244, 63, 94, 0.52);
+  box-shadow:
+    0 10px 30px -10px rgba(244, 63, 94, 0.36),
+    0 0 22px -4px rgba(244, 63, 94, 0.24),
+    inset 0 1px 0 rgba(251, 113, 133, 0.26);
+}
+
+.router-health-card--critical::before {
+  background: radial-gradient(250px circle at 100% 0%, rgba(244, 63, 94, 0.2), transparent 70%);
+  animation: routerCriticalPulse 1.5s ease-in-out infinite;
+}
+
+.router-health-card--offline {
+  border-color: rgba(245, 158, 11, 0.28);
+  box-shadow:
+    0 8px 22px -12px rgba(245, 158, 11, 0.18),
+    inset 0 1px 0 rgba(245, 158, 11, 0.12);
+}
+
+.router-health-card--offline::before {
+  background: radial-gradient(220px circle at 100% 0%, rgba(245, 158, 11, 0.08), transparent 70%);
+  animation: routerGlowBreath 4s ease-in-out infinite;
+}
+
+/* Light-Theme Calibration for Router Health Glows */
+html[data-theme="light"] .router-health-card--healthy {
+  border-color: rgba(16, 185, 129, 0.45) !important;
+  box-shadow:
+    0 10px 24px -10px rgba(16, 185, 129, 0.24),
+    0 0 14px -4px rgba(6, 182, 212, 0.14) !important;
+}
+
+html[data-theme="light"] .router-health-card--warning {
+  border-color: rgba(217, 119, 6, 0.5) !important;
+  box-shadow: 0 10px 24px -10px rgba(217, 119, 6, 0.26) !important;
+}
+
+html[data-theme="light"] .router-health-card--critical {
+  border-color: rgba(225, 29, 72, 0.55) !important;
+  box-shadow: 0 10px 26px -10px rgba(225, 29, 72, 0.28) !important;
+}
+
+html[data-theme="light"] .router-health-card--offline {
+  border-color: rgba(180, 83, 9, 0.35) !important;
+  box-shadow: 0 8px 20px -12px rgba(180, 83, 9, 0.18) !important;
+}
+
+.router-beacon-wrap {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 10px;
+  height: 10px;
+  flex-shrink: 0;
+}
+
+.router-beacon-ring {
+  position: absolute;
+  inset: 0;
+  border-radius: 9999px;
+  border: 1.5px solid currentColor;
+  animation: routerBeaconRipple 2.1s cubic-bezier(0.22, 1, 0.36, 1) infinite;
+  pointer-events: none;
+  will-change: transform, opacity;
+}
+
+.router-beacon-core {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background-color: currentColor;
+  box-shadow: 0 0 8px currentColor;
+}
+
+.router-capacity-fill {
+  position: relative;
+  overflow: hidden;
+}
+
+.router-capacity-fill--active::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(90deg, transparent 0%, rgba(255, 255, 255, 0.45) 50%, transparent 100%);
+  animation: routerTelemetrySweep 2.4s cubic-bezier(0.16, 1, 0.3, 1) infinite;
+  will-change: transform, opacity;
+}
+
+.router-sample-sync {
+  animation: routerSampleSyncFlash 0.9s cubic-bezier(0.16, 1, 0.3, 1) 1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .noc-fiber-trace-flow,
+  .pon-slot-active::before,
+  .pon-slot-status-shift::after,
+  .pon-bar-segment-pulse::after,
+  .gis-pon-pulse-ring,
+  .gis-pon-port-dot,
+  .gis-fiber-active-pulse,
+  .gis-fiber-active-pulse-drop,
+  .router-health-card::before,
+  .router-beacon-ring,
+  .router-capacity-fill--active::after,
+  .router-sample-sync {
+    animation: none;
+  }
+}
+
+/* ============================================================================
+   White & Gold + Obsidian Black Default Theme (data-theme="light")
+   60% Warm White/Ivory Canvas · 30% Crisp White + Gold-Border Cards · 10% Brushed Gold & Obsidian Black Accents
+   Leaves Dark NOC Mode completely intact when data-theme="dark"
+   ============================================================================ */
+html[data-theme="light"] body {
+  background-color: #fcfbf7 !important;
+  color: #14120e !important;
+}
+
+html[data-theme="light"] .portal-glass-3d-canvas {
+  background-color: #fcfbf7 !important;
+  background-image:
+    radial-gradient(680px circle at 12% -2%, rgba(201, 155, 46, 0.12), transparent 62%),
+    radial-gradient(560px circle at 88% 6%, rgba(20, 18, 14, 0.045), transparent 60%),
+    radial-gradient(720px circle at 50% 102%, rgba(212, 165, 56, 0.08), transparent 64%),
+    linear-gradient(160deg, #fcfbf7 0%, #f7f3e8 55%, #fcfbf7 100%) !important;
+  color: #14120e !important;
+}
+
+/* Convert dark section/page canvases to clean Warm Ivory White while preserving intentional dark photos/stages, black 2nd-color blocks, Black Top Navigation Bars & Translucent Overlay Backdrops */
+html[data-theme="light"] :is(
+  [class*="bg-[#040" i],
+  [class*="bg-[#050" i],
+  [class*="bg-[#060" i],
+  [class*="bg-[#070" i],
+  [class*="bg-[#071" i],
+  [class*="bg-[#080" i],
+  [class*="bg-[#081" i],
+  [class*="bg-[#090" i]
+):not(.fixed[class*="inset-0"]):not(.noc-drawer-backdrop):not(.theme-glass-bottombar):not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  background-color: #f8f4ea !important;
+  background-image: none !important;
+  color: #14120e !important;
+}
+
+/* Obsidian Black Top Navigation Bar with Soft Translucent Glass Fill & Gold Highlight Rim when White & Gold theme is active */
+html[data-theme="light"] .glass-neu-topbar,
+html[data-theme="light"] .theme-black-topbar {
+  background: linear-gradient(180deg, rgba(22, 18, 12, 0.8) 0%, rgba(12, 10, 7, 0.84) 100%) !important;
+  backdrop-filter: blur(20px) saturate(160%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(160%) !important;
+  border-bottom: 1px solid rgba(212, 165, 56, 0.52) !important;
+  box-shadow:
+    0 12px 30px -10px rgba(14, 12, 8, 0.36),
+    0 2px 18px -6px rgba(212, 165, 56, 0.2),
+    inset 0 1px 0 rgba(255, 243, 207, 0.16) !important;
+  color: #faf7ee !important;
+}
+
+html[data-theme="light"] .glass-neu-topbar .glass-neu-dock,
+html[data-theme="light"] .theme-black-topbar .glass-neu-dock {
+  background: rgba(28, 24, 17, 0.78) !important;
+  border: 1px solid rgba(212, 165, 56, 0.36) !important;
+  box-shadow: inset 0 1px 2px rgba(0, 0, 0, 0.45) !important;
+  color: #faf7ee !important;
+}
+
+html[data-theme="light"] .glass-neu-topbar .glass-neu-btn,
+html[data-theme="light"] .theme-black-topbar .glass-neu-btn {
+  background: linear-gradient(145deg, rgba(36, 31, 22, 0.86) 0%, rgba(22, 19, 14, 0.9) 100%) !important;
+  border: 1px solid rgba(212, 165, 56, 0.42) !important;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.32), inset 0 1px 0 rgba(255, 243, 207, 0.16) !important;
+  color: #faf7ee !important;
+}
+
+html[data-theme="light"] .glass-neu-topbar .glass-neu-btn:hover:not(:disabled),
+html[data-theme="light"] .theme-black-topbar .glass-neu-btn:hover:not(:disabled) {
+  border-color: #ebd074 !important;
+  background: linear-gradient(145deg, rgba(46, 39, 28, 0.92) 0%, rgba(27, 23, 16, 0.95) 100%) !important;
+  color: #f5d061 !important;
+}
+
+html[data-theme="light"] .glass-neu-topbar .glass-neu-key-active,
+html[data-theme="light"] .theme-black-topbar .glass-neu-key-active {
+  background: linear-gradient(135deg, #ebd074 0%, #c99b2e 100%) !important;
+  border: 1px solid #fff0bd !important;
+  box-shadow: 0 4px 14px rgba(212, 165, 56, 0.38) !important;
+  color: #14120e !important;
+}
+
+/* Soft Translucent Glassy White & Gold Sidebar (Highlights cleanly over gently blurred main page) */
+html[data-theme="light"] .glass-neu-sidebar {
+  background: linear-gradient(
+    168deg,
+    rgba(255, 253, 248, 0.74) 0%,
+    rgba(250, 243, 226, 0.68) 54%,
+    rgba(255, 251, 242, 0.78) 100%
+  ) !important;
+  backdrop-filter: blur(22px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
+  border-right: 1px solid rgba(201, 155, 46, 0.52) !important;
+  box-shadow:
+    12px 0 34px -10px rgba(198, 149, 43, 0.22),
+    0 4px 18px -6px rgba(20, 18, 14, 0.1),
+    inset -1px 0 0 rgba(255, 255, 255, 0.86),
+    inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+  color: #14120e !important;
+}
+
+html[data-theme="light"] .glass-neu-sidebar-drawer > .glass-neu-sidebar,
+html[data-theme="light"] .glass-neu-sidebar.glass-neu-sidebar-drawer {
+  border-right: 1.5px solid rgba(201, 155, 46, 0.72) !important;
+  box-shadow:
+    18px 0 46px -8px rgba(20, 18, 14, 0.24),
+    0 0 32px -4px rgba(212, 165, 56, 0.36),
+    inset -1px 0 0 rgba(255, 255, 255, 0.92),
+    inset 0 1px 0 rgba(255, 255, 255, 0.96) !important;
+}
+
+html[data-theme="light"] .glass-neu-sidebar input {
+  background: rgba(255, 255, 255, 0.72) !important;
+  backdrop-filter: blur(8px) !important;
+  border-color: rgba(201, 155, 46, 0.36) !important;
+  color: #14120e !important;
+}
+
+html[data-theme="light"] .glass-neu-sidebar .glass-neu-dock {
+  background: rgba(255, 252, 244, 0.66) !important;
+  border-color: rgba(201, 155, 46, 0.34) !important;
+}
+
+/* Mobile Bottom Bar in Light Mode (Soft Translucent Frosted Gold-White Glass) */
+html[data-theme="light"] .theme-glass-bottombar {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 252, 245, 0.76) 0%,
+    rgba(249, 243, 228, 0.84) 100%
+  ) !important;
+  backdrop-filter: blur(20px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(20px) saturate(165%) !important;
+  border-top: 1px solid rgba(201, 155, 46, 0.5) !important;
+  box-shadow:
+    0 -10px 26px -10px rgba(20, 18, 14, 0.14),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+}
+
+/* Keep All Full-Screen Modal & Drawer Backdrops Gently Blurred & Translucent (Never Opaque White) */
+html[data-theme="light"] .noc-drawer-backdrop,
+html[data-theme="light"] .fixed[class*="inset-0"]:is([class*="bg-slate-9"], [class*="bg-black"]):not(.glass-neu-sidebar):not(.glass-neu-sidebar-drawer):not(.theme-preserve-dark) {
+  background: rgba(18, 15, 10, 0.22) !important;
+  backdrop-filter: blur(6px) saturate(118%) !important;
+  -webkit-backdrop-filter: blur(6px) saturate(118%) !important;
+}
+
+html[data-theme="light"] .glass-neu-drawer-right {
+  background: linear-gradient(
+    168deg,
+    rgba(255, 253, 248, 0.78) 0%,
+    rgba(250, 243, 226, 0.74) 54%,
+    rgba(255, 251, 242, 0.82) 100%
+  ) !important;
+  backdrop-filter: blur(22px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(165%) !important;
+  border-left: 1.5px solid rgba(201, 155, 46, 0.65) !important;
+  box-shadow:
+    -18px 0 46px -8px rgba(20, 18, 14, 0.22),
+    0 0 32px -4px rgba(212, 165, 56, 0.3),
+    inset 1px 0 0 rgba(255, 255, 255, 0.9) !important;
+  color: #14120e !important;
+}
+
+/* Convert all elevated dark card/panel hexes & dark slate containers to crisp White & Gold surfaces */
+html[data-theme="light"] :is(
+  .noc-card,
+  .noc-panel,
+  .glass-neu-3d-tile,
+  .glass-sheet-frame,
+  [class*="bg-[#0a" i],
+  [class*="bg-[#0b" i],
+  [class*="bg-[#0c" i],
+  [class*="bg-[#0d" i],
+  [class*="bg-[#0e" i],
+  [class*="bg-[#0f" i],
+  [class*="bg-[#101" i],
+  [class*="bg-[#111" i],
+  [class*="bg-[#121d" i],
+  [class*="bg-[#131" i],
+  [class*="bg-slate-900"],
+  [class*="bg-slate-950"],
+  [class*="from-[#0" i],
+  [class*="from-[#10" i],
+  [class*="from-[#11" i],
+  [class*="from-[#121d" i],
+  [class*="from-[#131" i],
+  [class*="from-slate-9"],
+  [class*="from-slate-8"]
+):not(.fixed[class*="inset-0"]):not(.noc-drawer-backdrop):not(.glass-neu-drawer-right):not(.theme-glass-bottombar):not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  background: linear-gradient(155deg, #ffffff 0%, #fcfaf3 100%) !important;
+  border-color: rgba(198, 149, 43, 0.3) !important;
+  box-shadow:
+    0 10px 26px -14px rgba(20, 18, 14, 0.11),
+    0 1px 3px rgba(20, 18, 14, 0.05),
+    inset 0 1px 0 rgba(255, 255, 255, 0.9) !important;
+  color: #14120e !important;
+}
+
+/* Convert secondary slate-800 / slate-700 chips, sub-buttons & toggle tracks to Warm Champagne Ivory */
+html[data-theme="light"] :is(
+  [class*="bg-slate-800"],
+  [class*="bg-slate-700"]
+):not(.fixed[class*="inset-0"]):not(.noc-drawer-backdrop):not(.theme-glass-bottombar):not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  background-color: #f1ead9 !important;
+  background-image: none !important;
+  border-color: rgba(185, 135, 28, 0.34) !important;
+  color: #14120e !important;
+}
+
+/* Convert dark-tinted alert banners & badges to crisp readable warm-light status tints */
+html[data-theme="light"] :is([class*="bg-rose-9"], [class*="bg-[#1a0910]" i]):not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  background-color: #fff1f2 !important;
+  background-image: none !important;
+  border-color: rgba(225, 29, 72, 0.35) !important;
+  color: #881337 !important;
+}
+
+html[data-theme="light"] [class*="bg-amber-9"]:not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  background-color: #fef9e7 !important;
+  background-image: none !important;
+  border-color: rgba(217, 119, 6, 0.4) !important;
+  color: #78350f !important;
+}
+
+html[data-theme="light"] [class*="bg-cyan-9"]:not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  background-color: #ecfeff !important;
+  background-image: none !important;
+  border-color: rgba(8, 145, 178, 0.36) !important;
+  color: #155e75 !important;
+}
+
+html[data-theme="light"] [class*="bg-emerald-9"]:not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  background-color: #ecfdf5 !important;
+  background-image: none !important;
+  border-color: rgba(5, 150, 105, 0.36) !important;
+  color: #065f46 !important;
+}
+
+html[data-theme="light"] :is([class*="bg-sky-9"], [class*="bg-blue-9"], [class*="bg-indigo-9"], [class*="bg-violet-9"], [class*="bg-purple-9"]):not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  background-color: #f5f3ff !important;
+  background-image: none !important;
+  border-color: rgba(109, 40, 217, 0.32) !important;
+  color: #4c1d95 !important;
+}
+
+html[data-theme="light"] .noc-card:hover,
+html[data-theme="light"] .glass-neu-3d-tile:hover {
+  border-color: rgba(198, 149, 43, 0.6) !important;
+}
+
+html[data-theme="light"] .glass-neu-dock,
+html[data-theme="light"] .glass-neu-btn,
+html[data-theme="light"] .glass-sheet-export-btn {
+  background: #faf7ee !important;
+  border: 1px solid rgba(198, 149, 43, 0.34) !important;
+  box-shadow: 0 2px 6px rgba(20, 18, 14, 0.06), inset 0 1px 0 #ffffff !important;
+  color: #14120e !important;
+}
+
+html[data-theme="light"] .glass-neu-btn:hover:not(:disabled),
+html[data-theme="light"] .glass-sheet-export-btn:hover:not(:disabled) {
+  border-color: #b9871c !important;
+  background: #ffffff !important;
+  color: #7c560d !important;
+}
+
+/* Secondary Black Signature Surface (2nd color across cards, buttons, headers & footer) */
+html[data-theme="light"] .theme-black-surface {
+  background: linear-gradient(148deg, #1b1812 0%, #110f0b 58%, #090806 100%) !important;
+  border-color: rgba(212, 165, 56, 0.42) !important;
+  color: #faf7ee !important;
+  box-shadow:
+    0 14px 30px -14px rgba(14, 12, 8, 0.45),
+    inset 0 1px 0 rgba(255, 243, 207, 0.14) !important;
+}
+
+html[data-theme="light"] .theme-black-surface:hover {
+  border-color: rgba(235, 208, 116, 0.72) !important;
+}
+
+/* Active Sidebar / Switcher Keycap in Obsidian Black + Champagne Gold */
+html[data-theme="light"] .glass-neu-key-active {
+  background: linear-gradient(145deg, #1e1a13 0%, #100e0a 100%) !important;
+  border: 1px solid #c99b2e !important;
+  box-shadow: 0 4px 12px -4px rgba(18, 15, 10, 0.35), inset 0 1px 0 rgba(255, 243, 207, 0.18) !important;
+  color: #f5d061 !important;
+}
+
+/* Convert pale/light text to deep high-contrast Obsidian ink (while keeping white text inside dark/saturated CTA buttons) */
+html[data-theme="light"] .text-white:not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *):not([class*="bg-cyan-6"]):not([class*="bg-cyan-6"] *):not([class*="bg-emerald-6"]):not([class*="bg-emerald-6"] *):not([class*="bg-rose-6"]):not([class*="bg-rose-6"] *):not([class*="bg-rose-5"]):not([class*="bg-rose-5"] *):not([class*="bg-amber-6"]):not([class*="bg-amber-6"] *):not([class*="bg-indigo-6"]):not([class*="bg-indigo-6"] *):not([class*="bg-indigo-5"]):not([class*="bg-indigo-5"] *):not([class*="bg-blue-6"]):not([class*="bg-blue-6"] *):not([class*="bg-blue-5"]):not([class*="bg-blue-5"] *):not([class*="bg-violet-6"]):not([class*="bg-violet-6"] *):not([class*="bg-purple-6"]):not([class*="bg-purple-6"] *):not([class*="bg-teal-6"]):not([class*="bg-teal-6"] *):not([class*="bg-sky-6"]):not([class*="bg-sky-6"] *):not([class*="bg-black"]):not([class*="bg-black"] *):not([class*="bg-[#14120e]"]):not([class*="bg-[#14120e]"] *):not([class*="bg-[#E2136E]"]):not([class*="bg-[#E2136E]"] *):not([class*="bg-[#8C3494]"]):not([class*="bg-[#8C3494]"] *):not([class*="from-[#f01b79]"]):not([class*="from-[#f01b79]"] *):not([class*="from-emerald-6"]):not([class*="from-cyan-6"]):not([class*="from-rose-6"]):not([class*="glass-neu-cta"]):not([class*="glass-neu-cta"] *),
+html[data-theme="light"] .text-slate-100:not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *):not([class*="bg-cyan-6"] *):not([class*="bg-emerald-6"] *):not([class*="bg-rose-6"] *):not([class*="bg-blue-6"] *),
+html[data-theme="light"] .text-slate-200:not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *):not([class*="bg-cyan-6"] *):not([class*="bg-emerald-6"] *):not([class*="bg-rose-6"] *):not([class*="bg-blue-6"] *) {
+  color: #14120e !important;
+}
+
+html[data-theme="light"] .text-slate-300:not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  color: #2f2a21 !important;
+}
+
+html[data-theme="light"] .text-slate-400:not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  color: #544a3a !important;
+}
+
+html[data-theme="light"] .text-slate-500:not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  color: #6d614e !important;
+}
+
+/* Darken all pastel semantic text utilities on White & Gold canvas (>= 5.2:1 WCAG contrast) */
+html[data-theme="light"] :is(.text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-400):not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  color: #855b09 !important;
+}
+
+html[data-theme="light"] :is(.text-emerald-100, .text-emerald-200, .text-emerald-300, .text-emerald-400):not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  color: #046c4e !important;
+}
+
+html[data-theme="light"] :is(.text-amber-100, .text-amber-200, .text-amber-300, .text-amber-400, .text-yellow-300):not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  color: #855408 !important;
+}
+
+html[data-theme="light"] :is(.text-rose-100, .text-rose-200, .text-rose-300, .text-rose-400):not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  color: #be123c !important;
+}
+
+html[data-theme="light"] :is(.text-sky-200, .text-sky-300, .text-sky-400, .text-blue-300):not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  color: #0369a1 !important;
+}
+
+html[data-theme="light"] :is(.text-violet-100, .text-violet-200, .text-violet-300, .text-violet-400, .text-purple-200, .text-purple-300, .text-purple-400, .text-indigo-200, .text-indigo-300, .text-indigo-400):not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  color: #6d28d9 !important;
+}
+
+html[data-theme="light"] :is(.text-pink-300, .text-pink-400, .text-orange-300, .text-orange-400):not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  color: #b45309 !important;
+}
+
+/* Keep active obsidian keycap icon & text luminous gold */
+html[data-theme="light"] .glass-neu-key-active,
+html[data-theme="light"] .glass-neu-key-active *,
+html[data-theme="light"] .glass-neu-key-active:hover,
+html[data-theme="light"] .glass-neu-key-active:hover * {
+  color: #f5d061 !important;
+}
+
+/* Fix Hover Collisions in Light Mode so hovered ghost tabs & slate buttons never vanish white-on-white or dark-on-dark */
+html[data-theme="light"] :is(
+  [class*="hover:text-white"],
+  [class*="hover:text-slate-100"],
+  [class*="hover:text-slate-200"],
+  [class*="hover:text-slate-300"]
+):hover:not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *):not([class*="bg-cyan-6"]):not([class*="bg-emerald-6"]):not([class*="bg-rose-6"]):not([class*="bg-rose-5"]):not([class*="bg-blue-6"]):not([class*="bg-indigo-6"]):not([class*="bg-violet-6"]):not([class*="bg-black"]):not([class*="hover:bg-rose-"]):not([class*="hover:bg-emerald-"]):not([class*="hover:bg-cyan-6"]):not([class*="hover:bg-blue-"]) {
+  color: #14120e !important;
+}
+
+html[data-theme="light"] :is(
+  [class*="hover:bg-slate-800"],
+  [class*="hover:bg-slate-900"],
+  [class*="hover:bg-slate-700"],
+  [class*="hover:bg-[#0"]
+):hover:not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) {
+  background-color: rgba(201, 155, 46, 0.16) !important;
+  color: #14120e !important;
+}
+
+html[data-theme="light"] [class*="border-slate-800"]:not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *),
+html[data-theme="light"] [class*="border-slate-700"]:not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *),
+html[data-theme="light"] [class*="border-slate-600"]:not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *),
+html[data-theme="light"] [class*="divide-slate-800"]:not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) > * + *,
+html[data-theme="light"] [class*="divide-slate-700"]:not(.theme-preserve-dark):not(.theme-preserve-dark *):not(.theme-black-surface):not(.theme-black-surface *):not(.glass-neu-topbar):not(.glass-neu-topbar *):not(.theme-black-topbar):not(.theme-black-topbar *) > * + * {
+  border-color: rgba(198, 149, 43, 0.28) !important;
+}
+
+html[data-theme="light"] input:not(.theme-preserve-dark input):not(.theme-black-surface input):not(.neu-gold-input):not(.glass-neu-topbar input):not(.theme-black-topbar input):not(.glass-neu-sidebar input):not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html[data-theme="light"] select:not(.theme-preserve-dark select):not(.theme-black-surface select):not(.neu-gold-input):not(.glass-neu-topbar select):not(.theme-black-topbar select),
+html[data-theme="light"] textarea:not(.theme-preserve-dark textarea):not(.theme-black-surface textarea):not(.neu-gold-input):not(.glass-neu-topbar textarea):not(.theme-black-topbar textarea) {
+  background-color: #ffffff !important;
+  color: #14120e !important;
+  border-color: rgba(198, 149, 43, 0.35) !important;
+}
+
+html[data-theme="light"] input:not(.theme-preserve-dark input):not(.theme-black-surface input)::placeholder,
+html[data-theme="light"] textarea:not(.theme-preserve-dark textarea):not(.theme-black-surface textarea)::placeholder {
+  color: #786c58 !important;
+  opacity: 1 !important;
+}
+
+html[data-theme="light"] .glass-neu-topbar select,
+html[data-theme="light"] .theme-black-topbar select,
+html[data-theme="light"] .glass-neu-topbar input,
+html[data-theme="light"] .theme-black-topbar input {
+  background-color: #1c1811 !important;
+  color: #faf7ee !important;
+  border-color: rgba(212, 165, 56, 0.38) !important;
+}
+
+html[data-theme="light"] .glass-neu-topbar select option,
+html[data-theme="light"] .theme-black-topbar select option {
+  background-color: #17140f !important;
+  color: #faf7ee !important;
+}
+
+html[data-theme="light"] select option {
+  background-color: #ffffff !important;
+  color: #14120e !important;
+}
+
+/* Signature Obsidian Black & Gold Spreadsheet Matrix Header */
+html[data-theme="light"] .glass-sheet-table thead th {
+  background: linear-gradient(180deg, #1d1913 0%, #100e0a 100%) !important;
+  color: #f6df98 !important;
+  border-top: 1px solid rgba(235, 208, 116, 0.35) !important;
+  border-bottom: 2px solid #c99b2e !important;
+  border-right: 1px solid rgba(212, 165, 56, 0.22) !important;
+  box-shadow: inset 0 1px 0 rgba(255, 248, 225, 0.14) !important;
+  text-shadow: none !important;
+}
+
+html[data-theme="light"] .glass-sheet-table tbody tr.glass-sheet-row:nth-child(odd) {
+  background-color: #ffffff !important;
+}
+
+html[data-theme="light"] .glass-sheet-table tbody tr.glass-sheet-row:nth-child(even) {
+  background-color: #faf6eb !important;
+}
+
+html[data-theme="light"] .glass-sheet-table tbody tr.glass-sheet-row:hover {
+  background-color: rgba(212, 165, 56, 0.14) !important;
+}
+
+html[data-theme="light"] .glass-sheet-table tbody td {
+  color: #14120e !important;
+  border-color: rgba(198, 149, 43, 0.22) !important;
+}
+
+html[data-theme="light"] .glass-sheet-table tfoot td {
+  background: #f5efe0 !important;
+  color: #14120e !important;
+  border-top: 2px solid #c99b2e !important;
+}
+
+html[data-theme="light"] .glass-sheet-plus-btn {
+  background: linear-gradient(145deg, #1d1913 0%, #0e0c09 100%) !important;
+  color: #f5d061 !important;
+  border-color: rgba(201, 155, 46, 0.55) !important;
+}
+
+/* Keep interactive GIS Leaflet maps dark-styled with readable controls */
+html[data-theme="light"] .leaflet-container {
+  background: #0b1220 !important;
+  color: #f8fafc !important;
+}
+
+/* ============================================================================
+   Sitewide Auto-Contrast & Adaptive Text Highlight Safeguard
+   ============================================================================ */
+html[data-theme="light"] ::selection {
+  background: #f5d061;
+  color: #14120e;
+}
+
+html[data-theme="dark"] ::selection {
+  background: rgba(34, 211, 238, 0.38);
+  color: #f8fafc;
+}
+
+:where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid #d4a538;
+  outline-offset: 2px;
+}
+
+html[data-theme="dark"] :where(button, a, input, select, textarea, [tabindex]):focus-visible {
+  outline-color: #22d3ee;
+}
+
+[data-auto-contrast="dark-ink"] {
+  color: #14120e !important;
+}
+
+[data-auto-contrast="light-ink"] {
+  color: #f8fafc !important;
+}
+
+[data-auto-contrast="scrim-dark-ink"] {
+  color: #14120e !important;
+  text-shadow:
+    0 1px 8px rgba(255, 255, 255, 0.92),
+    0 0 2px rgba(255, 255, 255, 0.96) !important;
+}
+
+[data-auto-contrast="scrim-light-ink"] {
+  color: #f8fafc !important;
+  text-shadow:
+    0 1px 10px rgba(5, 8, 16, 0.96),
+    0 0 3px rgba(5, 8, 16, 0.96) !important;
+}
+
 @media print {
   body {
     background: #ffffff !important;
@@ -729,7 +1900,21 @@
     border: none !important;
     box-shadow: none !important;
   }
-  .thermal-80mm-receipt * {
+  .thermal-58mm-receipt {
+    width: 58mm !important;
+    max-width: 58mm !important;
+    margin: 0 auto !important;
+    padding: 3mm !important;
+    background: #ffffff !important;
+    color: #000000 !important;
+    font-family: "JetBrains Mono", ui-monospace, monospace !important;
+    font-size: 10px !important;
+    line-height: 1.3 !important;
+    border: none !important;
+    box-shadow: none !important;
+  }
+  .thermal-80mm-receipt *,
+  .thermal-58mm-receipt * {
     color: #000000 !important;
     border-color: #000000 !important;
   }

@@ -26,6 +26,7 @@ import {
 import { ispApi } from '../../api/client';
 import type { EnterpriseNavKey } from '../EnterpriseSidebar';
 import { ResellerZtpAutoOnuPanel } from '../carrier-grade/ResellerZtpAutoOnuPanel';
+import { ResellerCreditAndStatementPanel } from '../ResellerCreditAndStatementPanel';
 import {
   BillingTransaction,
   PackagePlan,
@@ -121,6 +122,8 @@ export const ResellerPortal: React.FC<ResellerPortalProps> = ({
   const [provOnuModel, setProvOnuModel] = useState('VSOL V2801SG');
   const [provisioning, setProvisioning] = useState(false);
   const [ocrStatus, setOcrStatus] = useState('');
+  const [creditAutoFrozen, setCreditAutoFrozen] = useState(false);
+  const [creditFreezeReason, setCreditFreezeReason] = useState('');
 
   useEffect(() => {
     if (!provPkgId && packages[0]?.id) setProvPkgId(packages[0].id);
@@ -289,6 +292,10 @@ export const ResellerPortal: React.FC<ResellerPortalProps> = ({
     e.preventDefault();
     if (!token) {
       onOpenAuth();
+      return;
+    }
+    if (creditAutoFrozen) {
+      onNotify(creditFreezeReason || 'Credit limit auto-freeze active. Recharge wallet to activate subscribers.');
       return;
     }
     if (!selectedProvPkg || !provSplitterId) {
@@ -600,6 +607,25 @@ export const ResellerPortal: React.FC<ResellerPortalProps> = ({
           </div>
         </div>
       </div>
+
+      {/* Credit Limit Auto-Freeze Guard, Custom Retail Margin & Monthly Statement PDF */}
+      <ResellerCreditAndStatementPanel
+        token={token}
+        resellerId={reseller?.id || 'res-1'}
+        brandName={brandName}
+        zone={reseller?.zone || 'Assigned POP Zone'}
+        walletBalance={walletBalance}
+        overdraftLimit={overdraftLimit}
+        totalProfitEarned={totalProfitEarned}
+        subscribers={zoneSubs}
+        packages={packages}
+        transactions={transactions}
+        onNotify={onNotify}
+        onAutoFreezeChange={(frozen, reason) => {
+          setCreditAutoFrozen(frozen);
+          setCreditFreezeReason(reason);
+        }}
+      />
 
       {/* Standalone Micro-ISP Plan Quota Bar */}
       {reseller?.isStandaloneMicroIsp && (

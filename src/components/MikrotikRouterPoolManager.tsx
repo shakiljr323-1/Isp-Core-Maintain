@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Check,
   CheckCircle2,
@@ -20,7 +20,16 @@ import {
   X,
 } from 'lucide-react';
 import { ispApi } from '../api/client';
-import type { MikrotikRouter, PopStation, PortalRole, Subscriber } from '../types';
+import type { MikrotikRouter, OpticalSfpTelemetry, PopStation, PortalRole, Subscriber } from '../types';
+import {
+  buildFallbackRouterOptical,
+  evaluateRouterOpticalAlert,
+  useOpticalAlertThresholds,
+} from '../utils/opticalThresholdAlerts';
+import {
+  OpticalPowerCardAlert,
+  OpticalThresholdSettingsBar,
+} from './OpticalPowerAlertPanel';
 
 interface MikrotikRouterPoolManagerProps {
   token: string;
@@ -96,6 +105,71 @@ export const MikrotikRouterPoolManager: React.FC<MikrotikRouterPoolManagerProps>
   const [wgModal, setWgModal] = useState<WireguardModalState | null>(null);
   const [copiedScript, setCopiedScript] = useState(false);
 
+  // Real-time SFP/DDM optical power telemetry polling & threshold alerts
+  const [liveOpticalEnabled, setLiveOpticalEnabled] = useState(true);
+  const [pollingOptical, setPollingOptical] = useState(false);
+  const [opticalSampleAt, setOpticalSampleAt] = useState<string | null>(null);
+  const [liveOpticalByRouter, setLiveOpticalByRouter] = useState<Record<string, OpticalSfpTelemetry>>({});
+  const [onlyOpticalAlerts, setOnlyOpticalAlerts] = useState(false);
+  const {
+    thresholds: opticalThresholds,
+    updateThresholds: updateOpticalThresholds,
+    resetThresholds: resetOpticalThresholds,
+    ackedMap: opticalAckedMap,
+    toggleAcknowledge: toggleOpticalAcknowledge,
+  } = useOpticalAlertThresholds();
+
+  const pollOpticalTelemetry = useCallback(async () => {
+    if (!token) return;
+    setPollingOptical(true);
+    try {
+      const snap = await ispApi.getMikrotikThroughput(token);
+      setOpticalSampleAt(snap.sampledAt);
+      const next: Record<string, OpticalSfpTelemetry> = {};
+      Object.values(snap.routers || {}).forEach((rt) => {
+        if (rt.optical) next[rt.routerId] = rt.optical;
+      });
+      setLiveOpticalByRouter(next);
+    } catch {
+      // Preserve last known optical sample on transient poll error
+    } finally {
+      setPollingOptical(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    if (!token) return;
+    void pollOpticalTelemetry();
+    if (!liveOpticalEnabled) return;
+    const timer = window.setInterval(() => {
+      void pollOpticalTelemetry();
+    }, 4000);
+    return () => window.clearInterval(timer);
+  }, [token, liveOpticalEnabled, pollOpticalTelemetry]);
+
+  const opticalSummary = useMemo(() => {
+    const byId: Record<
+      string,
+      {
+        optical: OpticalSfpTelemetry;
+        evaluation: ReturnType<typeof evaluateRouterOpticalAlert>;
+      }
+    > = {};
+    let critical = 0;
+    let warning = 0;
+    let nominal = 0;
+    routers.forEach((rt, idx) => {
+      const optical =
+        liveOpticalByRouter[rt.id] || buildFallbackRouterOptical(rt, idx, routers.length);
+      const evaluation = evaluateRouterOpticalAlert(optical, opticalThresholds);
+      byId[rt.id] = { optical, evaluation };
+      if (evaluation.severity === 'critical') critical += 1;
+      else if (evaluation.severity === 'warning') warning += 1;
+      else nominal += 1;
+    });
+    return { byId, critical, warning, nominal };
+  }, [routers, liveOpticalByRouter, opticalThresholds]);
+
   const nextWgPreview = useMemo(
     () => predictNextWireguardIp(routers, editingRouterId || undefined),
     [routers, editingRouterId]
@@ -111,9 +185,13 @@ export const MikrotikRouterPoolManager: React.FC<MikrotikRouterPoolManagerProps>
       if (popFilter !== 'ALL' && (r.popId || '') !== popFilter) return false;
       const mode = r.connectionMode || 'direct';
       if (modeFilter !== 'ALL' && mode !== modeFilter) return false;
+      if (onlyOpticalAlerts) {
+        const ev = opticalSummary.byId[r.id]?.evaluation;
+        if (!ev || ev.severity === 'nominal') return false;
+      }
       return true;
     });
-  }, [routers, popFilter, modeFilter]);
+  }, [routers, popFilter, modeFilter, onlyOpticalAlerts, opticalSummary]);
 
   const stats = useMemo(() => {
     const online = routers.filter((r) => r.status === 'Connected').length;
@@ -430,6 +508,26 @@ export const MikrotikRouterPoolManager: React.FC<MikrotikRouterPoolManagerProps>
             Showing {filteredRouters.length} of {routers.length} pooled routers
           </div>
         </div>
+
+        {/* Real-Time Optical Power Degradation Alert Bar & Threshold Controls */}
+        <div className="mt-4">
+          <OpticalThresholdSettingsBar
+            scope="router"
+            criticalCount={opticalSummary.critical}
+            warningCount={opticalSummary.warning}
+            nominalCount={opticalSummary.nominal}
+            thresholds={opticalThresholds}
+            onUpdateThresholds={updateOpticalThresholds}
+            onResetThresholds={resetOpticalThresholds}
+            showOnlyAlerts={onlyOpticalAlerts}
+            onToggleOnlyAlerts={() => setOnlyOpticalAlerts((v) => !v)}
+            liveEnabled={liveOpticalEnabled}
+            onToggleLive={() => setLiveOpticalEnabled((v) => !v)}
+            polling={pollingOptical}
+            onPollNow={() => void pollOpticalTelemetry()}
+            lastSampleAt={opticalSampleAt}
+          />
+        </div>
       </div>
 
       {/* Add / Edit MikroTik Router Form */}
@@ -723,9 +821,18 @@ export const MikrotikRouterPoolManager: React.FC<MikrotikRouterPoolManagerProps>
           const isOnline = rt.status === 'Connected';
           const boundSubsCount = subscribers.filter((s) => s.mikrotikId === rt.id).length;
           const profiles = rt.pppoeProfiles || [];
+          const opticalBundle = opticalSummary.byId[rt.id];
+          const opticalSeverity = opticalBundle?.evaluation.severity || 'nominal';
+          const opticalAckedAt = opticalAckedMap[`router:${rt.id}`];
+          const cardAlertBorder =
+            opticalSeverity === 'critical' && !opticalAckedAt
+              ? 'border border-rose-500/50'
+              : opticalSeverity === 'warning' && !opticalAckedAt
+                ? 'border border-amber-500/45'
+                : '';
 
           return (
-            <div key={rt.id} className="noc-card flex flex-col justify-between rounded-xl p-5">
+            <div key={rt.id} className={`noc-card flex flex-col justify-between rounded-xl p-5 ${cardAlertBorder}`}>
               <div>
                 {/* Card Header */}
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800/80 pb-3.5">
@@ -816,6 +923,19 @@ export const MikrotikRouterPoolManager: React.FC<MikrotikRouterPoolManagerProps>
                     </div>
                   </div>
                 </div>
+
+                {/* Real-Time SFP Optical Power Threshold Alert Strip */}
+                {opticalBundle && (
+                  <div className="mt-3">
+                    <OpticalPowerCardAlert
+                      mode="router"
+                      optical={opticalBundle.optical}
+                      evaluation={opticalBundle.evaluation}
+                      acknowledgedAt={opticalAckedAt}
+                      onToggleAcknowledge={() => toggleOpticalAcknowledge(`router:${rt.id}`)}
+                    />
+                  </div>
+                )}
 
                 {/* Synced PPPoE Profiles */}
                 <div className="mt-3">

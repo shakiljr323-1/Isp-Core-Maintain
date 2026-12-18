@@ -6,15 +6,19 @@ import {
   Box,
   Building2,
   Cable,
+  Calculator,
+  Download,
   Globe,
   Home,
   Layers,
   Map as MapIcon,
+  MapPin,
   Maximize2,
   Moon,
   Navigation,
   Network,
   Radio,
+  Route,
   Router,
   Server,
   Share2,
@@ -47,6 +51,23 @@ import {
   haversineMeters,
   isValidLatLng,
 } from '../utils/geo';
+import {
+  computeFiberSplicingAnalysis,
+  FiberSplicingDiagramOverlay,
+} from './FiberSplicingDiagramOverlay';
+import {
+  buildNetworkKml,
+  downloadTextFile,
+  evaluateFtthFeasibility,
+  type ImportedGeoFeature,
+} from '../utils/fttxGeoExport';
+import {
+  buildFiberPathTrace,
+  type FiberTraceHop,
+  type OpticalWavelengthNm,
+  traceStatusColor,
+} from '../utils/fiberPathTrace';
+import { FiberPathTracePanel } from './FiberPathTracePanel';
 
 export type GisLayerMode = 'all' | 'backbone' | 'ftth' | 'tunnels';
 
@@ -73,6 +94,10 @@ export interface GisFiberMapProps {
   onOpenTr069?: (userId: string) => void;
   pickWaypointActive?: boolean;
   onPickWaypointCoords?: (lat: number, lng: number) => void;
+  importedGeoFeatures?: ImportedGeoFeature[];
+  feasibilityPin?: { lat: number; lng: number } | null;
+  onFeasibilityPinChange?: (pin: { lat: number; lng: number } | null) => void;
+  onOpenFttxSuite?: (tab?: 'feasibility' | 'kml') => void;
 }
 
 type MapFocus =
@@ -157,6 +182,10 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
   onOpenTr069,
   pickWaypointActive = false,
   onPickWaypointCoords,
+  importedGeoFeatures = [],
+  feasibilityPin,
+  onFeasibilityPinChange,
+  onOpenFttxSuite,
 }) => {
   const mapContainerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
@@ -166,6 +195,17 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
   const hasFittedInitialRef = useRef(false);
   const pickActiveRef = useRef(pickWaypointActive);
   const pickCbRef = useRef(onPickWaypointCoords);
+
+  const [feasibilityMode, setFeasibilityMode] = useState(false);
+  const [localFeasibilityPin, setLocalFeasibilityPin] = useState<{ lat: number; lng: number } | null>(null);
+  const activeFeasibilityPin = feasibilityPin !== undefined ? feasibilityPin : localFeasibilityPin;
+  const feasibilityModeRef = useRef(feasibilityMode);
+  const feasibilityCbRef = useRef(onFeasibilityPinChange);
+
+  useEffect(() => {
+    feasibilityModeRef.current = feasibilityMode;
+    feasibilityCbRef.current = onFeasibilityPinChange;
+  }, [feasibilityMode, onFeasibilityPinChange]);
 
   useEffect(() => {
     pickActiveRef.current = pickWaypointActive;
@@ -178,6 +218,16 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
   const [showOnus, setShowOnus] = useState(true);
   const [showFieldAssets, setShowFieldAssets] = useState(true);
   const [showFieldRadar, setShowFieldRadar] = useState(true);
+  const [showSplicingOverlay, setShowSplicingOverlay] = useState(false);
+  const [traceMode, setTraceMode] = useState(false);
+  const [tracedSubId, setTracedSubId] = useState<string | null>(null);
+  const [traceWavelength, setTraceWavelength] = useState<OpticalWavelengthNm>(1490);
+  const [activeTraceHopId, setActiveTraceHopId] = useState<string | null>(null);
+  const traceModeRef = useRef(traceMode);
+
+  useEffect(() => {
+    traceModeRef.current = traceMode;
+  }, [traceMode]);
   const [selected, setSelected] = useState<MapFocus | null>(() => {
     if (highlightedAssetId) return { kind: 'asset', id: highlightedAssetId };
     if (highlightedBackboneId) return { kind: 'backbone', id: highlightedBackboneId };
@@ -266,6 +316,87 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
     return map;
   }, [subscribers, splitters]);
 
+  // Compute live end-to-end OLT -> (TJ Closure) -> Splitter -> ONU attenuation trace
+  const activeFiberTrace = useMemo(() => {
+    if (!traceMode || !tracedSubId) return null;
+    const subNode = subscriberCoordMap.get(tracedSubId);
+    if (!subNode) return null;
+    const spNode = splitterCoordMap.get(subNode.sub.splitterId) || null;
+    const oltNode =
+      (spNode ? oltCoordMap.get(spNode.splitter.oltId) : oltCoordMap.get(subNode.sub.oltId)) ||
+      oltCoordMap.values().next().value ||
+      null;
+    return buildFiberPathTrace({
+      subscriber: subNode.sub,
+      subCoords: { lat: subNode.lat, lng: subNode.lng },
+      splitter: spNode,
+      olt: oltNode,
+      fieldAssets,
+      wavelengthNm: traceWavelength,
+    });
+  }, [traceMode, tracedSubId, subscriberCoordMap, splitterCoordMap, oltCoordMap, fieldAssets, traceWavelength]);
+
+  const fitTracedPath = (targetTrace = activeFiberTrace) => {
+    const map = mapRef.current;
+    if (!map || !targetTrace || targetTrace.hops.length === 0) return;
+    const pts: L.LatLngExpression[] = targetTrace.hops.map((h) => [h.lat, h.lng]);
+    if (pts.length >= 2) {
+      map.fitBounds(L.latLngBounds(pts), { padding: [72, 72], maxZoom: 16, animate: true });
+    } else {
+      map.setView(pts[0], 15, { animate: true });
+    }
+  };
+
+  const startTraceForSubscriber = (subId: string) => {
+    setFeasibilityMode(false);
+    setLayerMode((prev) => (prev === 'backbone' || prev === 'tunnels' ? 'all' : prev));
+    setShowOnus(true);
+    setTraceMode(true);
+    setTracedSubId(subId);
+    setActiveTraceHopId(null);
+    setSelected({ kind: 'onu', id: subId });
+  };
+
+  const toggleTraceMode = () => {
+    if (traceMode) {
+      setTraceMode(false);
+      setActiveTraceHopId(null);
+      return;
+    }
+    setFeasibilityMode(false);
+    setLayerMode((prev) => (prev === 'backbone' || prev === 'tunnels' ? 'all' : prev));
+    setShowOnus(true);
+    setTraceMode(true);
+    if (!tracedSubId) {
+      const preferred =
+        (selected?.kind === 'onu' ? subscribers.find((s) => s.id === selected.id) : null) ||
+        subscribers.find((s) => s.opticalHealth === 'LOS / Critical') ||
+        subscribers.find((s) => s.opticalHealth === 'Weak Signal') ||
+        subscribers[0] ||
+        null;
+      if (preferred) {
+        setTracedSubId(preferred.id);
+        setSelected({ kind: 'onu', id: preferred.id });
+      }
+    }
+  };
+
+  const handleFocusTraceHop = (hop: FiberTraceHop) => {
+    setActiveTraceHopId(hop.id);
+    const map = mapRef.current;
+    if (map && isValidLatLng(hop.lat, hop.lng)) {
+      map.setView([hop.lat, hop.lng], 16, { animate: true });
+    }
+  };
+
+  useEffect(() => {
+    if (activeFiberTrace && !activeTraceHopId) {
+      const t = window.setTimeout(() => fitTracedPath(activeFiberTrace), 60);
+      return () => window.clearTimeout(t);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeFiberTrace?.subscriber.id, traceMode]);
+
   const fitActiveBounds = (targetMode: GisLayerMode = layerMode) => {
     const map = mapRef.current;
     if (!map) return;
@@ -345,11 +476,17 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
     const markersLayer = L.layerGroup().addTo(map);
 
     map.on('click', (ev: L.LeafletMouseEvent) => {
+      const lat = Number(ev.latlng.lat.toFixed(6));
+      const lng = Number(ev.latlng.lng.toFixed(6));
       if (pickActiveRef.current && pickCbRef.current) {
-        pickCbRef.current(
-          Number(ev.latlng.lat.toFixed(6)),
-          Number(ev.latlng.lng.toFixed(6))
-        );
+        pickCbRef.current(lat, lng);
+        return;
+      }
+      if (feasibilityModeRef.current) {
+        const pin = { lat, lng };
+        setLocalFeasibilityPin(pin);
+        feasibilityCbRef.current?.(pin);
+        setSelected(null);
       }
     });
 
@@ -572,23 +709,57 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
           interactive: false,
         }).addTo(linesLayer);
 
+        const baseWeight = isSelected ? 6 : 4.5;
+        const baseOpacity = dimmed ? 0.3 : 0.94;
         const line = L.polyline(coords, {
           color,
-          weight: isSelected ? 6 : 4.5,
-          opacity: dimmed ? 0.3 : 0.94,
+          weight: baseWeight,
+          opacity: baseOpacity,
           dashArray: route.status === 'Fiber Cut' ? '12 7' : route.status === 'Degraded' ? '8 4' : undefined,
+          className: 'gis-fiber-interactive-line',
         }).addTo(linesLayer);
 
+        // Subtle animated optical carrier pulse along active NTTN backbone routes
+        if (route.status !== 'Fiber Cut' && !dimmed) {
+          L.polyline(coords, {
+            color: '#e0f2fe',
+            weight: isSelected ? 2 : 1.5,
+            opacity: isSelected ? 0.68 : 0.42,
+            dashArray: '6 18',
+            className: 'gis-fiber-active-pulse',
+            interactive: false,
+          }).addTo(linesLayer);
+        }
+
         const routeCities = route.waypoints.map((w) => w.city).join(' → ');
+        const loadPct = route.capacityGbps > 0 ? Math.round((route.currentLoadGbps / route.capacityGbps) * 100) : 0;
+        const statusTone =
+          route.status === 'Fiber Cut'
+            ? '#f87171'
+            : route.status === 'Degraded'
+              ? '#fbbf24'
+              : '#34d399';
         line.bindTooltip(
-          `<div style="font-family:var(--font-mono);font-size:10px;">
-            <strong>${escapeHtml(route.name)}</strong> (${route.capacityGbps}G)<br/>
-            ${escapeHtml(route.carrier)} · ${escapeHtml(route.linkId)}<br/>
-            ${escapeHtml(routeCities)}<br/>
-            ${route.distanceKm.toFixed(1)} km · Load ${route.currentLoadGbps.toFixed(1)}/${route.capacityGbps}G · ${route.latencyMs}ms
+          `<div style="font-family:var(--font-mono);font-size:10px;line-height:1.45;min-width:190px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px;">
+              <strong style="color:#f8fafc;">${escapeHtml(route.name)}</strong>
+              <span style="color:${statusTone};font-weight:700;">${escapeHtml(route.status)}</span>
+            </div>
+            <div style="color:#94a3b8;">${escapeHtml(route.carrier)} · ${escapeHtml(route.linkId)}</div>
+            <div style="color:#cbd5e1;">${escapeHtml(routeCities)}</div>
+            <div style="margin-top:3px;padding-top:3px;border-top:1px solid rgba(51,65,85,0.7);color:#67e8f9;">
+              ${route.distanceKm.toFixed(1)} km · Load ${route.currentLoadGbps.toFixed(1)}/${route.capacityGbps}G (${loadPct}%) · ${route.latencyMs}ms
+            </div>
           </div>`,
           { sticky: true, className: 'noc-leaflet-tooltip' }
         );
+        line.on('mouseover', () => {
+          line.setStyle({ weight: baseWeight + 2, opacity: 1 });
+          line.bringToFront();
+        });
+        line.on('mouseout', () => {
+          line.setStyle({ weight: baseWeight, opacity: baseOpacity });
+        });
         line.on('click', () => setSelected({ kind: 'backbone', id: route.id }));
 
         // Glowing NTTN Backbone Waypoint markers (non-POP transit cities)
@@ -754,20 +925,49 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
 
         const pop = popStations.find((p) => p.id === whl.popId);
         if (pop && isValidLatLng(pop.latitude, pop.longitude)) {
-          L.polyline(
-            [
-              [pop.latitude!, pop.longitude!],
-              [whl.latitude, whl.longitude],
-            ],
-            {
-              color,
-              weight: isSelected ? 4.5 : 3,
-              opacity: 0.9,
-              dashArray: whl.failoverActive ? '8 5' : undefined,
-            }
-          )
-            .on('click', () => setSelected({ kind: 'wholesale', id: whl.id }))
-            .addTo(linesLayer);
+          const whlCoords: L.LatLngExpression[] = [
+            [pop.latitude!, pop.longitude!],
+            [whl.latitude, whl.longitude],
+          ];
+          const whlWeight = isSelected ? 4.5 : 3;
+          const whlLine = L.polyline(whlCoords, {
+            color,
+            weight: whlWeight,
+            opacity: 0.9,
+            dashArray: whl.failoverActive ? '8 5' : undefined,
+            className: 'gis-fiber-interactive-line',
+          }).addTo(linesLayer);
+
+          if (!whl.failoverActive) {
+            L.polyline(whlCoords, {
+              color: '#d1fae5',
+              weight: 1.4,
+              opacity: 0.45,
+              dashArray: '5 18',
+              className: 'gis-fiber-active-pulse',
+              interactive: false,
+            }).addTo(linesLayer);
+          }
+
+          whlLine.bindTooltip(
+            `<div style="font-family:var(--font-mono);font-size:10px;line-height:1.45;min-width:190px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px;">
+                <strong style="color:#f8fafc;">${escapeHtml(pop.code)} &rarr; ${escapeHtml(whl.partnerName)}</strong>
+                <span style="color:${color};font-weight:700;">${whl.failoverActive ? 'Failover' : 'Active'}</span>
+              </div>
+              <div style="color:#67e8f9;">${escapeHtml(whl.deliveryType)} · Rx ${whl.onuRxDbm.toFixed(1)} dBm · ${whl.fiberDistanceKm} km</div>
+              <div style="color:#94a3b8;">Live: ${whl.liveRxMbps}/${whl.liveTxMbps} Mbps · ${escapeHtml(whl.ipBlock)}</div>
+            </div>`,
+            { sticky: true, className: 'noc-leaflet-tooltip' }
+          );
+          whlLine.on('mouseover', () => {
+            whlLine.setStyle({ weight: whlWeight + 1.8, opacity: 1 });
+            whlLine.bringToFront();
+          });
+          whlLine.on('mouseout', () => {
+            whlLine.setStyle({ weight: whlWeight, opacity: 0.9 });
+          });
+          whlLine.on('click', () => setSelected({ kind: 'wholesale', id: whl.id }));
         }
 
         const whlIcon = L.divIcon({
@@ -813,14 +1013,29 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
         const isHighlighted = !hasFtthFocus || activeSplitterIds.has(splitter.id);
         const gpsTrunkMeters = haversineMeters(parentOlt.lat, parentOlt.lng, lat, lng);
         const otdrTrunkMeters = Math.round(splitter.trunkDistanceKm * 1000);
+        const trunkStats = getSplitterPortStats(splitter, subscribers);
+        const activeTrunkOnus = subsOnSpl.filter((s) => s.status === 'Active' && s.opticalHealth !== 'LOS / Critical').length;
+        const avgRx =
+          subsOnSpl.length > 0
+            ? subsOnSpl.reduce((sum, s) => sum + s.onuRxDbm, 0) / subsOnSpl.length
+            : null;
+        const estTrunkLossDb = Number((splitter.trunkDistanceKm * 0.35 + 0.5).toFixed(2));
+        const trunkBaseWeight = hasFtthFocus && isHighlighted ? 5 : 3.5;
+        const trunkBaseOpacity = isHighlighted ? 0.92 : 0.22;
 
-        if (hasFtthFocus && isHighlighted) {
+        // Soft optical glow halo for active PON trunks
+        if (isHighlighted) {
           L.polyline(
             [
               [parentOlt.lat, parentOlt.lng],
               [lat, lng],
             ],
-            { color: baseColor, weight: 9, opacity: 0.25, interactive: false }
+            {
+              color: baseColor,
+              weight: hasFtthFocus ? 10 : 7.5,
+              opacity: hasFtthFocus ? 0.26 : 0.14,
+              interactive: false,
+            }
           ).addTo(linesLayer);
         }
 
@@ -831,19 +1046,54 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
           ],
           {
             color: baseColor,
-            weight: hasFtthFocus && isHighlighted ? 5 : 3.5,
-            opacity: isHighlighted ? 0.9 : 0.22,
+            weight: trunkBaseWeight,
+            opacity: trunkBaseOpacity,
             dashArray: hasLos ? '10 6' : undefined,
+            className: 'gis-fiber-interactive-line',
           }
         ).addTo(linesLayer);
 
+        // Subtle live optical pulse along active OLT -> Splitter PON trunk lines
+        if (!hasLos && isHighlighted && parentOlt.olt.status !== 'Offline') {
+          L.polyline(
+            [
+              [parentOlt.lat, parentOlt.lng],
+              [lat, lng],
+            ],
+            {
+              color: hasWeak ? '#fef3c7' : '#cffafe',
+              weight: hasFtthFocus ? 2 : 1.5,
+              opacity: hasFtthFocus ? 0.72 : 0.45,
+              dashArray: '5 19',
+              className: 'gis-fiber-active-pulse',
+              interactive: false,
+            }
+          ).addTo(linesLayer);
+        }
+
+        const trunkStatusLabel = hasLos ? 'LOS Alert' : hasWeak ? 'Weak Signal' : 'Optimal Active';
         line.bindTooltip(
-          `<div style="font-family:var(--font-mono);font-size:10px;">
-            <strong>${escapeHtml(parentOlt.olt.name)} &rarr; ${escapeHtml(splitter.code)}</strong><br/>
-            OTDR Trunk: ${escapeHtml(formatDistanceMeters(otdrTrunkMeters))} · GPS: ${escapeHtml(formatDistanceMeters(gpsTrunkMeters))}
+          `<div style="font-family:var(--font-mono);font-size:10px;line-height:1.45;min-width:205px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px;">
+              <strong style="color:#f8fafc;">${escapeHtml(parentOlt.olt.name)} &rarr; ${escapeHtml(splitter.code)}</strong>
+              <span style="color:${baseColor};font-weight:700;">${trunkStatusLabel}</span>
+            </div>
+            <div style="color:#67e8f9;">PON Port: ${escapeHtml(splitter.ponPort)} · Ratio ${escapeHtml(splitter.ratio)} (${trunkStats.used}/${trunkStats.total})</div>
+            <div style="color:#cbd5e1;">OTDR Trunk: ${escapeHtml(formatDistanceMeters(otdrTrunkMeters))} · GPS: ${escapeHtml(formatDistanceMeters(gpsTrunkMeters))}</div>
+            <div style="margin-top:3px;padding-top:3px;border-top:1px solid rgba(51,65,85,0.7);color:#94a3b8;">
+              OLT Tx: +${parentOlt.olt.txPowerDbm.toFixed(1)} dBm · Est. Loss: -${estTrunkLossDb} dB${avgRx !== null ? ` · Avg Rx: ${avgRx.toFixed(1)} dBm` : ''}<br/>
+              Active ONUs: ${activeTrunkOnus}/${subsOnSpl.length} · Click to inspect splitter
+            </div>
           </div>`,
           { sticky: true, className: 'noc-leaflet-tooltip' }
         );
+        line.on('mouseover', () => {
+          line.setStyle({ weight: trunkBaseWeight + 2, opacity: 1 });
+          line.bringToFront();
+        });
+        line.on('mouseout', () => {
+          line.setStyle({ weight: trunkBaseWeight, opacity: trunkBaseOpacity });
+        });
         line.on('click', () => setSelected({ kind: 'splitter', id: splitter.id }));
       });
 
@@ -856,6 +1106,9 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
           const color = healthStrokeColor(sub.opticalHealth);
           const isHighlighted = !hasFtthFocus || activeSubIds.has(sub.id);
           const gpsDropMeters = haversineMeters(spNode.lat, spNode.lng, lat, lng);
+          const dropBaseWeight = hasFtthFocus && isHighlighted ? 3.2 : 2.2;
+          const dropBaseOpacity = isHighlighted ? 0.94 : 0.22;
+          const isLiveDrop = sub.status === 'Active' && sub.opticalHealth !== 'LOS / Critical';
 
           // Soft neon glow under-stroke for fiber drop cables
           if (isHighlighted) {
@@ -866,8 +1119,8 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
               ],
               {
                 color,
-                weight: hasFtthFocus ? 7 : 5,
-                opacity: 0.22,
+                weight: hasFtthFocus ? 7.5 : 5.5,
+                opacity: 0.2,
                 interactive: false,
               }
             ).addTo(linesLayer);
@@ -880,21 +1133,59 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
             ],
             {
               color,
-              weight: hasFtthFocus && isHighlighted ? 3.2 : 2.1,
-              opacity: isHighlighted ? 0.95 : 0.22,
+              weight: dropBaseWeight,
+              opacity: dropBaseOpacity,
               dashArray: sub.opticalHealth === 'LOS / Critical' ? '6 5' : undefined,
+              className: 'gis-fiber-interactive-line',
             }
           ).addTo(linesLayer);
 
+          // Subtle downstream optical pulse on active drop fiber links
+          if (isLiveDrop && isHighlighted) {
+            L.polyline(
+              [
+                [spNode.lat, spNode.lng],
+                [lat, lng],
+              ],
+              {
+                color: sub.opticalHealth === 'Weak Signal' ? '#fef3c7' : '#d1fae5',
+                weight: 1.3,
+                opacity: hasFtthFocus ? 0.65 : 0.36,
+                dashArray: '4 20',
+                className: 'gis-fiber-active-pulse-drop',
+                interactive: false,
+              }
+            ).addTo(linesLayer);
+          }
+
           dropLine.bindTooltip(
-            `<div style="font-family:var(--font-mono);font-size:10px;">
-              <strong>${escapeHtml(spNode.splitter.code)} P#${sub.splitterPort} &rarr; ${escapeHtml(sub.userId)}</strong><br/>
-              Rx: ${sub.onuRxDbm.toFixed(2)} dBm (${escapeHtml(sub.opticalHealth)})<br/>
-              OTDR Drop: ${sub.splitterToOnuMeters}m · GPS: ${escapeHtml(formatDistanceMeters(gpsDropMeters))}
+            `<div style="font-family:var(--font-mono);font-size:10px;line-height:1.45;min-width:200px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px;">
+                <strong style="color:#f8fafc;">${escapeHtml(spNode.splitter.code)} P#${sub.splitterPort} &rarr; ${escapeHtml(sub.userId)}</strong>
+                <span style="color:${color};font-weight:700;">${escapeHtml(sub.opticalHealth)}</span>
+              </div>
+              <div style="color:#cbd5e1;">${escapeHtml(sub.fullName)} · ${escapeHtml(sub.packageName)} (${sub.speedMbps}M)</div>
+              <div style="color:#67e8f9;">PON: ${escapeHtml(spNode.splitter.ponPort)} · Rx ${sub.onuRxDbm.toFixed(2)} dBm / Tx ${sub.onuTxDbm.toFixed(1)} dBm</div>
+              <div style="margin-top:3px;padding-top:3px;border-top:1px solid rgba(51,65,85,0.7);color:#94a3b8;">
+                Live: ${sub.currentRxMbps}/${sub.currentTxMbps} Mbps · Drop: ${sub.splitterToOnuMeters}m (GPS ${escapeHtml(formatDistanceMeters(gpsDropMeters))})
+              </div>
             </div>`,
             { sticky: true, className: 'noc-leaflet-tooltip' }
           );
-          dropLine.on('click', () => setSelected({ kind: 'onu', id: sub.id }));
+          dropLine.on('mouseover', () => {
+            dropLine.setStyle({ weight: dropBaseWeight + 1.8, opacity: 1 });
+            dropLine.bringToFront();
+          });
+          dropLine.on('mouseout', () => {
+            dropLine.setStyle({ weight: dropBaseWeight, opacity: dropBaseOpacity });
+          });
+          dropLine.on('click', () => {
+            if (traceModeRef.current) {
+              setTracedSubId(sub.id);
+              setActiveTraceHopId(null);
+            }
+            setSelected({ kind: 'onu', id: sub.id });
+          });
         });
       }
 
@@ -968,47 +1259,109 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
         });
       }
 
-      // 3. Glowing OLT Core Tower Markers
+      // 3. Glowing OLT Core Tower Markers with Active PON Port Pulse & Rich Hover Telemetry
       oltCoordMap.forEach(({ olt, lat, lng }) => {
         const isSelected = selected?.kind === 'olt' && selected.id === olt.id;
         const isHighlighted = !hasFtthFocus || activeOltIds.has(olt.id);
-        const border = isSelected ? '#22d3ee' : '#38bdf8';
+        const oltSplitters = splitters.filter((sp) => sp.oltId === olt.id);
+        const oltSubs = subscribers.filter(
+          (s) => s.oltId === olt.id || oltSplitters.some((sp) => sp.id === s.splitterId)
+        );
+        const activePonPortsSet = new Set(oltSplitters.map((sp) => sp.ponPort));
+        const activePonCount = Math.min(
+          olt.totalPonPorts,
+          Math.max(activePonPortsSet.size, olt.status === 'Online' ? Math.min(olt.totalPonPorts, Math.ceil(olt.activeOnus / 32)) : 0)
+        );
+        const losCountOnOlt = oltSubs.filter((s) => s.opticalHealth === 'LOS / Critical').length;
+        const weakCountOnOlt = oltSubs.filter((s) => s.opticalHealth === 'Weak Signal').length;
+        const pulseColor =
+          olt.status === 'Offline'
+            ? '#ef4444'
+            : olt.status === 'Degraded' || losCountOnOlt > 0
+              ? '#f59e0b'
+              : '#22d3ee';
+        const border = isSelected ? '#22d3ee' : pulseColor;
 
         const icon = L.divIcon({
           className: 'noc-olt-marker',
           html: `<div style="transform:translate(-50%,-50%);opacity:${isHighlighted ? 1 : 0.4};display:flex;flex-direction:column;align-items:center;cursor:pointer;">
-            <div style="width:32px;height:32px;border-radius:9px;background:#0a162b;border:2px solid ${border};display:flex;align-items:center;justify-content:center;box-shadow:0 0 ${isSelected ? 18 : 12}px ${border}88,0 4px 14px rgba(0,0,0,0.8);">
-              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="${border}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-                <circle cx="12" cy="12" r="2" fill="${border}"/>
-                <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/>
-                <path d="M12 14v7"/><path d="M9 21h6"/>
-              </svg>
+            <div class="gis-pon-pulse-wrap gis-pon-marker-card" style="--gis-pulse-color:${pulseColor};border-radius:10px;">
+              ${olt.status !== 'Offline' ? `<span class="gis-pon-pulse-ring"></span>` : ''}
+              <div style="position:relative;width:34px;height:34px;border-radius:10px;background:#0a162b;border:2px solid ${border};display:flex;align-items:center;justify-content:center;box-shadow:0 0 ${isSelected ? 18 : 12}px ${border}88,0 4px 14px rgba(0,0,0,0.8);">
+                <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="${border}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <circle cx="12" cy="12" r="2" fill="${border}"/>
+                  <path d="M16.2 7.8c2.3 2.3 2.3 6.1 0 8.5"/><path d="M7.8 16.2c-2.3-2.3-2.3-6.1 0-8.5"/>
+                  <path d="M12 14v7"/><path d="M9 21h6"/>
+                </svg>
+              </div>
             </div>
-            <div style="margin-top:2px;background:#090d16;border:1px solid ${border}88;color:#e0f2fe;font-family:var(--font-mono);font-size:8.5px;font-weight:700;padding:1px 4px;border-radius:4px;white-space:nowrap;">
-              ${escapeHtml(olt.vendor)} OLT
+            <div style="margin-top:3px;display:flex;align-items:center;gap:4px;background:#090d16;border:1px solid ${border}88;color:#e0f2fe;font-family:var(--font-mono);font-size:8.5px;font-weight:700;padding:1px 5px;border-radius:4px;white-space:nowrap;">
+              <span class="gis-pon-port-dot" style="--gis-pulse-color:${pulseColor};width:5px;height:5px;"></span>
+              <span>${escapeHtml(olt.vendor)} OLT</span>
+              <span style="color:#67e8f9;">${activePonCount}/${olt.totalPonPorts} PON</span>
             </div>
           </div>`,
           iconSize: [0, 0],
           iconAnchor: [0, 0],
         });
 
-        const marker = L.marker([lat, lng], { icon, zIndexOffset: 280 }).addTo(markersLayer);
+        const ponListLabel =
+          activePonPortsSet.size > 0
+            ? Array.from(activePonPortsSet).slice(0, 4).map(escapeHtml).join(', ')
+            : `${activePonCount} active slots`;
+
+        const marker = L.marker([lat, lng], { icon, zIndexOffset: isSelected ? 480 : 280 }).addTo(markersLayer);
+        marker.bindTooltip(
+          `<div style="font-family:var(--font-mono);font-size:10px;line-height:1.45;min-width:210px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px;">
+              <strong style="color:#f8fafc;">${escapeHtml(olt.name)}</strong>
+              <span style="color:${pulseColor};font-weight:700;">${escapeHtml(olt.status)}</span>
+            </div>
+            <div style="color:#94a3b8;">${escapeHtml(olt.vendor)} ${escapeHtml(olt.model)} · ${escapeHtml(olt.ponType)} · ${escapeHtml(olt.ipAddress)}</div>
+            <div style="color:#67e8f9;margin-top:2px;">
+              PON Ports: <strong>${activePonCount}/${olt.totalPonPorts} Active</strong> (${ponListLabel})
+            </div>
+            <div style="margin-top:3px;padding-top:3px;border-top:1px solid rgba(51,65,85,0.7);color:#cbd5e1;">
+              Tx Power: +${olt.txPowerDbm.toFixed(1)} dBm · Active ONUs: ${olt.activeOnus} · Splitters: ${oltSplitters.length}<br/>
+              Health: ${losCountOnOlt > 0 ? `<span style="color:#f87171;">${losCountOnOlt} LOS</span>` : '<span style="color:#34d399;">0 LOS</span>'} · ${weakCountOnOlt > 0 ? `<span style="color:#fbbf24;">${weakCountOnOlt} Weak</span>` : '0 Weak'}
+            </div>
+          </div>`,
+          { direction: 'top', offset: [0, -18], className: 'noc-leaflet-tooltip' }
+        );
         marker.on('click', () => setSelected({ kind: 'olt', id: olt.id }));
       });
 
-      // 4. Glowing Splitter Box (SQ Location) Junction Markers
+      // 4. Glowing Splitter Box (PON Port Distribution Junction) Markers with Pulse & Hover Telemetry
       splitterCoordMap.forEach(({ splitter, lat, lng }) => {
         const stats = getSplitterPortStats(splitter, subscribers);
         const isSelected = selected?.kind === 'splitter' && selected.id === splitter.id;
         const isHighlighted = !hasFtthFocus || activeSplitterIds.has(splitter.id);
-        const border = isSelected ? '#34d399' : stats.isFull ? '#ef4444' : '#06b6d4';
+        const parentOlt = oltCoordMap.get(splitter.oltId);
+        const subsOnSpl = subscribers.filter((s) => s.splitterId === splitter.id);
+        const splLos = subsOnSpl.filter((s) => s.opticalHealth === 'LOS / Critical').length;
+        const splWeak = subsOnSpl.filter((s) => s.opticalHealth === 'Weak Signal').length;
+        const splAvgRx =
+          subsOnSpl.length > 0
+            ? subsOnSpl.reduce((sum, s) => sum + s.onuRxDbm, 0) / subsOnSpl.length
+            : null;
+        const pulseColor =
+          splLos > 0 || stats.isFull
+            ? '#ef4444'
+            : splWeak > 0
+              ? '#f59e0b'
+              : '#34d399';
+        const border = isSelected ? '#34d399' : stats.isFull || splLos > 0 ? '#ef4444' : splWeak > 0 ? '#f59e0b' : '#06b6d4';
 
         const icon = L.divIcon({
           className: 'noc-splitter-marker',
           html: `<div style="transform:translate(-50%,-50%);opacity:${isHighlighted ? 1 : 0.35};display:flex;flex-direction:column;align-items:center;cursor:pointer;">
-            <div style="display:flex;align-items:center;gap:4px;background:#0c1a2e;border:2px solid ${border};border-radius:7px;padding:3px 6px;box-shadow:0 0 ${isSelected ? 16 : 11}px ${border}88,0 4px 12px rgba(0,0,0,0.82);white-space:nowrap;">
-              <span style="font-family:var(--font-mono);font-size:9.5px;font-weight:700;color:#f1f5f9;">${escapeHtml(splitter.code)}</span>
-              <span style="font-family:var(--font-mono);font-size:8.5px;font-weight:700;padding:1px 4px;border-radius:3px;background:${stats.isFull ? 'rgba(239,68,68,0.22)' : 'rgba(16,185,129,0.22)'};color:${stats.isFull ? '#fca5a5' : '#6ee7b7'};">${stats.used}/${stats.total}</span>
+            <div class="gis-pon-pulse-wrap gis-pon-marker-card" style="--gis-pulse-color:${pulseColor};border-radius:8px;">
+              ${stats.used > 0 && isHighlighted ? `<span class="gis-pon-pulse-ring"></span>` : ''}
+              <div style="position:relative;display:flex;align-items:center;gap:4px;background:#0c1a2e;border:2px solid ${border};border-radius:7px;padding:3px 6px;box-shadow:0 0 ${isSelected ? 16 : 11}px ${border}88,0 4px 12px rgba(0,0,0,0.82);white-space:nowrap;">
+                <span class="gis-pon-port-dot" style="--gis-pulse-color:${pulseColor};"></span>
+                <span style="font-family:var(--font-mono);font-size:9.5px;font-weight:700;color:#f1f5f9;">${escapeHtml(splitter.code)}</span>
+                <span style="font-family:var(--font-mono);font-size:8.5px;font-weight:700;padding:1px 4px;border-radius:3px;background:${stats.isFull ? 'rgba(239,68,68,0.22)' : 'rgba(16,185,129,0.22)'};color:${stats.isFull ? '#fca5a5' : '#6ee7b7'};">${stats.used}/${stats.total}</span>
+              </div>
             </div>
           </div>`,
           iconSize: [0, 0],
@@ -1019,24 +1372,47 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
           icon,
           zIndexOffset: isSelected ? 450 : 240,
         }).addTo(markersLayer);
+        marker.bindTooltip(
+          `<div style="font-family:var(--font-mono);font-size:10px;line-height:1.45;min-width:210px;">
+            <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px;">
+              <strong style="color:#f8fafc;">${escapeHtml(splitter.code)} · ${escapeHtml(splitter.name)}</strong>
+              <span style="color:${pulseColor};font-weight:700;">${stats.isFull ? 'FULL' : `${stats.free} Free`}</span>
+            </div>
+            <div style="color:#67e8f9;">
+              ${escapeHtml(parentOlt?.olt.name || 'Core OLT')} · PON ${escapeHtml(splitter.ponPort)} · ${escapeHtml(splitter.ratio)}
+            </div>
+            <div style="color:#cbd5e1;">
+              Ports: <strong>${stats.used}/${stats.total}</strong> used · Trunk: ${splitter.trunkDistanceKm.toFixed(2)} km · Pole ${escapeHtml(splitter.poleNumber || 'N/A')}
+            </div>
+            <div style="margin-top:3px;padding-top:3px;border-top:1px solid rgba(51,65,85,0.7);color:#94a3b8;">
+              ${splAvgRx !== null ? `Avg ONU Rx: ${splAvgRx.toFixed(1)} dBm · ` : ''}${splLos > 0 ? `<span style="color:#f87171;">${splLos} LOS</span>` : '<span style="color:#34d399;">0 LOS</span>'} · ${splWeak} Weak
+            </div>
+          </div>`,
+          { direction: 'top', offset: [0, -14], className: 'noc-leaflet-tooltip' }
+        );
         marker.on('click', () => setSelected({ kind: 'splitter', id: splitter.id }));
       });
 
-      // 5. Glowing Customer Home / ONU Markers
+      // 5. Glowing Customer Home / ONU Markers with Subtle Pulse & Rich Hover Telemetry
       if (showOnus) {
         subscriberCoordMap.forEach(({ sub, lat, lng }) => {
           const isSelected = selected?.kind === 'onu' && selected.id === sub.id;
           const isHighlighted = !hasFtthFocus || activeSubIds.has(sub.id);
           const color = healthStrokeColor(sub.opticalHealth);
+          const parentSplitter = splitterCoordMap.get(sub.splitterId)?.splitter;
+          const showPulse = isHighlighted && (isSelected || sub.opticalHealth !== 'Optimal' || sub.status === 'Active');
 
           const icon = L.divIcon({
             className: 'noc-onu-marker',
             html: `<div style="transform:translate(-50%,-50%);opacity:${isHighlighted ? 1 : 0.28};display:flex;flex-direction:column;align-items:center;cursor:pointer;">
-              <div style="width:${isSelected ? 26 : 21}px;height:${isSelected ? 26 : 21}px;border-radius:6px;background:#090d16;border:2px solid ${color};display:flex;align-items:center;justify-content:center;box-shadow:0 0 ${isSelected ? 15 : 9}px ${color}99,0 2px 10px rgba(0,0,0,0.85);">
-                <svg width="${isSelected ? 14 : 11}" height="${isSelected ? 14 : 11}" viewBox="0 0 24 24" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-                  <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/>
-                  <path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
-                </svg>
+              <div class="gis-pon-pulse-wrap gis-pon-marker-card" style="--gis-pulse-color:${color};border-radius:7px;">
+                ${showPulse ? `<span class="gis-pon-pulse-ring"></span>` : ''}
+                <div style="position:relative;width:${isSelected ? 26 : 21}px;height:${isSelected ? 26 : 21}px;border-radius:6px;background:#090d16;border:2px solid ${color};display:flex;align-items:center;justify-content:center;box-shadow:0 0 ${isSelected ? 15 : 9}px ${color}99,0 2px 10px rgba(0,0,0,0.85);">
+                  <svg width="${isSelected ? 14 : 11}" height="${isSelected ? 14 : 11}" viewBox="0 0 24 24" fill="${color}" fill-opacity="0.22" stroke="${color}" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M15 21v-8a1 1 0 0 0-1-1h-4a1 1 0 0 0-1 1v8"/>
+                    <path d="M3 10a2 2 0 0 1 .709-1.528l7-5.999a2 2 0 0 1 2.582 0l7 5.999A2 2 0 0 1 21 10v9a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/>
+                  </svg>
+                </div>
               </div>
               ${
                 isSelected || (selected?.kind === 'splitter' && activeSubIds.has(sub.id))
@@ -1052,7 +1428,31 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
             icon,
             zIndexOffset: isSelected ? 500 : 180,
           }).addTo(markersLayer);
-          marker.on('click', () => setSelected({ kind: 'onu', id: sub.id }));
+          marker.bindTooltip(
+            `<div style="font-family:var(--font-mono);font-size:10px;line-height:1.45;min-width:195px;">
+              <div style="display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:2px;">
+                <strong style="color:#f8fafc;">${escapeHtml(sub.userId)} · ${escapeHtml(sub.fullName)}</strong>
+                <span style="color:${color};font-weight:700;">${escapeHtml(sub.opticalHealth)}</span>
+              </div>
+              <div style="color:#67e8f9;">
+                ${escapeHtml(parentSplitter?.code || 'Splitter')} P#${sub.splitterPort} · PON ${escapeHtml(sub.ponPort || parentSplitter?.ponPort || '0/1')}
+              </div>
+              <div style="color:#cbd5e1;">
+                Rx: <strong>${sub.onuRxDbm.toFixed(2)} dBm</strong> · Tx: ${sub.onuTxDbm.toFixed(1)} dBm · ${escapeHtml(sub.onuModel)}
+              </div>
+              <div style="margin-top:3px;padding-top:3px;border-top:1px solid rgba(51,65,85,0.7);color:#94a3b8;">
+                ${escapeHtml(sub.packageName)} (${sub.speedMbps}M) · Live ${sub.currentRxMbps}/${sub.currentTxMbps} Mbps · ${escapeHtml(sub.status)}
+              </div>
+            </div>`,
+            { direction: 'top', offset: [0, -14], className: 'noc-leaflet-tooltip' }
+          );
+          marker.on('click', () => {
+            if (traceModeRef.current) {
+              setTracedSubId(sub.id);
+              setActiveTraceHopId(null);
+            }
+            setSelected({ kind: 'onu', id: sub.id });
+          });
         });
       }
     }
@@ -1186,6 +1586,208 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
         eMarker.on('click', () => setSelected({ kind: 'engineer', id: eng.id }));
       });
     }
+
+    // 7. IMPORTED KML / GEOJSON SURVEY ROUTES & WAYPOINTS
+    if (importedGeoFeatures.length > 0) {
+      importedGeoFeatures.forEach((feat) => {
+        if (feat.geometryType === 'LineString' && feat.coordinates.length >= 2) {
+          const latlngs: L.LatLngExpression[] = feat.coordinates.map((c) => [c.lat, c.lng]);
+          const line = L.polyline(latlngs, {
+            color: '#f59e0b',
+            weight: 3.5,
+            dashArray: '8, 6',
+            opacity: 0.92,
+          }).addTo(linesLayer);
+          line.bindTooltip(
+            `<div style="font-size:11px;line-height:1.4">
+              <strong>KML Survey: ${escapeHtml(feat.name)}</strong><br/>
+              Length: ${feat.lengthMeters}m · Source: ${escapeHtml(feat.sourceFile)}
+            </div>`,
+            { sticky: true, className: 'noc-leaflet-tooltip' }
+          );
+        } else if (feat.geometryType === 'Point' && feat.coordinates[0]) {
+          const pt = feat.coordinates[0];
+          const icon = L.divIcon({
+            className: 'noc-kml-pin',
+            html: `<div style="width:14px;height:14px;border-radius:3px;transform:rotate(45deg);background:#f59e0b;border:2px solid #fffbeb;box-shadow:0 0 10px rgba(245,158,11,0.8);"></div>`,
+            iconSize: [14, 14],
+            iconAnchor: [7, 7],
+          });
+          L.marker([pt.lat, pt.lng], { icon })
+            .addTo(markersLayer)
+            .bindTooltip(
+              `<div style="font-size:11px;line-height:1.4">
+                <strong>Survey Pin: ${escapeHtml(feat.name)}</strong><br/>
+                ${escapeHtml(feat.description || feat.sourceFile)}
+              </div>`,
+              { direction: 'top', offset: [0, -10], className: 'noc-leaflet-tooltip' }
+            );
+        }
+      });
+    }
+
+    // 8. 1-CLICK FTTH FEASIBILITY PIN & NEAREST FREE-PORT SPLITTER LINE
+    if (activeFeasibilityPin && isValidLatLng(activeFeasibilityPin.lat, activeFeasibilityPin.lng)) {
+      const feas = evaluateFtthFeasibility(
+        activeFeasibilityPin.lat,
+        activeFeasibilityPin.lng,
+        splitters,
+        subscribers,
+        olts
+      );
+      const best = feas.bestCandidate;
+      const pinColor = best?.verdict === 'Feasible' ? '#10b981' : best?.verdict === 'Marginal Signal' ? '#f59e0b' : '#ef4444';
+
+      if (best) {
+        L.polyline(
+          [
+            [activeFeasibilityPin.lat, activeFeasibilityPin.lng],
+            [best.lat, best.lng],
+          ],
+          {
+            color: pinColor,
+            weight: 3,
+            dashArray: '6, 6',
+            opacity: 0.95,
+          }
+        )
+          .addTo(linesLayer)
+          .bindTooltip(
+            `<div style="font-size:11px;line-height:1.4">
+              <strong>FTTH Feasibility Drop → ${escapeHtml(best.splitter.code)}</strong><br/>
+              Routed: ${best.routedDropMeters}m · Predicted Rx: ${best.predictedRxDbm.toFixed(2)} dBm (${escapeHtml(best.verdict)})
+            </div>`,
+            { sticky: true, className: 'noc-leaflet-tooltip' }
+          );
+      }
+
+      const pinIcon = L.divIcon({
+        className: 'noc-feas-pin',
+        html: `<div style="width:18px;height:18px;border-radius:9999px;background:${pinColor};border:2.5px solid #ffffff;box-shadow:0 0 14px ${pinColor};"></div>`,
+        iconSize: [18, 18],
+        iconAnchor: [9, 9],
+      });
+      L.marker([activeFeasibilityPin.lat, activeFeasibilityPin.lng], { icon: pinIcon })
+        .addTo(markersLayer)
+        .bindTooltip(
+          `<div style="font-size:11px;line-height:1.4">
+            <strong>New Connection Feasibility Pin</strong><br/>
+            ${best ? `Nearest: ${escapeHtml(best.splitter.code)} (${best.routedDropMeters}m) · Est. ৳${feas.bom?.totalBdt.toLocaleString()}` : 'No splitter found'}
+          </div>`,
+          { direction: 'top', offset: [0, -12], className: 'noc-leaflet-tooltip' }
+        );
+    }
+
+    // 9. INTERACTIVE END-TO-END OLT -> TJ -> SPLITTER -> ONU FIBER PATH TRACE OVERLAY
+    if (activeFiberTrace) {
+      activeFiberTrace.segments.forEach((seg) => {
+        const segColor = traceStatusColor(seg.status);
+        const coords: L.LatLngExpression[] = [seg.from, seg.to];
+
+        // Wide translucent attenuation halo
+        L.polyline(coords, {
+          color: segColor,
+          weight: 14,
+          opacity: 0.24,
+          interactive: false,
+        }).addTo(linesLayer);
+
+        // Primary highlighted fiber span stroke
+        const mainSpan = L.polyline(coords, {
+          color: segColor,
+          weight: 5.5,
+          opacity: 0.98,
+        }).addTo(linesLayer);
+
+        // Animated optical downstream/upstream light pulse overlay
+        L.polyline(coords, {
+          color: '#f8fafc',
+          weight: 2.2,
+          opacity: 0.82,
+          dashArray: '8 16',
+          className: 'noc-fiber-trace-flow',
+          interactive: false,
+        }).addTo(linesLayer);
+
+        const segTooltip = `<div style="font-family:var(--font-mono);font-size:10.5px;line-height:1.45;">
+          <strong>${escapeHtml(seg.label)}</strong><br/>
+          ${escapeHtml(seg.cableSpec)}<br/>
+          Span: ${escapeHtml(formatDistanceMeters(seg.otdrMeters))} (GPS ${escapeHtml(formatDistanceMeters(seg.gpsMeters))})<br/>
+          Segment Loss: <strong>-${seg.totalSegmentLossDb.toFixed(2)} dB</strong>${seg.anomalyLossDb > 0.1 ? ` (incl. -${seg.anomalyLossDb.toFixed(2)} dB anomaly)` : ''}<br/>
+          Signal: ${seg.powerStartDbm >= 0 ? '+' : ''}${seg.powerStartDbm.toFixed(2)} dBm &rarr; ${seg.powerEndDbm >= 0 ? '+' : ''}${seg.powerEndDbm.toFixed(2)} dBm
+        </div>`;
+
+        mainSpan.bindTooltip(segTooltip, { sticky: true, className: 'noc-leaflet-tooltip' });
+        mainSpan.on('click', () => {
+          const toHop = activeFiberTrace.hops.find((h) => h.id === seg.toHopId);
+          if (toHop) setActiveTraceHopId(toHop.id);
+        });
+
+        // Inline midpoint attenuation callout directly on the traced span
+        const midIcon = L.divIcon({
+          className: 'noc-trace-mid-label',
+          html: `<div style="transform:translate(-50%,-50%);cursor:pointer;background:#070d1b;border:1.5px solid ${segColor};border-radius:6px;padding:2px 6px;box-shadow:0 4px 12px rgba(0,0,0,0.88);white-space:nowrap;font-family:var(--font-mono);font-size:9.5px;font-weight:700;color:#f8fafc;font-variant-numeric:tabular-nums;">
+            <span style="color:${segColor};">-${seg.totalSegmentLossDb.toFixed(2)} dB</span>
+            <span style="color:#64748b;margin:0 3px;">·</span>
+            <span style="color:#cbd5e1;">${escapeHtml(formatDistanceMeters(seg.otdrMeters))}</span>
+          </div>`,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+        });
+
+        const midMarker = L.marker(seg.midpoint, {
+          icon: midIcon,
+          zIndexOffset: 880,
+        }).addTo(markersLayer);
+        midMarker.bindTooltip(segTooltip, { direction: 'top', offset: [0, -10], className: 'noc-leaflet-tooltip' });
+        midMarker.on('click', () => {
+          const toHop = activeFiberTrace.hops.find((h) => h.id === seg.toHopId);
+          if (toHop) setActiveTraceHopId(toHop.id);
+        });
+      });
+
+      // Numbered Hop Markers with live optical power (dBm) badges along the traced path
+      activeFiberTrace.hops.forEach((hop) => {
+        const hopColor = traceStatusColor(hop.status);
+        const isFocused = activeTraceHopId === hop.id;
+        const kindTag =
+          hop.kind === 'olt'
+            ? 'OLT'
+            : hop.kind === 'tj'
+              ? 'TJ'
+              : hop.kind === 'splitter'
+                ? 'SPL'
+                : 'ONU';
+        const pwrText = `${hop.powerOutDbm >= 0 ? '+' : ''}${hop.powerOutDbm.toFixed(1)} dBm`;
+
+        const hopIcon = L.divIcon({
+          className: 'noc-trace-hop-marker',
+          html: `<div style="transform:translate(-50%,-50%);display:flex;flex-direction:column;align-items:center;cursor:pointer;">
+            <div style="display:flex;align-items:center;gap:5px;background:#070d1b;border:2px solid ${isFocused ? '#22d3ee' : hopColor};border-radius:8px;padding:3px 7px;box-shadow:0 0 ${isFocused ? 20 : 12}px ${isFocused ? '#22d3ee' : hopColor}99,0 4px 14px rgba(0,0,0,0.92);white-space:nowrap;font-family:var(--font-mono);font-variant-numeric:tabular-nums;">
+              <span style="font-size:9px;font-weight:800;color:#070d1b;background:${hopColor};padding:0 4px;border-radius:3px;">0${hop.stepNumber} ${kindTag}</span>
+              <span style="font-size:10px;font-weight:700;color:#f8fafc;">${pwrText}</span>
+            </div>
+          </div>`,
+          iconSize: [0, 0],
+          iconAnchor: [0, 0],
+        });
+
+        const hopMarker = L.marker([hop.lat, hop.lng], {
+          icon: hopIcon,
+          zIndexOffset: isFocused ? 980 : 920,
+        }).addTo(markersLayer);
+
+        hopMarker.bindTooltip(
+          `<div style="font-family:var(--font-mono);font-size:10.5px;line-height:1.45;">
+            <strong>0${hop.stepNumber}. ${escapeHtml(hop.label)}</strong><br/>
+            ${escapeHtml(hop.spec)}<br/>
+            In: ${hop.powerInDbm >= 0 ? '+' : ''}${hop.powerInDbm.toFixed(2)} dBm &rarr; Out: <strong>${hop.powerOutDbm >= 0 ? '+' : ''}${hop.powerOutDbm.toFixed(2)} dBm</strong> (-${hop.nodeLossDb.toFixed(2)} dB)
+          </div>`,
+          { direction: 'top', offset: [0, -14], className: 'noc-leaflet-tooltip' }
+        );
+        hopMarker.on('click', () => setActiveTraceHopId(hop.id));
+      });
+    }
   }, [
     showBackboneLayer,
     showFtthLayer,
@@ -1202,10 +1804,15 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
     oltCoordMap,
     splitterCoordMap,
     subscriberCoordMap,
+    olts,
     splitters,
     subscribers,
     showOnus,
     selected,
+    importedGeoFeatures,
+    activeFeasibilityPin,
+    activeFiberTrace,
+    activeTraceHopId,
   ]);
 
   // Resolve current selected entity for Inspector Panel
@@ -1278,6 +1885,12 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
     const gpsSplitterToOlt =
       spNode && oltNode ? haversineMeters(spNode.lat, spNode.lng, oltNode.lat, oltNode.lng) : 0;
 
+    const splicing = computeFiberSplicingAnalysis(
+      selectedOnu,
+      spNode?.splitter || null,
+      oltNode?.olt || null
+    );
+
     return {
       subCoord,
       splitter: spNode?.splitter || null,
@@ -1286,8 +1899,26 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
       gpsSplitterToOlt,
       gpsTotalRouteMeters: gpsHomeToSplitter + gpsSplitterToOlt,
       otdrTotalMeters: selectedOnu.oltToSplitterMeters + selectedOnu.splitterToOnuMeters,
+      splicing,
     };
   }, [selectedOnu, subscriberCoordMap, splitterCoordMap, oltCoordMap]);
+
+  useEffect(() => {
+    setShowSplicingOverlay(false);
+  }, [selectedOnu?.id]);
+
+  const mapFeasibility = useMemo(() => {
+    if (!activeFeasibilityPin || !isValidLatLng(activeFeasibilityPin.lat, activeFeasibilityPin.lng)) {
+      return null;
+    }
+    return evaluateFtthFeasibility(
+      activeFeasibilityPin.lat,
+      activeFeasibilityPin.lng,
+      splitters,
+      subscribers,
+      olts
+    );
+  }, [activeFeasibilityPin, splitters, subscribers, olts]);
 
   return (
     <div className="noc-card overflow-hidden rounded-xl">
@@ -1380,11 +2011,52 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
 
           <button
             type="button"
+            onClick={toggleTraceMode}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              traceMode
+                ? 'border-cyan-400 bg-cyan-500/20 text-cyan-100'
+                : 'border-slate-700 bg-slate-800/70 text-slate-200 hover:border-cyan-400/50'
+            }`}
+          >
+            <Route className="h-3 w-3 text-cyan-400" />
+            <span>{traceMode ? 'Fiber Trace: ON' : 'Fiber Path Trace'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setTraceMode(false);
+              setFeasibilityMode((v) => !v);
+            }}
+            className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-[11px] font-semibold transition-colors whitespace-nowrap cursor-pointer ${
+              feasibilityMode
+                ? 'border-emerald-400 bg-emerald-500/20 text-emerald-200'
+                : 'border-slate-700 bg-slate-800/70 text-slate-200 hover:border-emerald-400/50'
+            }`}
+          >
+            <MapPin className="h-3 w-3 text-emerald-400" />
+            <span>{feasibilityMode ? 'Feasibility Pin: ON' : 'Feasibility Check'}</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const kml = buildNetworkKml({ olts, splitters, subscribers, fieldAssets, backboneRoutes });
+              downloadTextFile('FiberCore_FTTx_GIS.kml', kml, 'application/vnd.google-earth.kml+xml');
+            }}
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 hover:border-amber-400/50 whitespace-nowrap cursor-pointer"
+          >
+            <Download className="h-3 w-3 text-amber-400" />
+            <span>KML</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => {
               setSelected(null);
               fitActiveBounds(layerMode);
             }}
-            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-cyan-500/40 whitespace-nowrap"
+            className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-1.5 text-[11px] font-semibold text-slate-200 hover:border-cyan-500/40 whitespace-nowrap cursor-pointer"
           >
             <Maximize2 className="h-3 w-3 text-cyan-400" />
             <span>Fit</span>
@@ -1400,9 +2072,79 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
         </div>
       )}
 
+      {feasibilityMode && !pickWaypointActive && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-emerald-500/40 bg-emerald-950/35 px-5 py-2 text-xs text-emerald-200">
+          <span className="font-semibold">
+            1-Click FTTH Feasibility Mode Active — click any customer house/road on the map to locate the nearest free-port splitter, check ONU Rx dBm, and calculate installation BOM.
+          </span>
+          {activeFeasibilityPin && (
+            <button
+              type="button"
+              onClick={() => {
+                setLocalFeasibilityPin(null);
+                onFeasibilityPinChange?.(null);
+              }}
+              className="rounded border border-emerald-400/40 bg-emerald-900/40 px-2 py-0.5 text-[11px] font-semibold text-emerald-100 hover:bg-emerald-800/50 cursor-pointer"
+            >
+              Clear Pin
+            </button>
+          )}
+        </div>
+      )}
+
+      {traceMode && !pickWaypointActive && (
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-cyan-500/40 bg-cyan-950/35 px-5 py-2 text-xs text-cyan-100">
+          <div className="flex flex-wrap items-center gap-2 font-mono text-[11px] tabular-nums">
+            <span className="font-sans font-semibold text-cyan-200">
+              End-to-End Fiber Path Trace Active
+            </span>
+            {activeFiberTrace ? (
+              <>
+                <span className="text-slate-500" aria-hidden="true">·</span>
+                <span>
+                  {activeFiberTrace.olt?.name || 'OLT'} &rarr;{' '}
+                  {activeFiberTrace.tjClosure ? `${activeFiberTrace.tjClosure.code} → ` : ''}
+                  {activeFiberTrace.splitter?.code || 'Splitter'} &rarr;{' '}
+                  {activeFiberTrace.subscriber.userId}
+                </span>
+                <span className="text-slate-500" aria-hidden="true">·</span>
+                <span>Loss -{activeFiberTrace.totalAttenuationDb.toFixed(2)} dB</span>
+                <span className="text-slate-500" aria-hidden="true">·</span>
+                <span>Rx {activeFiberTrace.measuredOnuRxDbm.toFixed(2)} dBm</span>
+              </>
+            ) : (
+              <span className="font-sans text-slate-300">
+                Click any customer ONU on the map to trace full OLT-to-ONU attenuation.
+              </span>
+            )}
+          </div>
+          <div className="flex items-center gap-1.5">
+            {activeFiberTrace && (
+              <button
+                type="button"
+                onClick={() => fitTracedPath(activeFiberTrace)}
+                className="rounded border border-cyan-400/40 bg-cyan-900/40 px-2 py-0.5 text-[11px] font-semibold text-cyan-100 hover:bg-cyan-800/50 cursor-pointer whitespace-nowrap"
+              >
+                Fit Traced Path
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => {
+                setTraceMode(false);
+                setActiveTraceHopId(null);
+              }}
+              className="rounded border border-slate-600 bg-slate-800/70 px-2 py-0.5 text-[11px] font-semibold text-slate-200 hover:text-white cursor-pointer whitespace-nowrap"
+            >
+              Exit Trace
+            </button>
+          </div>
+        </div>
+      )}
+
       {/* Main Split View: Leaflet Canvas + Inspector Panel */}
       <div className="grid grid-cols-1 lg:grid-cols-12">
-        <div className={`relative bg-[#070c17] lg:col-span-8 ${pickWaypointActive ? 'cursor-crosshair' : ''}`}>
+        <div className={`relative bg-[#070c17] lg:col-span-8 ${pickWaypointActive || feasibilityMode ? 'cursor-crosshair' : ''}`}>
           <div ref={mapContainerRef} className="h-[540px] w-full z-0" />
 
           {/* Floating Top-Right 100% Free Multi-Layer Tile Switcher (Dark NOC / Street / Satellite Hybrid) */}
@@ -1492,9 +2234,40 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
           </div>
         </div>
 
-        {/* Docked Node, Backbone Segment & Tunnel Inspector */}
+        {/* Docked Node, Backbone Segment, Fiber Path Trace & Tunnel Inspector */}
         <div className="flex flex-col justify-between border-t border-slate-800 bg-[#0b1222] p-4 lg:col-span-4 lg:border-l lg:border-t-0">
-          {selectedBackbone ? (
+          {traceMode ? (
+            <>
+              <FiberPathTracePanel
+                subscribers={subscribers}
+                trace={activeFiberTrace}
+                wavelengthNm={traceWavelength}
+                activeHopId={activeTraceHopId}
+                onChangeWavelength={setTraceWavelength}
+                onSelectSubscriber={(subId) => {
+                  setTracedSubId(subId);
+                  setActiveTraceHopId(null);
+                  setSelected({ kind: 'onu', id: subId });
+                }}
+                onFocusHop={handleFocusTraceHop}
+                onFitPath={() => fitTracedPath(activeFiberTrace)}
+                onOpenSplicingDiagram={() => setShowSplicingOverlay(true)}
+                onOpenOnuDiagnostics={onSelectOnu}
+                onClose={() => {
+                  setTraceMode(false);
+                  setActiveTraceHopId(null);
+                }}
+              />
+              {showSplicingOverlay && activeFiberTrace && (
+                <FiberSplicingDiagramOverlay
+                  subscriber={activeFiberTrace.subscriber}
+                  splitter={activeFiberTrace.splitter}
+                  olt={activeFiberTrace.olt}
+                  onClose={() => setShowSplicingOverlay(false)}
+                />
+              )}
+            </>
+          ) : selectedBackbone ? (
             <div className="space-y-3">
               <div className="flex items-start justify-between border-b border-slate-800 pb-3">
                 <div className="flex items-center gap-2">
@@ -1922,6 +2695,65 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
                 </div>
               </div>
 
+              {/* Inline Drop Cable Attenuation & Connector Loss Summary */}
+              <div className="rounded-lg border border-cyan-500/25 bg-[#080f1f] p-2.5 space-y-2 text-xs">
+                <div className="flex items-center justify-between">
+                  <span className="inline-flex items-center gap-1.5 text-[10.5px] font-semibold uppercase tracking-wide text-cyan-300">
+                    <Cable className="h-3.5 w-3.5 text-cyan-400" />
+                    <span>Fiber Splice &amp; Drop Loss</span>
+                  </span>
+                  <span
+                    className={`font-mono text-[11px] font-bold tabular-nums ${
+                      onuDetails.splicing.healthState === 'critical'
+                        ? 'text-rose-400'
+                        : onuDetails.splicing.healthState === 'warning'
+                          ? 'text-amber-300'
+                          : 'text-emerald-400'
+                    }`}
+                  >
+                    {onuDetails.splicing.measuredOnuRxDbm.toFixed(2)} dBm
+                  </span>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 font-mono text-[11px] tabular-nums">
+                  <div className="rounded border border-slate-800/90 bg-[#0b1326] px-2 py-1.5">
+                    <div className="text-[10px] text-slate-400">Drop Attenuation</div>
+                    <div className="font-bold text-cyan-300">
+                      -{(onuDetails.splicing.dropCableAttenuationDb + onuDetails.splicing.dropExcessBendLossDb).toFixed(2)} dB
+                    </div>
+                    <div className="text-[9.5px] text-slate-500">{onuDetails.splicing.dropMeters}m G.657.A1</div>
+                  </div>
+                  <div className="rounded border border-slate-800/90 bg-[#0b1326] px-2 py-1.5">
+                    <div className="text-[10px] text-slate-400">Connector Loss</div>
+                    <div className="font-bold text-amber-300">
+                      -{onuDetails.splicing.connectorLossDb.toFixed(2)} dB
+                    </div>
+                    <div className="text-[9.5px] text-slate-500">
+                      {onuDetails.splicing.connectorCount} SC · {onuDetails.splicing.fusionSpliceCount} Splices
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-1.5">
+                  <button
+                    type="button"
+                    onClick={() => startTraceForSubscriber(selectedOnu.id)}
+                    className="inline-flex items-center justify-center gap-1 rounded-lg border border-emerald-400/45 bg-emerald-500/15 py-1.5 px-2 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25 cursor-pointer whitespace-nowrap"
+                  >
+                    <Route className="h-3.5 w-3.5 text-emerald-400" />
+                    <span>Trace Path</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowSplicingOverlay(true)}
+                    className="glass-neu-btn inline-flex items-center justify-center gap-1 rounded-lg border-cyan-400/45 py-1.5 px-2 text-[11px] font-semibold text-cyan-200 hover:text-white cursor-pointer whitespace-nowrap"
+                  >
+                    <Cable className="h-3.5 w-3.5 text-cyan-400" />
+                    <span>Splice Diagram</span>
+                  </button>
+                </div>
+              </div>
+
               <div className="space-y-2">
                 {onSelectOnu && (
                   <button
@@ -1944,6 +2776,15 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
                   </button>
                 )}
               </div>
+
+              {showSplicingOverlay && (
+                <FiberSplicingDiagramOverlay
+                  subscriber={selectedOnu}
+                  splitter={onuDetails.splitter}
+                  olt={onuDetails.olt}
+                  onClose={() => setShowSplicingOverlay(false)}
+                />
+              )}
             </div>
           ) : selectedAsset ? (
             <div className="space-y-3">
@@ -2210,12 +3051,88 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
                 </div>
               </div>
             </div>
+          ) : mapFeasibility && mapFeasibility.bestCandidate && mapFeasibility.bom ? (
+            <div className="space-y-3">
+              <div className="flex items-start justify-between border-b border-slate-800 pb-3">
+                <div className="flex items-center gap-2">
+                  <Calculator className="h-4 w-4 text-emerald-400 shrink-0" />
+                  <div>
+                    <div className="font-mono text-[11px] font-bold text-emerald-400">
+                      FTTH 1-Click Feasibility &amp; BOM
+                    </div>
+                    <h4 className="text-sm font-bold text-slate-100">
+                      {mapFeasibility.bestCandidate.splitter.code} ({mapFeasibility.bestCandidate.splitter.ratio})
+                    </h4>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLocalFeasibilityPin(null);
+                    onFeasibilityPinChange?.(null);
+                  }}
+                  className="rounded p-1 text-slate-400 hover:bg-slate-800 cursor-pointer"
+                >
+                  <X className="h-3.5 w-3.5" />
+                </button>
+              </div>
+
+              <div className="space-y-1.5 rounded-lg border border-slate-800 bg-[#090f1d] p-3 text-xs font-mono tabular-nums">
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Verdict</span>
+                  <span
+                    className={`font-bold ${
+                      mapFeasibility.bestCandidate.verdict === 'Feasible'
+                        ? 'text-emerald-400'
+                        : mapFeasibility.bestCandidate.verdict === 'Marginal Signal'
+                          ? 'text-amber-300'
+                          : 'text-rose-400'
+                    }`}
+                  >
+                    {mapFeasibility.bestCandidate.verdict}
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Free Ports</span>
+                  <span className="font-bold text-cyan-300">
+                    {mapFeasibility.bestCandidate.freePorts}/{mapFeasibility.bestCandidate.totalPorts} Free
+                  </span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Routed Drop Cable</span>
+                  <span className="text-slate-100">{mapFeasibility.bestCandidate.routedDropMeters}m</span>
+                </div>
+                <div className="flex justify-between">
+                  <span className="text-slate-400">Predicted ONU Rx</span>
+                  <span className="font-bold text-emerald-300">
+                    {mapFeasibility.bestCandidate.predictedRxDbm.toFixed(2)} dBm
+                  </span>
+                </div>
+                <div className="flex justify-between border-t border-slate-800 pt-1.5">
+                  <span className="text-slate-300 font-semibold">Est. Install BOM</span>
+                  <span className="font-bold text-amber-300">
+                    ৳{mapFeasibility.bom.totalBdt.toLocaleString()}
+                  </span>
+                </div>
+              </div>
+
+              {onOpenFttxSuite && (
+                <button
+                  type="button"
+                  onClick={() => onOpenFttxSuite('feasibility')}
+                  className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg border border-emerald-500/40 bg-emerald-500/15 py-2 text-xs font-semibold text-emerald-200 hover:bg-emerald-500/25 cursor-pointer"
+                >
+                  <Calculator className="h-3.5 w-3.5" />
+                  <span>Open Full BOM &amp; Splitter Breakdown</span>
+                </button>
+              )}
+            </div>
           ) : (
             <div className="flex flex-1 flex-col items-center justify-center py-8 text-center">
               <Radio className="mb-3 h-7 w-7 text-cyan-400" />
               <h4 className="text-sm font-bold text-slate-200">Select Any Backbone, POP, TJ Box, Engineer or ONU</h4>
               <p className="mt-1 max-w-xs text-xs text-slate-400">
-                Click any NTTN corridor, District POP, TJ Splice Closure, Live Field Engineer, Open Ticket, or FTTH Splitter on the map to inspect live telemetry.
+                Click any NTTN corridor, District POP, TJ Splice Closure, Live Field Engineer, Open Ticket, or toggle “Feasibility Check” to click any prospective customer location.
               </p>
             </div>
           )}
