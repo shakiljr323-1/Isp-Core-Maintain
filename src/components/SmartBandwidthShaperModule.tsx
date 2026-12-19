@@ -388,7 +388,7 @@ function generateMikroTikScript(params: {
   const lines: string[] = [];
 
   lines.push(`# ============================================================================`);
-  lines.push(`# FiberCore Smart Bandwidth & Cache Shaper — Idempotent MikroTik Script`);
+  lines.push(`# ALOBD Ltd Smart Bandwidth & Cache Shaper — Idempotent MikroTik Script`);
   lines.push(`# Target Core/BNG : ${routerIdentity}`);
   lines.push(`# RouterOS Target : RouterOS ${rosVersion.toUpperCase()} (${rosVersion === 'v7' ? 'Modern FastPath / PCQ' : 'Legacy v6 PCQ'})`);
   lines.push(`# Safe Execution  : Removes ONLY tagged [${tag}] rules; ZERO PPPoE drops`);
@@ -546,7 +546,7 @@ function generateMikroTikScript(params: {
   }
 
   lines.push('');
-  lines.push(`:log info "FiberCore Smart Bandwidth & Cache Shaper deployed cleanly (${tiers.length} tiers, 0 PPPoE drops)."`);
+  lines.push(`:log info "ALOBD Ltd Smart Bandwidth & Cache Shaper deployed cleanly (${tiers.length} tiers, 0 PPPoE drops)."`);
   return lines.join('\n');
 }
 
@@ -1119,7 +1119,7 @@ export const SmartBandwidthShaperModule: React.FC<SmartBandwidthShaperModuleProp
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `FiberCore_Bandwidth_Shaper_${rosVersion}_${new Date().toISOString().slice(0, 10)}.rsc`;
+    a.download = `ALOBD_Bandwidth_Shaper_${rosVersion}_${new Date().toISOString().slice(0, 10)}.rsc`;
     document.body.appendChild(a);
     a.click();
     document.body.removeChild(a);

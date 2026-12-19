@@ -73,7 +73,7 @@ export const IspFinanceErpModule: React.FC<IspFinanceErpModuleProps> = ({
   const [checkingInId, setCheckingInId] = useState<string | null>(null);
   const [disbursingId, setDisbursingId] = useState<string | null>(null);
 
-  const brandName = companyName || ispProfile?.companyName || 'Alo Communications';
+  const brandName = companyName || ispProfile?.companyName || 'ALOBD Ltd';
 
   const financeSummary = useMemo(() => {
     const retailRecurringBdt = subscribers

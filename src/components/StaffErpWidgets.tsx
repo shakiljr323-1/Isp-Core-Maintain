@@ -305,10 +305,22 @@ export const SequentialApprovalStepper: React.FC<SequentialApprovalStepperProps>
           </React.Fragment>
         ))}
 
+        {request.submitterTier && request.submitterTier !== 'employee' && (
+          <span className="inline-flex items-center rounded-md border border-cyan-500/30 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold uppercase tracking-wide text-cyan-300">
+            {request.submitterTier === 'system'
+              ? 'System Bill'
+              : request.submitterTier === 'admin'
+                ? 'Admin Bill'
+                : request.submitterTier === 'accounts'
+                  ? 'Account Bill'
+                  : 'Head Bill'}
+          </span>
+        )}
+
         {request.dgmOverrideUsed && (
           <span className="inline-flex items-center gap-1 rounded-md border border-purple-500/40 bg-purple-500/15 px-2 py-0.5 font-mono text-[10px] font-semibold text-purple-200">
             <AlertTriangle className="h-3 w-3" />
-            <span>DGM Override</span>
+            <span>Head Override</span>
           </span>
         )}
       </div>

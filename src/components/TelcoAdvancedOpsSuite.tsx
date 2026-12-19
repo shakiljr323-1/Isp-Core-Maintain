@@ -244,7 +244,7 @@ export const TelcoAdvancedOpsSuite: React.FC<TelcoAdvancedOpsSuiteProps> = ({
     const lines = [
       `BTRC Monthly Compliance Pack,${report.referenceNo}`,
       `Reporting Month,${report.reportingMonth}`,
-      `ISP Name,"${ispProfile?.companyName || 'Alo Communications Limited'}"`,
+      `ISP Name,"${ispProfile?.companyName || 'ALOBD Ltd'}"`,
       `Active Subscribers,${report.totalActiveSubscribers}`,
       `Retail Subscribers,${report.retailSubscribers}`,
       `Corporate Subscribers,${report.corporateSubscribers}`,
@@ -1757,7 +1757,7 @@ export const TelcoAdvancedOpsSuite: React.FC<TelcoAdvancedOpsSuiteProps> = ({
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
                   Bangladesh Telecommunication Regulatory Commission (BTRC) — Monthly ISP Return
                 </p>
-                <h2 className="mt-1 text-lg font-bold">{ispProfile?.companyName || 'Alo Communications Limited'}</h2>
+                <h2 className="mt-1 text-lg font-bold">{ispProfile?.companyName || 'ALOBD Ltd'}</h2>
                 <p className="font-mono text-xs text-slate-600">
                   Ref: {printBtrcReport.referenceNo} · Month: {printBtrcReport.reportingMonth}
                 </p>

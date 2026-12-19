@@ -48,7 +48,7 @@ const ROLE_PERMISSION_MATRIX = [
   { role: 'Field / POP Engineer', physicalInstall: true, cbasSubmit: true, step1Audit: false, step2Accounts: false, step3Dgm: false, disburse: false },
   { role: 'System Admin (Step 1)', physicalInstall: true, cbasSubmit: true, step1Audit: true, step2Accounts: false, step3Dgm: false, disburse: false },
   { role: 'Accounts Officer (Step 2)', physicalInstall: false, cbasSubmit: true, step1Audit: false, step2Accounts: true, step3Dgm: false, disburse: true },
-  { role: 'DGM Executive (Step 3)', physicalInstall: false, cbasSubmit: false, step1Audit: false, step2Accounts: false, step3Dgm: true, disburse: false },
+  { role: 'Head of Operations (Final)', physicalInstall: false, cbasSubmit: false, step1Audit: false, step2Accounts: false, step3Dgm: true, disburse: false },
 ];
 
 /* ============================================================================
@@ -69,9 +69,10 @@ export const SystemAdminExtraDashboard: React.FC<ExtraDashboardSharedProps> = ({
       const idx = req.steps.findIndex((s) => s.status === 'Pending');
       if (idx < 0) return false;
       const step = req.steps[idx];
-      return step.roleKey === 'system_admin' || step.roleKey === 'pop_manager' || idx === 0;
+      return step.roleKey === 'system_admin';
     });
   }, [workspace.approvalRequests]);
+  const approverLabel = workspace.myApprovalContext?.actorName || 'System Engineer';
 
   const unverifiedLogs = useMemo(
     () => workspace.workLogs.filter((w) => !w.verifiedByAdmin),
@@ -185,7 +186,7 @@ export const SystemAdminExtraDashboard: React.FC<ExtraDashboardSharedProps> = ({
                         void onDecideRequest(item.id, {
                           stepIndex: pendingIdx,
                           action: 'approve',
-                          approverName: 'Engr. Tanvir Hasan',
+                          approverName: approverLabel,
                           remarks: remarksMap[item.id] || 'Technical completion & device usage verified.',
                         })
                       }
@@ -201,8 +202,8 @@ export const SystemAdminExtraDashboard: React.FC<ExtraDashboardSharedProps> = ({
                         void onDecideRequest(item.id, {
                           stepIndex: pendingIdx,
                           action: 'return',
-                          approverName: 'Engr. Tanvir Hasan',
-                          remarks: remarksMap[item.id] || 'Returned by System Admin for technical proof.',
+                          approverName: approverLabel,
+                          remarks: remarksMap[item.id] || 'Returned by System for technical proof.',
                         })
                       }
                       className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
@@ -374,6 +375,7 @@ export const AccountsExtraDashboard: React.FC<ExtraDashboardSharedProps> = ({
       return step.roleKey === 'accounts' || step.roleKey === 'finance_controller';
     });
   }, [workspace.approvalRequests]);
+  const approverLabel = workspace.myApprovalContext?.actorName || 'Account Team';
 
   const disbursementQueue = useMemo(() => {
     return workspace.approvalRequests.filter((req) => req.overallStatus === 'Approved');
@@ -432,7 +434,7 @@ export const AccountsExtraDashboard: React.FC<ExtraDashboardSharedProps> = ({
               <span>Accounts Voucher Audit Queue (Step 2 — Amount Adjustment Enabled)</span>
             </h3>
             <p className="text-xs text-slate-400">
-              Audit receipts against employee advance ledger, adjust approved amount if needed, and unlock DGM final sign-off.
+              Audit receipts against employee advance ledger, adjust approved amount if needed, and unlock Head final sign-off.
             </p>
           </div>
           <span className="rounded border border-emerald-500/35 bg-emerald-500/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-emerald-300">
@@ -510,7 +512,7 @@ export const AccountsExtraDashboard: React.FC<ExtraDashboardSharedProps> = ({
                           void onDecideRequest(item.id, {
                             stepIndex: pendingIdx,
                             action: 'approve',
-                            approverName: 'Farhana Akter, CMA',
+                            approverName: approverLabel,
                             adjustedAmountBdt: Number(adjVal),
                             remarks: remarksMap[item.id] || 'Voucher & employee ledger audited.',
                           })
@@ -518,7 +520,7 @@ export const AccountsExtraDashboard: React.FC<ExtraDashboardSharedProps> = ({
                         className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400"
                       >
                         <CheckCircle2 className="h-3.5 w-3.5" />
-                        <span>Approve &amp; Send to DGM</span>
+                        <span>Approve &amp; Send to Head</span>
                       </button>
                       <button
                         type="button"
@@ -527,7 +529,7 @@ export const AccountsExtraDashboard: React.FC<ExtraDashboardSharedProps> = ({
                           void onDecideRequest(item.id, {
                             stepIndex: pendingIdx,
                             action: 'return',
-                            approverName: 'Farhana Akter, CMA',
+                            approverName: approverLabel,
                             remarks: remarksMap[item.id] || 'Returned by Accounts: missing receipt proof.',
                           })
                         }
@@ -676,7 +678,215 @@ export const AccountsExtraDashboard: React.FC<ExtraDashboardSharedProps> = ({
 };
 
 /* ============================================================================
-   3. DGM EXECUTIVE EXTRA-FACILITY DASHBOARD (Step 3 Final Auth, Bulk Approve & Override)
+   1B. ADMIN OPERATIONS EXTRA-FACILITY DASHBOARD (Step 2 Policy & Leave Queue)
+   ============================================================================ */
+export const AdminExtraDashboard: React.FC<ExtraDashboardSharedProps> = ({
+  workspace,
+  busyId,
+  onDecideRequest,
+  onDecideLeave,
+}) => {
+  const [remarksMap, setRemarksMap] = useState<Record<string, string>>({});
+  const approverLabel = workspace.myApprovalContext?.actorName || 'Admin Operations';
+
+  const adminQueue = useMemo(() => {
+    return workspace.approvalRequests.filter((req) => {
+      if (req.overallStatus !== 'In Review') return false;
+      const idx = req.steps.findIndex((s) => s.status === 'Pending');
+      if (idx < 0) return false;
+      const step = req.steps[idx];
+      return step.roleKey === 'admin_ops' || step.roleKey === 'pop_manager';
+    });
+  }, [workspace.approvalRequests]);
+
+  const pendingLeaves = useMemo(
+    () => workspace.leaves.filter((lv) => lv.status === 'Pending'),
+    [workspace.leaves]
+  );
+
+  return (
+    <div className="space-y-6">
+      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="rounded-xl border border-amber-400/35 bg-[#0d1424] p-4">
+          <div className="text-xs text-slate-400">Admin Approval Queue (Step 2)</div>
+          <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-amber-300">
+            {adminQueue.length}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-500">Policy &amp; budget fit review</div>
+        </div>
+        <div className="rounded-xl border border-slate-800 bg-[#0d1424] p-4">
+          <div className="text-xs text-slate-400">Pending Staff Leaves</div>
+          <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-cyan-300">
+            {pendingLeaves.length}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-500">Self-approval locked by server</div>
+        </div>
+        <div className="rounded-xl border border-slate-800 bg-[#0d1424] p-4">
+          <div className="text-xs text-slate-400">Active Employees</div>
+          <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-emerald-400">
+            {workspace.employees.length}
+          </div>
+          <div className="mt-0.5 text-[11px] text-slate-500">Under Admin / HR governance</div>
+        </div>
+      </div>
+
+      <div className="rounded-xl border border-slate-800 bg-[#0d1424] p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3">
+          <div>
+            <h3 className="flex items-center gap-2 text-sm font-bold text-white">
+              <ClipboardCheck className="h-4 w-4 text-amber-400" />
+              <span>Admin Policy &amp; Requisition Queue (Step 2)</span>
+            </h3>
+            <p className="text-xs text-slate-400">
+              Approve policy-compliant claims to unlock Account Team verification.
+            </p>
+          </div>
+          <span className="rounded border border-amber-500/35 bg-amber-500/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-amber-300">
+            {adminQueue.length} Pending Admin
+          </span>
+        </div>
+
+        {adminQueue.length === 0 ? (
+          <div className="rounded-lg border border-slate-800 bg-[#070c17] p-6 text-center text-xs text-slate-400">
+            No requisitions currently awaiting Admin approval.
+          </div>
+        ) : (
+          <div className="space-y-3">
+            {adminQueue.map((item) => {
+              const pendingIdx = item.steps.findIndex((s) => s.status === 'Pending');
+              return (
+                <div key={item.id} className="rounded-xl border border-slate-800 bg-[#070c17] p-4 space-y-3">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-mono text-xs font-bold text-amber-300">{item.refNo}</span>
+                        <span className="rounded border border-slate-700 bg-slate-900 px-2 py-0.5 text-[10px] text-slate-300">
+                          {item.voucherType}
+                        </span>
+                        <span className="text-xs text-slate-400">
+                          {item.employeeName} · {item.department}
+                        </span>
+                      </div>
+                      <h4 className="text-sm font-semibold text-white">{item.title}</h4>
+                      <p className="text-xs text-slate-400">{item.description}</p>
+                    </div>
+                    <div className="text-right font-mono tabular-nums text-base font-bold text-white">
+                      {formatBdt(item.requestedAmountBdt)}
+                    </div>
+                  </div>
+                  <SequentialApprovalStepper request={item} />
+                  <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-slate-800/80">
+                    <input
+                      type="text"
+                      value={remarksMap[item.id] || ''}
+                      onChange={(e) => setRemarksMap((m) => ({ ...m, [item.id]: e.target.value }))}
+                      placeholder="Admin policy & budget verification remarks..."
+                      className="flex-1 min-w-[200px] rounded-lg border border-slate-700 bg-[#0d1424] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
+                    />
+                    <button
+                      type="button"
+                      disabled={busyId === item.id}
+                      onClick={() =>
+                        void onDecideRequest(item.id, {
+                          stepIndex: pendingIdx,
+                          action: 'approve',
+                          approverName: approverLabel,
+                          remarks: remarksMap[item.id] || 'Policy & budget fit verified by Admin.',
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg bg-emerald-500 px-3.5 py-2 text-xs font-bold text-slate-950 hover:bg-emerald-400 disabled:opacity-50"
+                    >
+                      <CheckCircle2 className="h-3.5 w-3.5" />
+                      <span>Approve &amp; Send to Account</span>
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === item.id}
+                      onClick={() =>
+                        void onDecideRequest(item.id, {
+                          stepIndex: pendingIdx,
+                          action: 'return',
+                          approverName: approverLabel,
+                          remarks: remarksMap[item.id] || 'Returned by Admin for clarification.',
+                        })
+                      }
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20 disabled:opacity-50"
+                    >
+                      <RotateCcw className="h-3.5 w-3.5" />
+                      <span>Return</span>
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      <div className="rounded-xl border border-slate-800 bg-[#0d1424] p-5 space-y-3">
+        <h3 className="flex items-center gap-2 text-sm font-bold text-white">
+          <Users className="h-4 w-4 text-cyan-400" />
+          <span>Staff Leave Approvals</span>
+        </h3>
+        <div className="grid gap-3 md:grid-cols-2">
+          {workspace.leaves.map((lv) => {
+            const isOwnLeave =
+              Boolean(approverLabel && lv.employeeName.trim().toLowerCase() === approverLabel.trim().toLowerCase());
+            return (
+              <div key={lv.id} className="rounded-lg border border-slate-800 bg-[#070c17] p-3 text-xs space-y-1.5">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-white">
+                    {lv.employeeName} · {lv.leaveType} ({lv.days}d)
+                  </span>
+                  <span
+                    className={`rounded px-2 py-0.5 font-mono text-[10px] font-semibold ${
+                      lv.status === 'Approved'
+                        ? 'bg-emerald-500/15 text-emerald-300'
+                        : lv.status === 'Declined'
+                          ? 'bg-rose-500/15 text-rose-300'
+                          : 'bg-amber-500/15 text-amber-300'
+                    }`}
+                  >
+                    {lv.status}
+                  </span>
+                </div>
+                <div className="font-mono text-[10px] text-slate-400">
+                  {lv.fromDate} → {lv.toDate} — {lv.reason}
+                </div>
+                {lv.status === 'Pending' && !isOwnLeave && (
+                  <div className="flex items-center gap-2 pt-1">
+                    <button
+                      type="button"
+                      disabled={busyId === lv.id}
+                      onClick={() => void onDecideLeave(lv.id, 'Approved')}
+                      className="rounded bg-emerald-500 px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-emerald-400"
+                    >
+                      Approve Leave
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busyId === lv.id}
+                      onClick={() => void onDecideLeave(lv.id, 'Declined')}
+                      className="rounded border border-rose-500/40 bg-rose-500/10 px-2.5 py-1 text-[11px] font-semibold text-rose-300"
+                    >
+                      Decline
+                    </button>
+                  </div>
+                )}
+                {lv.status === 'Pending' && isOwnLeave && (
+                  <div className="text-[10px] text-amber-300/80">Own leave — awaiting Head decision.</div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+    </div>
+  );
+};
+
+/* ============================================================================
+   3. HEAD EXECUTIVE EXTRA-FACILITY DASHBOARD (Final Auth, Bulk Approve & Override)
    ============================================================================ */
 export const DgmExecutiveExtraDashboard: React.FC<ExtraDashboardSharedProps> = ({
   workspace,
@@ -715,7 +925,7 @@ export const DgmExecutiveExtraDashboard: React.FC<ExtraDashboardSharedProps> = (
       {/* Executive KPI Row */}
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <div className="rounded-xl border border-amber-400/35 bg-[#0d1424] p-4">
-          <div className="text-xs text-slate-400">Accounts-Verified Ready for DGM</div>
+          <div className="text-xs text-slate-400">Accounts-Verified Ready for Head</div>
           <div className="mt-1 font-mono text-2xl font-bold tabular-nums text-amber-300">
             {readyForDgm.length} ({formatBdt(totalReadyAmount)})
           </div>
@@ -752,7 +962,7 @@ export const DgmExecutiveExtraDashboard: React.FC<ExtraDashboardSharedProps> = (
           <div>
             <h3 className="flex items-center gap-2 text-sm font-bold text-white">
               <CheckCheck className="h-4 w-4 text-amber-300" />
-              <span>DGM Final Authorization Queue (Accounts-Verified)</span>
+              <span>Head Final Authorization Queue (Accounts-Verified)</span>
             </h3>
             <p className="text-xs text-slate-400">
               All items below passed System Admin technical verification and Accounts voucher audit.
@@ -775,7 +985,7 @@ export const DgmExecutiveExtraDashboard: React.FC<ExtraDashboardSharedProps> = (
 
         {readyForDgm.length === 0 ? (
           <div className="rounded-lg border border-slate-800 bg-[#070c17] p-6 text-center text-xs text-slate-400">
-            No Accounts-verified vouchers awaiting DGM sign-off.
+            No Accounts-verified vouchers awaiting Head sign-off.
           </div>
         ) : (
           <div className="space-y-3">
@@ -816,7 +1026,7 @@ export const DgmExecutiveExtraDashboard: React.FC<ExtraDashboardSharedProps> = (
                       type="text"
                       value={remarksMap[item.id] || ''}
                       onChange={(e) => setRemarksMap((m) => ({ ...m, [item.id]: e.target.value }))}
-                      placeholder="DGM executive sign-off remarks..."
+                      placeholder="Head executive sign-off remarks..."
                       className="flex-1 min-w-[200px] rounded-lg border border-slate-700 bg-[#0d1424] px-3 py-2 text-xs text-white placeholder-slate-500 focus:border-amber-400 focus:outline-none"
                     />
                     <button
@@ -826,7 +1036,7 @@ export const DgmExecutiveExtraDashboard: React.FC<ExtraDashboardSharedProps> = (
                         void onDecideRequest(item.id, {
                           stepIndex: lastIdx,
                           action: 'approve',
-                          approverName: 'Mahfuzur Rahman',
+                          approverName: workspace.myApprovalContext?.actorName || 'Head of Operations',
                           remarks: remarksMap[item.id] || 'Final executive authorization granted.',
                         })
                       }
@@ -842,8 +1052,8 @@ export const DgmExecutiveExtraDashboard: React.FC<ExtraDashboardSharedProps> = (
                         void onDecideRequest(item.id, {
                           stepIndex: lastIdx,
                           action: 'return',
-                          approverName: 'Mahfuzur Rahman',
-                          remarks: remarksMap[item.id] || 'Returned by DGM for executive clarification.',
+                          approverName: workspace.myApprovalContext?.actorName || 'Head of Operations',
+                          remarks: remarksMap[item.id] || 'Returned by Head for executive clarification.',
                         })
                       }
                       className="inline-flex items-center gap-1 rounded-lg border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-300 hover:bg-rose-500/20"
@@ -869,7 +1079,7 @@ export const DgmExecutiveExtraDashboard: React.FC<ExtraDashboardSharedProps> = (
                 <span>In-Flight Locked Requests (Strict Serial Lock)</span>
               </h3>
               <p className="text-xs text-slate-400">
-                Final approval is locked until preceding tiers sign off — unless Emergency DGM Override is toggled ON.
+                Final approval is locked until preceding tiers sign off — unless Emergency Head Override is toggled ON.
               </p>
             </div>
             <button
@@ -921,13 +1131,13 @@ export const DgmExecutiveExtraDashboard: React.FC<ExtraDashboardSharedProps> = (
                         onClick={() =>
                           void onDecideRequest(item.id, {
                             action: 'override',
-                            approverName: 'Mahfuzur Rahman',
-                            remarks: 'Emergency DGM Override authorized for urgent field operations.',
+                            approverName: workspace.myApprovalContext?.actorName || 'Head of Operations',
+                            remarks: 'Emergency Head Override authorized for urgent field operations.',
                           })
                         }
                         className="rounded-md bg-purple-500 px-3 py-1 text-[11px] font-bold text-white hover:bg-purple-400"
                       >
-                        Execute DGM Override
+                        Execute Head Override
                       </button>
                     </div>
                   )}

@@ -151,7 +151,7 @@ export const CoreBngZoneManager: React.FC<CoreBngZoneManagerProps> = ({
     uplinkInterface: VENDOR_DEFAULT_UPLINKS['MikroTik CCR'],
     wireguardEnabled: true,
     wireguardTunnelIp: '10.250.0.14/30',
-    wireguardEndpoint: 'gw.skilcoreoss.com:51820',
+    wireguardEndpoint: 'gw.alobd.com:51820',
     wireguardListenPort: 51820,
     radiusSharedSecret: '',
   });

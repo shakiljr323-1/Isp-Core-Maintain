@@ -72,7 +72,7 @@ export const BtrcComplianceModule: React.FC<BtrcComplianceModuleProps> = ({
   const [showPdfReport, setShowPdfReport] = useState(false);
   const [reportMonth, setReportMonth] = useState(() => new Date().toISOString().slice(0, 7));
 
-  const brandName = companyName || ispProfile?.companyName || 'Alo Communications';
+  const brandName = companyName || ispProfile?.companyName || 'ALOBD Ltd';
 
   const filteredLogs = useMemo(() => {
     const source = serverResults ?? ipdrLogs;
@@ -580,7 +580,7 @@ export const BtrcComplianceModule: React.FC<BtrcComplianceModuleProps> = ({
                   </div>
                   <h1 className="mt-1 text-2xl font-bold text-slate-950">{brandName}</h1>
                   <div className="mt-1 text-xs text-slate-600">
-                    Dhaka Head Office, Bangladesh · Hotline: {ispProfile?.hotline || '09612-000111'} · {ispProfile?.supportEmail || 'noc@fibercore.net.bd'}
+                    Dhaka Head Office, Bangladesh · Hotline: {ispProfile?.hotline || '16715 / 09699 666 999'} · {ispProfile?.supportEmail || 'noc@alobd.com'}
                   </div>
                 </div>
                 <div className="text-right font-mono text-xs">

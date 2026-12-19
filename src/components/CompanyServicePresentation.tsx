@@ -300,7 +300,7 @@ export const CompanyServicePresentation: React.FC<CompanyServicePresentationProp
   }, [viewMode]);
 
   const formattedProposalText = useMemo(() => {
-    const brand = companyName || 'Alo Communications Limited';
+    const brand = companyName || 'ALOBD Ltd';
     if (lang === 'bn') {
       return [
         `========================================================`,

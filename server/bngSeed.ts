@@ -24,7 +24,7 @@ export function generateBngWireguardRadiusScript(
   radiusSecretOverride?: string
 ): { filename: string; language: string; script: string } {
   const slug = safeSlug(router.name);
-  const [wgHost, wgPortRaw] = (router.wireguardEndpoint || 'vpn.skilcoreoss.com:51820').split(':');
+  const [wgHost, wgPortRaw] = (router.wireguardEndpoint || 'vpn.alobd.com:51820').split(':');
   const wgPort = Number(wgPortRaw) || router.wireguardListenPort || 51820;
   const effectiveRadiusSecret =
     (radiusSecretOverride || '').replace(/[\r\n"\\]/g, '').trim() || 'REPLACE_WITH_TENANT_RADIUS_SECRET';
@@ -32,7 +32,7 @@ export function generateBngWireguardRadiusScript(
   if (router.vendor === 'MikroTik CCR') {
     const lines: string[] = [
       `# ========================================================================`,
-      `# SkilCoreOSS 1-Click Local MikroTik WireGuard + RADIUS + Zone BNG Script`,
+      `# ALOBD Ltd 1-Click Local MikroTik WireGuard + RADIUS + Zone BNG Script`,
       `# Core Router: ${router.name} (${router.model})`,
       `# Topology: ${router.deploymentTopology} | NAS-ID: ${router.nasIdentifier}`,
       `# ========================================================================`,
@@ -45,16 +45,16 @@ export function generateBngWireguardRadiusScript(
     if (router.wireguardEnabled) {
       lines.push(
         `# 2. WireGuard Management & RADIUS Tunnel (Zero Public IP Required)`,
-        `/interface wireguard add name=wg-skilcore-oss listen-port=${router.wireguardListenPort || 51820} comment="SkilCoreOSS Management & RADIUS Tunnel"`,
-        `/ip address add address=${router.wireguardTunnelIp}/24 interface=wg-skilcore-oss comment="SkilCoreOSS WG Tunnel IP"`,
-        `/interface wireguard peers add interface=wg-skilcore-oss public-key="${vpsPublicKey}" endpoint-address=${wgHost} endpoint-port=${wgPort} allowed-address=10.99.0.0/24,${router.radiusServerIp}/32 persistent-keepalive=25s comment="SkilCoreOSS Cloud Core"`,
+        `/interface wireguard add name=wg-alobd-oss listen-port=${router.wireguardListenPort || 51820} comment="ALOBD Ltd Management & RADIUS Tunnel"`,
+        `/ip address add address=${router.wireguardTunnelIp}/24 interface=wg-alobd-oss comment="ALOBD Ltd WG Tunnel IP"`,
+        `/interface wireguard peers add interface=wg-alobd-oss public-key="${vpsPublicKey}" endpoint-address=${wgHost} endpoint-port=${wgPort} allowed-address=10.99.0.0/24,${router.radiusServerIp}/32 persistent-keepalive=25s comment="ALOBD Ltd Cloud Core"`,
         ``
       );
     }
 
     lines.push(
       `# 3. RADIUS AAA + CoA (Port ${router.coaPort}) Binding`,
-      `/radius add service=ppp,hotspot address=${router.radiusServerIp} secret="${effectiveRadiusSecret}" authentication-port=${router.radiusAuthPort} accounting-port=${router.radiusAcctPort} src-address=${router.wireguardEnabled ? router.wireguardTunnelIp : router.mgmtIp} timeout=3000ms comment="SkilCoreOSS-Primary-RADIUS"`,
+      `/radius add service=ppp,hotspot address=${router.radiusServerIp} secret="${effectiveRadiusSecret}" authentication-port=${router.radiusAuthPort} accounting-port=${router.radiusAcctPort} src-address=${router.wireguardEnabled ? router.wireguardTunnelIp : router.mgmtIp} timeout=3000ms comment="ALOBD-Primary-RADIUS"`,
       `/radius incoming set accept=yes port=${router.coaPort}`,
       `/ppp aaa set use-radius=yes accounting=yes interim-update=5m`,
       ``
@@ -77,7 +77,7 @@ export function generateBngWireguardRadiusScript(
       }
     }
 
-    lines.push(`/log info "[SkilCoreOSS] WireGuard + RADIUS + ${router.zones.length} BNG zones applied cleanly."`);
+    lines.push(`/log info "[ALOBD Ltd] WireGuard + RADIUS + ${router.zones.length} BNG zones applied cleanly."`);
 
     return {
       filename: `${slug}-wg-radius-zones.rsc`,
@@ -89,16 +89,16 @@ export function generateBngWireguardRadiusScript(
   if (router.vendor === 'Juniper MX') {
     const lines: string[] = [
       `# ========================================================================`,
-      `# SkilCoreOSS Juniper MX Central Core BNG — RADIUS + VLAN Zone Config`,
+      `# ALOBD Ltd Juniper MX Central Core BNG — RADIUS + VLAN Zone Config`,
       `# Router: ${router.name} (${router.model}) | NAS-ID: ${router.nasIdentifier}`,
       `# ========================================================================`,
       `configure private`,
       `set access radius-server ${router.radiusServerIp} port ${router.radiusAuthPort} accounting-port ${router.radiusAcctPort} secret "${effectiveRadiusSecret}" source-address ${router.mgmtIp} timeout 5 retry 3`,
-      `set access profile SKILCORE-BNG-PROFILE authentication-order radius`,
-      `set access profile SKILCORE-BNG-PROFILE radius authentication-server ${router.radiusServerIp}`,
-      `set access profile SKILCORE-BNG-PROFILE radius accounting-server ${router.radiusServerIp}`,
-      `set access profile SKILCORE-BNG-PROFILE accounting order radius`,
-      `set access profile SKILCORE-BNG-PROFILE accounting update-interval 10`,
+      `set access profile ALOBD-BNG-PROFILE authentication-order radius`,
+      `set access profile ALOBD-BNG-PROFILE radius authentication-server ${router.radiusServerIp}`,
+      `set access profile ALOBD-BNG-PROFILE radius accounting-server ${router.radiusServerIp}`,
+      `set access profile ALOBD-BNG-PROFILE accounting order radius`,
+      `set access profile ALOBD-BNG-PROFILE accounting update-interval 10`,
       `set access radius-options dynamic-requests port ${router.coaPort}`,
       ``,
     ];
@@ -112,7 +112,7 @@ export function generateBngWireguardRadiusScript(
         ``
       );
     }
-    lines.push(`commit check`, `commit and-quit comment "SkilCoreOSS BNG Zone Sync (${router.zones.length} zones)"`);
+    lines.push(`commit check`, `commit and-quit comment "ALOBD Ltd BNG Zone Sync (${router.zones.length} zones)"`);
 
     return {
       filename: `${slug}-junos-bng-zones.conf`,
@@ -124,11 +124,11 @@ export function generateBngWireguardRadiusScript(
   if (router.vendor === 'Huawei NE/ME') {
     const lines: string[] = [
       `# ========================================================================`,
-      `# SkilCoreOSS Huawei NE/ME BNG — RADIUS + BAS VLAN Zone Configuration`,
+      `# ALOBD Ltd Huawei NE/ME BNG — RADIUS + BAS VLAN Zone Configuration`,
       `# Router: ${router.name} (${router.model}) | NAS-ID: ${router.nasIdentifier}`,
       `# ========================================================================`,
       `system-view`,
-      `radius-server group skilcore-oss`,
+      `radius-server group alobd-oss`,
       ` radius-server authentication ${router.radiusServerIp} ${router.radiusAuthPort}`,
       ` radius-server accounting ${router.radiusServerIp} ${router.radiusAcctPort}`,
       ` radius-server shared-key-cipher ${effectiveRadiusSecret}`,
@@ -166,17 +166,17 @@ export function generateBngWireguardRadiusScript(
   // Cisco ASR / IOS-XR
   const lines: string[] = [
     `! ========================================================================`,
-    `! SkilCoreOSS Cisco ASR / IOS-XR BNG — RADIUS + PPPoE VLAN Zone Config`,
+    `! ALOBD Ltd Cisco ASR / IOS-XR BNG — RADIUS + PPPoE VLAN Zone Config`,
     `! Router: ${router.name} (${router.model}) | NAS-ID: ${router.nasIdentifier}`,
     `! ========================================================================`,
     `configure terminal`,
     `radius-server host ${router.radiusServerIp} auth-port ${router.radiusAuthPort} acct-port ${router.radiusAcctPort}`,
     ` key ${effectiveRadiusSecret}`,
     `!`,
-    `aaa group server radius SKILCORE-RADIUS`,
+    `aaa group server radius ALOBD-RADIUS`,
     ` server ${router.radiusServerIp} auth-port ${router.radiusAuthPort} acct-port ${router.radiusAcctPort}`,
     `!`,
-    `dynamic-template type ppp SKILCORE-PPPOE-TMPL`,
+    `dynamic-template type ppp ALOBD-PPPOE-TMPL`,
     ` ppp authentication pap chap`,
     ` accounting aaa list default type session periodic-interval 5`,
     `!`,
@@ -221,7 +221,7 @@ export function createSeedCoreBngNodes(): CoreBngRouterNode[] {
       radiusSecretMasked: 'skl_rad_••••82C1',
       wireguardEnabled: true,
       wireguardTunnelIp: '10.99.0.10',
-      wireguardEndpoint: 'vpn.skilcoreoss.com:51820',
+      wireguardEndpoint: 'vpn.alobd.com:51820',
       wireguardListenPort: 51820,
       uplinkInterface: 'sfp28-1-olt-trunk',
       status: 'Online',

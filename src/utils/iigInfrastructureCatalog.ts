@@ -536,7 +536,7 @@ export const DEFAULT_IIG_ENGINEER_DEVICES: readonly IigEngineerDeviceRecord[] = 
     status: 'Operational',
     engineerNotes:
       'Line Slot 03-04: SMW-5 Express 100G coherent trunks to Dhaka Mohakhali ODF bay B2. ASON optical restoration active.',
-    addedUpdatedBy: 'Principal Optical Engineer (noc-optical@fibercore-iig.net)',
+    addedUpdatedBy: 'Principal Optical Engineer (noc-optical@alobd.com)',
     updatedAt: '2026-12-10T09:00:00.000Z',
     totalPorts: 32,
     ports: [
@@ -582,7 +582,7 @@ export const DEFAULT_IIG_ENGINEER_DEVICES: readonly IigEngineerDeviceRecord[] = 
     status: 'Operational',
     engineerNotes:
       'et-0/0/0: Singapore SG1 Primary; et-0/0/1: Benapole ITC Backup; et-1/0/0: Arista Spine Trunk. Full IPv4/IPv6 DFZ + RPKI ROA strict.',
-    addedUpdatedBy: 'Lead BGP Architect (noc-core@fibercore-iig.net)',
+    addedUpdatedBy: 'Lead BGP Architect (noc-core@alobd.com)',
     updatedAt: '2026-12-12T14:20:00.000Z',
     totalPorts: 16,
     ports: [
@@ -643,7 +643,7 @@ export const DEFAULT_IIG_ENGINEER_DEVICES: readonly IigEngineerDeviceRecord[] = 
     status: 'Operational',
     engineerNotes:
       'Inline optical bypass paired with BGP FlowSpec controller (AS138901:666). Volumetric SYN/UDP auto-mitigation verified.',
-    addedUpdatedBy: 'Security Operations Lead (secops@fibercore-iig.net)',
+    addedUpdatedBy: 'Security Operations Lead (secops@alobd.com)',
     updatedAt: '2026-12-14T11:15:00.000Z',
     totalPorts: 8,
     ports: [
@@ -688,7 +688,7 @@ export const DEFAULT_IIG_ENGINEER_DEVICES: readonly IigEngineerDeviceRecord[] = 
     status: 'Operational',
     engineerNotes:
       'Ports Ethernet1/1-4 (4x 100G LACP): Domestic GGC cache egress & Chattogram BDIX IXP local peering trunk.',
-    addedUpdatedBy: 'Peering & Cache Engineer (peering@fibercore-iig.net)',
+    addedUpdatedBy: 'Peering & Cache Engineer (peering@alobd.com)',
     updatedAt: '2026-12-15T16:40:00.000Z',
     totalPorts: 12,
     ports: [
@@ -1120,7 +1120,7 @@ export const DEFAULT_IIG_IPAM_POOLS: readonly IigIpamPoolRecord[] = [
     utilizationPercent: 78,
     engineerNotes:
       'APNIC PA Supernet · IRR RADB route:103.248.12.0/22@AS138901 · ROA MaxLength /24 verified.',
-    updatedBy: 'Lead BGP Architect (noc-core@fibercore-iig.net)',
+    updatedBy: 'Lead BGP Architect (noc@alobd.com)',
     updatedAt: '2026-12-14T10:30:00.000Z',
   },
   {
@@ -1137,7 +1137,7 @@ export const DEFAULT_IIG_IPAM_POOLS: readonly IigIpamPoolRecord[] = [
     utilizationPercent: 34,
     engineerNotes:
       'route6:2400:cb80::/32@AS138901 in APNIC IRR · /48 customer prefixes delegated to Tier-2 ISPs.',
-    updatedBy: 'Principal IPv6 Engineer (noc-core@fibercore-iig.net)',
+    updatedBy: 'Principal IPv6 Engineer (noc@alobd.com)',
     updatedAt: '2026-12-15T08:45:00.000Z',
   },
   {
@@ -1154,7 +1154,7 @@ export const DEFAULT_IIG_IPAM_POOLS: readonly IigIpamPoolRecord[] = [
     utilizationPercent: 0,
     engineerNotes:
       'Reserved spare /30 PtP transport subnet for upcoming SMW-5 cross-connect turn-up (Ticket #NOC-4418).',
-    updatedBy: 'Optical & Transport NOC (noc-optical@fibercore-iig.net)',
+    updatedBy: 'Optical & Transport NOC (noc-optical@alobd.com)',
     updatedAt: '2026-12-16T12:10:00.000Z',
   },
 ];
@@ -1333,17 +1333,17 @@ export const DEFAULT_IIG_ASN_PEERS: readonly IigAsnPeerRecord[] = [
     id: 'asn-own-138901',
     portalId: 'primary-iig-portal',
     asnNumber: 'AS138901',
-    organizationName: 'FiberCore International Internet Gateway (IIG)',
+    organizationName: 'ALOBD Ltd International Internet Gateway (IIG)',
     asnRole: 'Own Core ASN',
     rirAndCountry: 'APNIC - BD',
-    irrAsSetMacro: 'AS-FIBERCORE-IIG',
+    irrAsSetMacro: 'AS-ALOBD-IIG',
     maxPrefixV4: 1500,
     maxPrefixV6: 800,
     routingPolicyNote:
       'Originate RPKI-Valid APNIC blocks · Community 138901:100 Global Transit · Strict ROA Drop.',
-    nocEmail: 'noc-core@fibercore-iig.net',
+    nocEmail: 'noc@alobd.com',
     sessionStatus: 'Active',
-    updatedBy: 'Lead BGP Architect (noc-core@fibercore-iig.net)',
+    updatedBy: 'Lead BGP Architect (noc@alobd.com)',
     updatedAt: '2026-12-15T09:15:00.000Z',
   },
   {
@@ -1360,7 +1360,7 @@ export const DEFAULT_IIG_ASN_PEERS: readonly IigAsnPeerRecord[] = [
       'Primary Full DFZ Transit · Local-Pref 180 · RPKI ROV Enforced on SG1 100G Trunk.',
     nocEmail: 'noc@ntt.net',
     sessionStatus: 'Active',
-    updatedBy: 'Lead BGP Architect (noc-core@fibercore-iig.net)',
+    updatedBy: 'Lead BGP Architect (noc@alobd.com)',
     updatedAt: '2026-12-14T16:40:00.000Z',
   },
   {
@@ -1377,7 +1377,7 @@ export const DEFAULT_IIG_ASN_PEERS: readonly IigAsnPeerRecord[] = [
       'No-Export to Upstream B · APNIC IRR filter strict on Dhaka PoP VLAN 1208.',
     nocEmail: 'peering@abcbroadband.net.bd',
     sessionStatus: 'Active',
-    updatedBy: 'Wholesale Provisioning Desk (noc-wholesale@fibercore-iig.net)',
+    updatedBy: 'Wholesale Provisioning Desk (noc-wholesale@alobd.com)',
     updatedAt: '2026-12-16T11:20:00.000Z',
   },
   {
@@ -1394,7 +1394,7 @@ export const DEFAULT_IIG_ASN_PEERS: readonly IigAsnPeerRecord[] = [
       'BDIX Local-Pref 200 · Domestic Offload Priority across Dhaka & Chattogram PoPs.',
     nocEmail: 'noc@bdix.net',
     sessionStatus: 'Active',
-    updatedBy: 'Peering & Cache Engineer (peering@fibercore-iig.net)',
+    updatedBy: 'Peering & Cache Engineer (peering@alobd.com)',
     updatedAt: '2026-12-15T17:05:00.000Z',
   },
 ];

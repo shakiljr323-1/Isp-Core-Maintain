@@ -183,7 +183,7 @@ function createSeedStore(): MultinationalEnterpriseStore {
       providerName: 'Microsoft Entra ID / Okta OIDC',
       issuerUrl: process.env.OIDC_ISSUER_URL?.trim() || '',
       clientId: process.env.OIDC_CLIENT_ID?.trim() || '',
-      allowedDomains: ['fibercore-iig.net'],
+      allowedDomains: ['alobd.com'],
       defaultRoleKey: 'iig_partner_client',
       enforceMfa: true,
       updatedAt: now,

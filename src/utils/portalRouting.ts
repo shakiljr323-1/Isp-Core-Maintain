@@ -3,6 +3,7 @@ import { PortalRole } from '../types';
 export const PORTAL_PATHS: Record<PortalRole, string> = {
   system: '/head',
   admin: '/system-engr',
+  accounts: '/accounts',
   noc: '/noc',
   engineer: '/engineer',
   callcenter: '/call-center',
@@ -31,6 +32,12 @@ export const PORTAL_META: Record<
     shortLabel: 'System Engr',
     subtitle: 'User Credential Management, Core MikroTik/OLT Config, 3D GIS Map & Live Audit Trail',
     path: '/system-engr',
+  },
+  accounts: {
+    title: 'Account Team Portal',
+    shortLabel: 'Accounts',
+    subtitle: 'Billing, Mushak 6.3, Salary & Payroll, Cash Book & Mandatory Step-3 Requisition Approvals',
+    path: '/accounts',
   },
   noc: {
     title: 'NOC Operator Desk',
@@ -227,6 +234,14 @@ export function parsePortalFromPath(pathname: string): PortalRole {
     clean === '/admin/settings'
   ) {
     return 'admin';
+  }
+  if (
+    clean === '/accounts' ||
+    clean === '/account' ||
+    clean === '/finance' ||
+    clean === '/portal/accounts'
+  ) {
+    return 'accounts';
   }
   if (clean === '/noc' || clean === '/portal/noc') {
     return 'noc';

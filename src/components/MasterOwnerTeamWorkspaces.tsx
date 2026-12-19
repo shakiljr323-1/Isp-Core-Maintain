@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import {
   masterOwnerApi,
+  type CustomPanelRole,
   type SaasLicenseOrderRecord,
   type VendorHelpdeskCategory,
   type VendorHelpdeskPriority,
@@ -87,6 +88,8 @@ export const MasterOwnerTeamAccessManager: React.FC<{
 
   // Create form
   const [teamRole, setTeamRole] = useState<VendorStaffRole>('accounts');
+  const [customRoles, setCustomRoles] = useState<CustomPanelRole[]>([]);
+  const [customRoleId, setCustomRoleId] = useState('');
   const [username, setUsername] = useState('');
   const [fullName, setFullName] = useState('');
   const [phone, setPhone] = useState('');
@@ -102,9 +105,13 @@ export const MasterOwnerTeamAccessManager: React.FC<{
   const loadData = async () => {
     setLoading(true);
     try {
-      const res = await masterOwnerApi.getVendorTeam(token);
+      const [res, rolesRes] = await Promise.all([
+        masterOwnerApi.getVendorTeam(token),
+        masterOwnerApi.getCustomRoles(token).catch(() => ({ customRoles: [] as CustomPanelRole[] })),
+      ]);
       setStaff(res.staff);
       setActivityLogs(res.activityLogs);
+      setCustomRoles(rolesRes.customRoles.filter((r) => r.panelScope === 'master-owner'));
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to load vendor team.', true);
     } finally {
@@ -122,6 +129,7 @@ export const MasterOwnerTeamAccessManager: React.FC<{
     try {
       const res = await masterOwnerApi.createVendorStaff(token, {
         teamRole,
+        customRoleId: customRoleId || undefined,
         username: username.trim(),
         fullName: fullName.trim(),
         phone: phone.trim(),
@@ -129,6 +137,7 @@ export const MasterOwnerTeamAccessManager: React.FC<{
         password: password.trim(),
       });
       onNotify(res.message);
+      setCustomRoleId('');
       setUsername('');
       setFullName('');
       setPhone('');
@@ -273,6 +282,26 @@ export const MasterOwnerTeamAccessManager: React.FC<{
             </select>
           </div>
 
+          {customRoles.length > 0 && (
+            <div>
+              <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Custom Master Owner Role (Optional)
+              </label>
+              <select
+                value={customRoleId}
+                onChange={(e) => setCustomRoleId(e.target.value)}
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-slate-950 px-3 py-2 text-xs text-amber-200 focus:border-amber-500 focus:outline-none"
+              >
+                <option value="">Use Default Team Tabs</option>
+                {customRoles.map((cr) => (
+                  <option key={cr.id} value={cr.id}>
+                    {cr.roleCode}: {cr.title} ({cr.allowedTabs?.length || 0} tabs)
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             <div>
               <label className="block text-[11px] font-semibold uppercase tracking-wider text-slate-400">
@@ -393,6 +422,11 @@ export const MasterOwnerTeamAccessManager: React.FC<{
                         <span className={`rounded border px-2 py-0.5 font-mono text-[10px] font-bold ${meta.accent}`}>
                           {meta.short}
                         </span>
+                        {member.customRoleTitle && (
+                          <span className="rounded border border-cyan-500/40 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-cyan-300">
+                            {member.customRoleTitle}
+                          </span>
+                        )}
                         {!member.active ? (
                           <span className="rounded border border-rose-500/40 bg-rose-500/15 px-2 py-0.5 text-[10px] font-bold text-rose-300">
                             LOCKED

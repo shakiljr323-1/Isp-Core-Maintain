@@ -107,7 +107,7 @@ export function generateLoaDocumentText(params: LoaDocumentParams): string {
     params.validUntilDate ||
     new Date(Date.now() + 90 * 24 * 3600 * 1000).toISOString().slice(0, 10);
   const asn = (params.asnNumber || 'AS139XXX').toUpperCase();
-  const carrierEntity = params.carrierEntity || 'SkilCore International Gateway Ltd.';
+  const carrierEntity = params.carrierEntity || 'ALOBD Ltd (IIG Division)';
   const carrierAsn = params.carrierAsn || 'AS138901';
   const btrcLicenseNo = params.btrcLicenseNo || 'BTRC/IIG/2026-0142';
   const portSpeed =
@@ -151,8 +151,8 @@ export function generateLoaDocumentText(params: LoaDocumentParams): string {
     '   port to the Grantor optical demarcation panel specified above.',
     '',
     '4. CARRIER NOC & ESCALATION',
-    '   24/7 IIG NOC    : noc@skilcoreoss.com | +880 9611-677888',
-    '   Peering Desk    : peering@skilcoreoss.com (AS-SET: AS-SKILCORE-IIG)',
+    '   24/7 IIG NOC    : noc@alobd.com | +880 9611-677888',
+    '   Peering Desk    : peering@alobd.com (AS-SET: AS-ALOBD-IIG)',
     '========================================================================',
   ].join('\n');
 }
@@ -433,7 +433,7 @@ export const PUBLIC_I18N: Record<PublicLocale, PublicI18nCopy> = {
   en: {
     navClientPortal: 'Client Portal',
     navStatus: 'Status',
-    heroEyebrow: 'SkilCoreOSS / ShakilNetOSS · Carrier-Grade ISP OSS/BSS & Internal ERP SaaS',
+    heroEyebrow: 'ALOBD Ltd · Carrier-Grade ISP OSS/BSS & Internal ERP Platform',
     heroHeadline: 'Run Every POP, OLT, FTTx Fiber Core & Internal ERP Under Your Own Domain.',
     heroSubtitle:
       'Unify Multi-MikroTik and Juniper core automation, keyless Esri/OSM FTTx GIS fiber mapping, multi-vendor OLT optical telemetry, Zero-TrxID bKash billing, and Staff HR/CBAS Sequential Approvals inside one white-label platform.',
@@ -457,7 +457,7 @@ export const PUBLIC_I18N: Record<PublicLocale, PublicI18nCopy> = {
   bn: {
     navClientPortal: 'ক্লায়েন্ট পোর্টাল',
     navStatus: 'নেটওয়ার্ক স্ট্যাটাস',
-    heroEyebrow: 'SkilCoreOSS / ShakilNetOSS · ক্যারিয়ার-গ্রেড আইএসপি OSS/BSS ও ইন্টারনাল ERP প্ল্যাটফর্ম',
+    heroEyebrow: 'ALOBD Ltd · ক্যারিয়ার-গ্রেড আইএসপি OSS/BSS ও ইন্টারনাল ERP প্ল্যাটফর্ম',
     heroHeadline: 'আপনার নিজস্ব ডোমেইনে প্রতিটি POP, OLT, FTTx ফাইবার কোর এবং স্টাফ ERP পরিচালনা করুন।',
     heroSubtitle:
       'মাল্টি-মাইক্রোটিক ও জুনিপার কোর অটোমেশন, কী-লেস FTTx জিআইএস ফাইবার ম্যাপ, মাল্টি-ভেন্ডর OLT অপটিক্যাল টেলিমেট্রি, জিরো-TrxID বিকাশ/নগদ বিলিং এবং স্টাফ HR ও CBAS অনুমোদন সব এক হোয়াইট-লেবেল প্ল্যাটফর্মে।',

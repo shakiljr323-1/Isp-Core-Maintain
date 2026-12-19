@@ -229,9 +229,9 @@ export const CorporateDiaTrackerModule: React.FC<CorporateDiaTrackerModuleProps>
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const issuerCompany =
-    companyName || ispProfile?.companyName || 'Alo Communications Limited (Enterprise DIA)';
+    companyName || ispProfile?.companyName || 'ALOBD Ltd (Enterprise DIA)';
   const issuerPhone = ispProfile?.hotline || '+880 9611-889900';
-  const issuerEmail = ispProfile?.supportEmail || 'enterprise@alocommunications.net.bd';
+  const issuerEmail = ispProfile?.supportEmail || 'enterprise@alobd.com';
 
   useEffect(() => {
     try {

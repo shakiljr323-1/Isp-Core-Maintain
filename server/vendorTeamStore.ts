@@ -12,6 +12,9 @@ export interface VendorStaffAccount {
   phone: string;
   email: string;
   teamRole: VendorStaffRole;
+  customRoleId?: string;
+  customRoleTitle?: string;
+  allowedTabs?: string[];
   passwordHash: string;
   active: boolean;
   lastLoginAt?: string;
@@ -27,6 +30,9 @@ export interface VendorStaffPublic {
   phone: string;
   email: string;
   teamRole: VendorStaffRole;
+  customRoleId?: string;
+  customRoleTitle?: string;
+  allowedTabs?: string[];
   hasPassword: boolean;
   active: boolean;
   lastLoginAt?: string;
@@ -137,6 +143,9 @@ export function sanitizeVendorStaff(account: VendorStaffAccount): VendorStaffPub
     phone: account.phone,
     email: account.email,
     teamRole: account.teamRole,
+    customRoleId: account.customRoleId,
+    customRoleTitle: account.customRoleTitle,
+    allowedTabs: account.allowedTabs,
     hasPassword: Boolean(account.passwordHash && account.passwordHash.includes(':')),
     active: account.active,
     lastLoginAt: account.lastLoginAt,
@@ -159,7 +168,7 @@ function buildInitialStore(): VendorTeamStoreState {
         username: 'acc.farhana',
         fullName: 'Farhana Akter',
         phone: '+8801711004101',
-        email: 'accounts@fibercore.com.bd',
+        email: 'accounts@alobd.com',
         teamRole: 'accounts',
         passwordHash: '',
         active: true,
@@ -172,7 +181,7 @@ function buildInitialStore(): VendorTeamStoreState {
         username: 'mkt.rafiq',
         fullName: 'Rafiqul Islam',
         phone: '+8801711004102',
-        email: 'sales@fibercore.com.bd',
+        email: 'sales@alobd.com',
         teamRole: 'marketing',
         passwordHash: '',
         active: true,
@@ -185,7 +194,7 @@ function buildInitialStore(): VendorTeamStoreState {
         username: 'inst.tanvir',
         fullName: 'Tanvir Ahmed',
         phone: '+8801711004103',
-        email: 'onboarding@fibercore.com.bd',
+        email: 'onboarding@alobd.com',
         teamRole: 'installer',
         passwordHash: '',
         active: true,
@@ -198,7 +207,7 @@ function buildInitialStore(): VendorTeamStoreState {
         username: 'hd.sadia',
         fullName: 'Sadia Rahman',
         phone: '+8801711004104',
-        email: 'support@fibercore.com.bd',
+        email: 'support@alobd.com',
         teamRole: 'helpdesk',
         passwordHash: '',
         active: true,
@@ -257,7 +266,7 @@ function buildInitialStore(): VendorTeamStoreState {
       {
         id: 'vhd-201',
         ticketNo: 'VHD-2026-401',
-        tenantCompany: 'Alo Communications',
+        tenantCompany: 'ALOBD Ltd',
         contactName: 'NOC Lead',
         contactPhone: '+8801700001122',
         category: 'RADIUS / MikroTik',

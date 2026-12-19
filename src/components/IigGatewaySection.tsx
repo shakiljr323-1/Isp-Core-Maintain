@@ -20,6 +20,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { iigCmsApi } from '../api/client';
+import iigSubseaBackboneImg from '../assets/images/iig_subsea_backbone_1797594850711.jpg';
 import { IigCarrierShowcaseModules } from './IigCarrierShowcaseModules';
 import { IigInfrastructureStack } from './IigInfrastructureStack';
 import { IigLoaBgpModal } from './IigLoaBgpModal';
@@ -654,72 +655,94 @@ export const IigGatewaySection: React.FC<IigGatewaySectionProps> = ({
       <div className="mx-auto max-w-7xl space-y-12 px-4 py-16 sm:px-6 lg:py-20">
         {/* 1. IIG Hero Banner */}
         <div className="rounded-2xl border border-slate-800 bg-[#0c111e] p-6 sm:p-8 lg:p-10">
-          <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-3xl space-y-3">
-              <p className="text-xs font-medium text-amber-300">
-                {sectionConfig.eyebrow}
-              </p>
-              <h2
-                className="font-bold tracking-tight text-white leading-[1.12]"
-                style={{ fontSize: 'clamp(1.85rem, 3.2vw, 2.75rem)', textWrap: 'balance' }}
-              >
-                {sectionConfig.headline}
-              </h2>
-              <p className="text-sm sm:text-base leading-relaxed text-slate-300">
-                {sectionConfig.subtitle}
-              </p>
+          <div className="grid gap-8 lg:grid-cols-12 lg:items-stretch">
+            <div className="lg:col-span-7 flex flex-col justify-between space-y-6">
+              <div className="space-y-3">
+                <p className="text-xs font-medium text-amber-300">
+                  {sectionConfig.eyebrow}
+                </p>
+                <h2
+                  className="font-bold tracking-tight text-white leading-[1.12]"
+                  style={{ fontSize: 'clamp(1.85rem, 3.2vw, 2.75rem)', textWrap: 'balance' }}
+                >
+                  {sectionConfig.headline}
+                </h2>
+                <p className="text-sm sm:text-base leading-relaxed text-slate-300 max-w-2xl">
+                  {sectionConfig.subtitle}
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-3">
+                {onChangeLocale && (
+                  <div className="inline-flex items-center rounded-xl border border-slate-700 bg-[#060a14] p-1 text-xs font-semibold">
+                    <button
+                      type="button"
+                      onClick={() => onChangeLocale('en')}
+                      className={`rounded-lg px-2.5 py-1.5 transition cursor-pointer ${
+                        locale === 'en' ? 'bg-amber-400 text-slate-950 font-bold' : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      EN
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onChangeLocale('bn')}
+                      className={`rounded-lg px-2.5 py-1.5 transition cursor-pointer ${
+                        locale === 'bn' ? 'bg-amber-400 text-slate-950 font-bold' : 'text-slate-300 hover:text-white'
+                      }`}
+                    >
+                      বাংলা
+                    </button>
+                  </div>
+                )}
+                {onOpenIigPortal && sectionConfig.showIigPortalButton && (
+                  <button
+                    type="button"
+                    onClick={onOpenIigPortal}
+                    className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-2.5 text-xs sm:text-sm font-bold text-slate-950 transition hover:bg-amber-300 whitespace-nowrap shrink-0"
+                  >
+                    <span>{i18n.iigPortalBtnLabel}</span>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setHeadBridgeModalOpen(true)}
+                  className="inline-flex items-center gap-2 rounded-xl border border-cyan-500/50 bg-cyan-500/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-cyan-200 transition hover:bg-cyan-500/25 whitespace-nowrap shrink-0"
+                >
+                  <ShieldCheck className="h-4 w-4" />
+                  <span>Head Portal Access</span>
+                </button>
+                {sectionConfig.showQuoteForm && (
+                  <button
+                    type="button"
+                    onClick={handleScrollToQuoteForm}
+                    className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-[#060a14] px-5 py-2.5 text-xs sm:text-sm font-semibold text-slate-100 transition hover:border-amber-300/60 hover:text-white whitespace-nowrap shrink-0"
+                  >
+                    <span>Request Wholesale Transit Quote</span>
+                  </button>
+                )}
+              </div>
             </div>
 
-            <div className="flex flex-wrap items-center gap-3 shrink-0">
-              {onChangeLocale && (
-                <div className="inline-flex items-center rounded-xl border border-slate-700 bg-[#060a14] p-1 text-xs font-semibold">
-                  <button
-                    type="button"
-                    onClick={() => onChangeLocale('en')}
-                    className={`rounded-lg px-2.5 py-1.5 transition cursor-pointer ${
-                      locale === 'en' ? 'bg-amber-400 text-slate-950 font-bold' : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    EN
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onChangeLocale('bn')}
-                    className={`rounded-lg px-2.5 py-1.5 transition cursor-pointer ${
-                      locale === 'bn' ? 'bg-amber-400 text-slate-950 font-bold' : 'text-slate-300 hover:text-white'
-                    }`}
-                  >
-                    বাংলা
-                  </button>
+            <div className="lg:col-span-5">
+              <div className="theme-preserve-dark relative h-full min-h-[220px] overflow-hidden rounded-xl border border-[#c99b2e]/35 bg-[#060a14]">
+                <img
+                  src={iigSubseaBackboneImg}
+                  alt="Tier-3 international subsea gateway optical core hall"
+                  referrerPolicy="no-referrer"
+                  className="h-full w-full object-cover"
+                />
+                <div className="absolute inset-0 bg-gradient-to-t from-[#060a14] via-[#060a14]/35 to-transparent" />
+                <div className="absolute inset-x-0 bottom-0 p-4 space-y-1">
+                  <div className="font-mono text-[11px] font-semibold text-amber-300">
+                    SMW-4 · SMW-5 · Benapole &amp; Akhaura ITC
+                  </div>
+                  <div className="text-xs text-slate-200">
+                    Redundant international optical corridors with sub-2ms BDIX &amp; IXP peering.
+                  </div>
                 </div>
-              )}
-              {onOpenIigPortal && sectionConfig.showIigPortalButton && (
-                <button
-                  type="button"
-                  onClick={onOpenIigPortal}
-                  className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-2.5 text-xs sm:text-sm font-bold text-slate-950 transition hover:bg-amber-300 whitespace-nowrap shrink-0"
-                >
-                  <span>{i18n.iigPortalBtnLabel}</span>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
-              )}
-              <button
-                type="button"
-                onClick={() => setHeadBridgeModalOpen(true)}
-                className="inline-flex items-center gap-2 rounded-xl border border-cyan-500/50 bg-cyan-500/15 px-4 py-2.5 text-xs sm:text-sm font-bold text-cyan-200 transition hover:bg-cyan-500/25 whitespace-nowrap shrink-0"
-              >
-                <ShieldCheck className="h-4 w-4" />
-                <span>Head Portal Access</span>
-              </button>
-              {sectionConfig.showQuoteForm && (
-                <button
-                  type="button"
-                  onClick={handleScrollToQuoteForm}
-                  className="inline-flex items-center gap-2 rounded-xl border border-slate-700 bg-[#060a14] px-5 py-2.5 text-xs sm:text-sm font-semibold text-slate-100 transition hover:border-amber-300/60 hover:text-white whitespace-nowrap shrink-0"
-                >
-                  <span>Request Wholesale Transit Quote</span>
-                </button>
-              )}
+              </div>
             </div>
           </div>
 

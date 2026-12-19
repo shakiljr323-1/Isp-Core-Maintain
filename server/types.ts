@@ -1,5 +1,5 @@
 export type ConnectionType = 'PPPoE' | 'Static' | 'Corporate' | 'Home';
-export type PortalRole = 'system' | 'admin' | 'noc' | 'engineer' | 'callcenter' | 'reseller' | 'marketing' | 'client';
+export type PortalRole = 'system' | 'admin' | 'accounts' | 'noc' | 'engineer' | 'callcenter' | 'reseller' | 'marketing' | 'client';
 export type StaffTier =
   | 'head-ops'
   | 'system-engineer'
@@ -343,6 +343,9 @@ export interface ResellerLinemanAccount {
   username: string;
   phone: string;
   area: string;
+  customRoleId?: string;
+  customRoleTitle?: string;
+  permissions?: string[];
   active: boolean;
   passwordHash?: string;
   createdAt: string;
@@ -355,6 +358,8 @@ export interface StaffAccount {
   fullName: string;
   role: PortalRole;
   staffTier?: StaffTier;
+  customRoleId?: string;
+  customRoleTitle?: string;
   marketingLevel?: 'officer' | 'leader';
   subscriberUserId?: string;
   permissions?: StaffPermission[];
@@ -828,7 +833,9 @@ export interface ResellerTopUpRequest {
   gateway: 'bKash' | 'Nagad' | 'Bank Transfer';
   trxId: string;
   note: string;
-  status: 'Pending' | 'Approved' | 'Rejected';
+  status: 'Pending' | 'Verified by Accounts' | 'Approved' | 'Rejected';
+  accountsVerifiedBy?: string;
+  accountsVerifiedAt?: string;
   reviewedBy?: string;
   reviewedAt?: string;
   createdAt: string;
@@ -844,6 +851,8 @@ export interface InventoryItem {
   totalStock: number;
   usedQty: number;
   minThreshold?: number;
+  popId?: string;
+  requisitionRef?: string;
   assignedToStaffId?: string;
   assignedToName?: string;
   unitCostBdt: number;
@@ -922,6 +931,9 @@ export interface MushakInvoice {
   totalPayableBdt: number;
   status: 'Issued' | 'Paid' | 'Overdue';
   issuedAt: string;
+  paidAt?: string;
+  updatedBy?: string;
+  paymentRef?: string;
 }
 
 export interface UpstreamBandwidthCost {
@@ -932,6 +944,9 @@ export interface UpstreamBandwidthCost {
   monthlyCostBdt: number;
   billingMonth: string;
   status: 'Paid' | 'Pending';
+  paidAt?: string;
+  paidBy?: string;
+  approvalRef?: string;
   updatedAt: string;
 }
 
@@ -1086,6 +1101,9 @@ export interface IspDatabase {
   hardwareSettings: HardwareIntegrationSettings;
   loginBanner: LoginBanner;
   popStations: PopStation[];
+  popFiberNodes?: PopFiberNode[];
+  popFiberRoutes?: PopFiberRoute[];
+  popDailyTracks?: PopDailyTrackPoint[];
   radiusSessions: RadiusSessionLog[];
   billingCycleConfig: BillingCycleConfig;
   smsLogs: SmsLog[];
@@ -1184,7 +1202,18 @@ export interface IspDatabase {
   staffSecurityPolicy?: StaffPinGpsPolicyState;
   onuBlacklist?: OnuBlacklistEntry[];
   oltSyncLogs?: OltAutoSyncLogEntry[];
+  roleFeatureOverrides?: RoleFeatureOverridesMap;
 }
+
+export interface RoleFeatureOverride {
+  addedNavKeys: string[];
+  removedNavKeys: string[];
+  addedPermissions: StaffPermission[];
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export type RoleFeatureOverridesMap = Partial<Record<PortalRole, RoleFeatureOverride>>;
 
 export type MarketingLeadStatus =
   | 'Hot Lead — Ready to Take Line'
@@ -2350,6 +2379,7 @@ export type TenantCoreModuleKey =
 export type ApprovalChainRoleKey =
   | 'pop_manager'
   | 'system_admin'
+  | 'admin_ops'
   | 'accounts'
   | 'finance_controller'
   | 'dgm'
@@ -2381,6 +2411,7 @@ export type ErpVoucherType =
   | 'General Requisition'
   | 'Conveyance Bill'
   | 'Cash Requisition'
+  | 'Salary Requisition'
   | 'Installation Sign-Off';
 
 export type ErpApprovalStepStatus = 'Approved' | 'Pending' | 'Locked' | 'Returned' | 'Overridden';
@@ -2520,6 +2551,9 @@ export interface ErpApprovalRequest {
   steps: ErpApprovalStepRecord[];
   overallStatus: 'In Review' | 'Approved' | 'Returned';
   currentStepIndex: number;
+  submitterTier?: 'employee' | 'system' | 'admin' | 'accounts' | 'head';
+  submittedByActorId?: string;
+  chainLabel?: string;
   dgmOverrideUsed?: boolean;
   disbursementStatus: ErpDisbursementStatus;
   disbursementChannel?: ErpDisbursementChannel;
@@ -2538,10 +2572,32 @@ export interface ErpEmployeeLedgerEntry {
   date: string;
   refNo: string;
   particulars: string;
-  category: 'Advance Issued' | 'Bill Settled' | 'Conveyance Disbursed' | 'Cash Requisition';
+  category: 'Advance Issued' | 'Bill Settled' | 'Conveyance Disbursed' | 'Cash Requisition' | 'Salary Disbursed';
   debitBdt: number;
   creditBdt: number;
   runningBalanceBdt: number;
+}
+
+export interface ErpCashBookEntry {
+  id: string;
+  date: string;
+  refNo: string;
+  type: 'Cash In' | 'Cash Out';
+  category:
+    | 'Subscriber Collection'
+    | 'Corporate / Mushak'
+    | 'Salary Payout'
+    | 'Requisition Payout'
+    | 'Vendor / Upstream'
+    | 'Petty Cash / Expense'
+    | 'Bank Transfer'
+    | 'Cash Advance';
+  channel: 'Cash' | 'bKash' | 'Nagad' | 'Bank';
+  particulars: string;
+  amountBdt: number;
+  runningBalanceBdt: number;
+  recordedBy: string;
+  createdAt: string;
 }
 
 export interface ErpDocumentItem {
@@ -2571,6 +2627,7 @@ export interface StaffErpState {
   ledgerEntries: ErpEmployeeLedgerEntry[];
   documents: ErpDocumentItem[];
   departmentBudgets: ErpDepartmentBudget[];
+  cashBook?: ErpCashBookEntry[];
 }
 
 // --- 1-HOUR ZERO-DOWNTIME EXPRESS ISP MIGRATION WIZARD ---
@@ -3061,6 +3118,7 @@ export interface VaultConnectionTestResult {
 // --- SPECIALIZED ISP & AUTOMATION SUITE TYPES ---
 export interface CctvCameraDevice {
   id: string;
+  popId?: string;
   name: string;
   location: string;
   protocol: 'RTSP' | 'HLS';
@@ -3284,6 +3342,62 @@ export interface OnuRadarPayload {
   macTable: OnuRadarMacEntry[];
   polledAt: string;
 }
+
+// --- POP NETWORK FIBER MAP (BACKBONE/SUMMIT -> TJ -> SPLITTER -> CLIENT) & DAILY MOVEMENT TRACK ---
+export type PopFiberNodeKind =
+  | 'backbone_summit'
+  | 'pop_core'
+  | 'tj_box'
+  | 'splitter'
+  | 'client_drop';
+
+export type PopFiberRouteKind =
+  | 'backbone_summit'
+  | 'distribution'
+  | 'tj_to_splitter'
+  | 'client_drop';
+
+export interface PopFiberNode {
+  id: string;
+  popId: string;
+  kind: PopFiberNodeKind;
+  label: string;
+  code: string;
+  lat: number;
+  lng: number;
+  capacity?: string;
+  coreColor?: string;
+  notes?: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface PopFiberRoute {
+  id: string;
+  popId: string;
+  kind: PopFiberRouteKind;
+  label: string;
+  coreCount: '2C Drop' | '4C' | '12C' | '24C' | '48C' | '96C';
+  lengthMeters: number;
+  points: Array<{ lat: number; lng: number }>;
+  notes?: string;
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface PopDailyTrackPoint {
+  id: string;
+  popId: string;
+  date: string;
+  staffId: string;
+  staffName: string;
+  staffRole: string;
+  lat: number;
+  lng: number;
+  stopLabel: string;
+  recordedAt: string;
+}
+
 
 
 

@@ -243,7 +243,7 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-slate-800 bg-[#0d1526] p-5">
+      <div className="noc-card flex flex-wrap items-center justify-between gap-4 rounded-2xl p-5">
         <div>
           <div className="flex items-center gap-2 font-mono text-[11px] font-semibold uppercase tracking-wider text-cyan-400">
             <Headphones className="h-4 w-4" />
@@ -269,13 +269,13 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          <div className="inline-flex rounded-lg border border-slate-700 bg-[#080d18] p-1">
+          <div className="glass-neu-dock inline-flex rounded-xl p-1">
             <button
               type="button"
               onClick={() => setActiveTab('desk')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
                 activeTab === 'desk'
-                  ? 'bg-cyan-600 text-white'
+                  ? 'glass-neu-key-active text-cyan-200'
                   : 'text-slate-400 hover:text-slate-100'
               }`}
             >
@@ -285,9 +285,9 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
             <button
               type="button"
               onClick={() => setActiveTab('sip-ai')}
-              className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
                 activeTab === 'sip-ai'
-                  ? 'bg-cyan-600 text-white'
+                  ? 'glass-neu-key-active text-cyan-200'
                   : 'text-slate-400 hover:text-slate-100'
               }`}
             >
@@ -322,20 +322,20 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
 
       {/* KPI Cards */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-slate-800 bg-[#0d1526] p-4">
+        <div className="glass-neu-3d-tile rounded-xl p-4">
           <div className="text-[11px] text-slate-400">Active Subscribers</div>
           <div className="mt-1 font-mono text-2xl font-bold text-slate-100 tabular-nums">
             {subscribersList.length}
           </div>
         </div>
-        <div className="rounded-xl border border-slate-800 bg-[#0d1526] p-4">
+        <div className="glass-neu-3d-tile rounded-xl p-4">
           <div className="text-[11px] text-slate-400">Open Support Queue</div>
           <div className="mt-1 font-mono text-2xl font-bold text-amber-400 tabular-nums">
             {openTickets.length}
           </div>
         </div>
         {canViewOltDbm && (
-          <div className="rounded-xl border border-slate-800 bg-[#0d1526] p-4">
+          <div className="glass-neu-3d-tile rounded-xl p-4">
             <div className="text-[11px] text-slate-400">LOS / Weak Laser Alerts</div>
             <div className="mt-1 font-mono text-2xl font-bold text-rose-400 tabular-nums">
               {subscribersList.filter((s) => s.opticalHealth !== 'Optimal').length}
@@ -343,7 +343,7 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
           </div>
         )}
         {canViewBilling && (
-          <div className="rounded-xl border border-slate-800 bg-[#0d1526] p-4">
+          <div className="glass-neu-3d-tile rounded-xl p-4">
             <div className="text-[11px] text-slate-400">Accounts With Due</div>
             <div className="mt-1 font-mono text-2xl font-bold text-cyan-400 tabular-nums">
               {subscribersList.filter((s) => s.dueAmount > 0).length}
@@ -355,7 +355,7 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
       {/* Main Split: Subscriber Finder (Left) + Diagnostics & Tickets (Right) */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* Left: Instant Caller Lookup */}
-        <div className="space-y-3 rounded-xl border border-slate-800 bg-[#0d1526] p-5 xl:col-span-5">
+        <div className="noc-card space-y-3 rounded-2xl p-5 xl:col-span-5">
           <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
             <Search className="h-4 w-4 text-cyan-400" />
             <span>Caller & Subscriber Lookup</span>
@@ -419,7 +419,7 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
         <div className="space-y-4 xl:col-span-7">
           {selectedSub ? (
             <>
-              <div className="rounded-xl border border-slate-800 bg-[#0d1526] p-5">
+              <div className="noc-card rounded-2xl p-5">
                 <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
                   <div>
                     <div className="flex items-center gap-2">
@@ -530,7 +530,7 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
 
               {/* Ticket Logging & Queue (Only if manage_tickets permission granted) */}
               {canManageTickets && (
-                <div className="space-y-4 rounded-xl border border-slate-800 bg-[#0d1526] p-5">
+                <div className="noc-card space-y-4 rounded-2xl p-5">
                   <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
                     <Ticket className="h-4 w-4 text-amber-400" />
                     <span>Log Support Ticket for {selectedSub.userId}</span>
@@ -636,7 +636,7 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
               />
             </>
           ) : (
-            <div className="rounded-xl border border-slate-800 bg-[#0d1526] p-8 text-center text-xs text-slate-500">
+            <div className="noc-card rounded-2xl p-8 text-center text-xs text-slate-500">
               <ShieldCheck className="mx-auto mb-2 h-6 w-6 text-slate-600" />
               Select a subscriber on the left to open their support profile.
             </div>

@@ -83,7 +83,7 @@ function formatRemaining(expiresAt: string): string {
 export const CallCenterGraceAndReplyPanel: React.FC<CallCenterGraceAndReplyPanelProps> = ({
   token,
   subscriber,
-  brandName = 'Alo Communications',
+  brandName = 'ALOBD Ltd',
   onRefresh,
   onNotify,
 }) => {

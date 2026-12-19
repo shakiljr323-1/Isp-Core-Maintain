@@ -1,12 +1,12 @@
 {
   "companyProfile": {
-    "brandName": "Apex Global IIG Carrier Portal",
-    "legalEntity": "Apex International Internet Gateway Ltd.",
+    "brandName": "ALOBD Ltd IIG Carrier Portal",
+    "legalEntity": "ALOBD Ltd (International Internet Gateway Division)",
     "asn": "AS58715",
     "btrcIigLicenseNo": "BTRC/LL/IIG-2026-009",
-    "swiftBic": "APEXBDDHXXX",
+    "swiftBic": "ALOBBDDHXXX",
     "headquarters": "Dhaka Gulshan-2 · Singapore Equinix SG1",
-    "primaryDomain": "iig.apexcarrier.global",
+    "primaryDomain": "iig.alobd.com",
     "nocHotline": "+880 9612-880900 / +65 6812-4400"
   },
   "roles": [
@@ -149,7 +149,7 @@
       "customPermissions": [],
       "deniedPermissions": [],
       "passcodeHash": "5613255c67d167ecebc5d949a1bf62b3:b7c18b57976f8e3c280ea3acd84918c91d858a8c9764d75544e568934308db8dde1323110115cc99ad8625071e3d5fc0e8c2515e854abe8b0b23a1c059177078",
-      "lastLoginAt": "2026-12-17T13:37:50.795Z",
+      "lastLoginAt": "2026-12-18T11:45:01.933Z",
       "createdAt": "2026-12-17T13:37:50.795Z"
     },
     {
@@ -531,6 +531,36 @@
     }
   ],
   "auditLogs": [
+    {
+      "id": "iig-aud-1797594302120-7213",
+      "actorCode": "IIG-CEO-01",
+      "actorName": "Tariqul Islam Chowdhury",
+      "roleKey": "iig_ceo",
+      "action": "Deleted Custom IIG Role",
+      "target": "Subsea Audit Lead",
+      "details": "Removed custom IIG role iig_audit_verify.",
+      "createdAt": "2026-12-18T11:45:02.120Z"
+    },
+    {
+      "id": "iig-aud-1797594302029-f7ef",
+      "actorCode": "IIG-CEO-01",
+      "actorName": "Tariqul Islam Chowdhury",
+      "roleKey": "iig_ceo",
+      "action": "Created Custom IIG Role",
+      "target": "Subsea Audit Lead",
+      "details": "Added custom IIG position \"Subsea Audit Lead\" (iig_audit_verify) with 2 capabilities.",
+      "createdAt": "2026-12-18T11:45:02.029Z"
+    },
+    {
+      "id": "iig-aud-1797594301933-a2fe",
+      "actorCode": "IIG-CEO-01",
+      "actorName": "Tariqul Islam Chowdhury",
+      "roleKey": "iig_ceo",
+      "action": "Authenticated to Multinational IIG Portal",
+      "target": "Dhaka HQ · Singapore SG1",
+      "details": "Managing Director & CEO signed in cleanly.",
+      "createdAt": "2026-12-18T11:45:01.934Z"
+    },
     {
       "id": "iig-aud-init",
       "actorCode": "IIG-CEO-01",

@@ -118,6 +118,10 @@ import type {
   WhatsappReminderLog,
   WholesalePartnerLink,
 } from './types.ts';
+import {
+  getSecurityPolicy,
+  isSessionTokenRevoked,
+} from './securityGovernanceStore.ts';
 
 const DATA_DIR = path.resolve(process.cwd(), 'data');
 const DB_FILE = path.join(DATA_DIR, 'isp_state.json');
@@ -222,18 +226,18 @@ export function getActiveTenantBrand(db: IspDatabase): TenantBrandPublic {
     (db.tenants || []).find((t) => t.id === db.activeTenantId) ||
     (db.tenants || [])[0];
   const vendor = db.saasVendor || {
-    vendorCompany: 'FiberCore Enterprise Technologies Ltd.',
-    supportEmail: 'licensing@fibercore-saas.io',
-    supportHotline: '+880 9612-880900',
-    billingPortalLabel: 'FiberCore Cloud Licensing Desk',
+    vendorCompany: 'ALOBD Ltd',
+    supportEmail: 'sales@alobd.com',
+    supportHotline: '16715 / 09699 666 999',
+    billingPortalLabel: 'ALOBD Ltd Cloud Licensing Desk',
   };
   if (!active) {
     return {
       id: 'tnt-default',
-      companyName: db.ispProfile?.companyName || 'BDHUB Communications',
-      customDomain: 'noc.bdhub.net.bd',
+      companyName: db.ispProfile?.companyName || 'ALOBD Ltd',
+      customDomain: 'portal.alobd.com',
       logoUrl: '',
-      logoMonogram: 'BH',
+      logoMonogram: 'AL',
       primaryColor: '#06b6d4',
       plan: 'National ISP Pro',
       licenseStatus: 'Active',
@@ -311,18 +315,27 @@ export interface SessionPayload {
   actorName: string;
   ownerTeamRole?: 'super-owner' | 'accounts' | 'marketing' | 'installer' | 'helpdesk';
   ownerUsername?: string;
+  allowedMasterTabs?: string[];
   employeeCode?: string;
   staffTier?: StaffTier;
+  customRoleId?: string;
+  customRoleTitle?: string;
   permissions?: StaffPermission[];
   userId?: string;
   marketingLevel?: 'officer' | 'leader';
+  jti?: string;
+  sessionEpoch?: number;
   exp: number;
 }
 
-export function signSessionToken(payload: Omit<SessionPayload, 'exp'>, ttlHours = 12): string {
+export function signSessionToken(payload: Omit<SessionPayload, 'exp'>, ttlHours?: number): string {
+  const policy = getSecurityPolicy();
+  const effectiveHours = ttlHours ?? policy.sessionTtlHours ?? 12;
   const fullPayload: SessionPayload = {
     ...payload,
-    exp: Date.now() + ttlHours * 3600 * 1000,
+    jti: payload.jti || `ses-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`,
+    sessionEpoch: payload.sessionEpoch ?? policy.globalSessionEpoch,
+    exp: Date.now() + effectiveHours * 3600 * 1000,
   };
   const encoded = Buffer.from(JSON.stringify(fullPayload), 'utf8').toString('base64url');
   const sig = crypto
@@ -350,6 +363,10 @@ export function verifySessionToken(token: string): SessionPayload | null {
     if (!parsed || typeof parsed.exp !== 'number' || parsed.exp < Date.now()) {
       return null;
     }
+    const isSuperOwner = parsed.role === 'master-owner' && (parsed.ownerTeamRole || 'super-owner') === 'super-owner';
+    if (isSessionTokenRevoked(parsed.jti, parsed.sessionEpoch, isSuperOwner)) {
+      return null;
+    }
     return parsed;
   } catch {
     return null;
@@ -358,7 +375,7 @@ export function verifySessionToken(token: string): SessionPayload | null {
 
 export function createDefaultProfile(): IspProfile {
   return {
-    companyName: 'Alo Communications Limited',
+    companyName: 'ALOBD Ltd',
     portalUrl: 'https://portal.alobd.com',
     selfcareUrl: 'https://selfcare.alobd.com',
     hotline: '16715 / 09699 666 999',
@@ -1837,9 +1854,9 @@ function createSeedDatabase(): IspDatabase {
       employeeCode: 'ACC-01',
       username: 'accounts_dhaka',
       fullName: 'Sharmin Akter (Accounts & Billing Officer)',
-      role: 'admin',
+      role: 'accounts',
       staffTier: 'accounts-officer',
-      permissions: ['view_billing', 'toggle_pppoe'],
+      permissions: ['view_billing', 'toggle_pppoe', 'manage_tickets'],
       zone: 'Central Accounts & Revenue HQ',
       popId: 'pop-gulshan-01',
       phone: '01755002233',
@@ -2512,7 +2529,7 @@ function createDefaultHardwareSettings(): HardwareIntegrationSettings {
       userId: 'FC-1002',
       recipientName: 'Apex Logistics Bangladesh Ltd',
       phone: '01819556677',
-      message: 'Payment Confirmed: ৳2,500 received via bKash (BK9X4M2810). Next bill date 2026-12-08. Thank you for choosing Alo Communications.',
+      message: 'Payment Confirmed: ৳2,500 received via bKash (BK9X4M2810). Next bill date 2026-12-08. Thank you for choosing ALOBD Ltd.',
       channel: 'WhatsApp',
       gatewayStatus: 'Delivered',
       sentBy: 'Webhook Engine',
@@ -2834,7 +2851,7 @@ function createDefaultHardwareSettings(): HardwareIntegrationSettings {
         { city: 'Uttara Sector-7', district: 'Dhaka', lat: 23.8721, lng: 90.3911, popId: 'pop-uttara-01' },
         { city: 'Motijheel IX', district: 'Dhaka', lat: 23.7330, lng: 90.4172 },
       ],
-      notes: '24-core underground duct + overhead ring owned directly by Alo Communications.',
+      notes: '24-core underground duct + overhead ring owned directly by ALOBD Ltd.',
       updatedAt: now,
     },
   ];
@@ -3219,21 +3236,21 @@ function createDefaultHardwareSettings(): HardwareIntegrationSettings {
       },
     ],
     masterOwnerHash: null,
-    activeTenantId: 'tnt-bdhub-01',
+    activeTenantId: 'tnt-alobd-01',
     saasVendor: {
-      vendorCompany: 'FiberCore Enterprise Technologies Ltd.',
-      supportEmail: 'licensing@fibercore-saas.io',
-      supportHotline: '+880 9612-880900',
-      billingPortalLabel: 'FiberCore Carrier Cloud Licensing',
+      vendorCompany: 'ALOBD Ltd',
+      supportEmail: 'sales@alobd.com',
+      supportHotline: '16715 / 09699 666 999',
+      billingPortalLabel: 'ALOBD Ltd Carrier Cloud Licensing',
     },
     tenants: [
       {
-        id: 'tnt-bdhub-01',
-        companyName: 'BDHUB Communications',
-        slug: 'bdhub-communications',
-        customDomain: 'noc.bdhub.net.bd',
+        id: 'tnt-alobd-01',
+        companyName: 'ALOBD Ltd',
+        slug: 'alobd-ltd',
+        customDomain: 'portal.alobd.com',
         logoUrl: '',
-        logoMonogram: 'BH',
+        logoMonogram: 'AL',
         primaryColor: '#06b6d4',
         plan: 'National ISP Pro',
         monthlyFeeBdt: 45000,
@@ -3250,9 +3267,9 @@ function createDefaultHardwareSettings(): HardwareIntegrationSettings {
         serverRamTotalGb: 32,
         serverDiskPct: 48,
         contactName: 'Mahfuzur Rahman',
-        contactEmail: 'cto@bdhub.net.bd',
+        contactEmail: 'cto@alobd.com',
         contactPhone: '01711-204400',
-        notes: 'Dhaka + Gazipur FTTH & Corporate DIA primary tenant',
+        notes: 'ALOBD Ltd flagship Dhaka + Gazipur FTTH & Corporate DIA main portal',
         createdAt: '2025-04-12T08:00:00.000Z',
         updatedAt: now,
       },
@@ -3347,7 +3364,7 @@ function createDefaultHardwareSettings(): HardwareIntegrationSettings {
     licenseKeys: [
       (() => {
         const gen = generateDomainLockedLicenseKey({
-          domain: 'noc.bdhub.net.bd',
+          domain: 'portal.alobd.com',
           serverIp: '103.145.120.44',
           plan: 'National ISP Pro',
           maxOnuLimit: 5000,
@@ -3355,10 +3372,10 @@ function createDefaultHardwareSettings(): HardwareIntegrationSettings {
         });
         return {
           id: 'lic-seed-01',
-          tenantId: 'tnt-bdhub-01',
-          tenantName: 'BDHUB Communications',
+          tenantId: 'tnt-alobd-01',
+          tenantName: 'ALOBD Ltd',
           licenseKey: gen.licenseKey,
-          boundDomain: 'noc.bdhub.net.bd',
+          boundDomain: 'portal.alobd.com',
           boundServerIp: '103.145.120.44',
           plan: 'National ISP Pro',
           maxOnuLimit: 5000,
@@ -5327,7 +5344,7 @@ export function createDefaultMarketingCampaigns(): MarketingSmsCampaign[] {
       id: 'mcamp-01',
       campaignName: 'Mirpur POP Month-End 50% Off Flash Drive',
       template:
-        'Dear {name}, switch to FiberCore in {pop_area}! Free Installation + 1st Month 50% Discount starting at {offer_price}. Call 09612-880099 today!',
+        'Dear {name}, switch to ALOBD Ltd in {pop_area}! Free Installation + 1st Month 50% Discount starting at {offer_price}. Call 16715 / 09699 666 999 today!',
       offerPrice: '৳500/mo (25 Mbps)',
       targetPopId: 'pop-mirpur-01',
       targetPopLabel: 'Mirpur-10 Core POP',
@@ -5338,7 +5355,7 @@ export function createDefaultMarketingCampaigns(): MarketingSmsCampaign[] {
       deliveredCount: 37,
       failedCount: 1,
       samplePreview:
-        'Dear Md. Tariqul Islam, switch to FiberCore in Mirpur-10 Core POP! Free Installation + 1st Month 50% Discount starting at ৳500/mo (25 Mbps). Call 09612-880099 today!',
+        'Dear Md. Tariqul Islam, switch to ALOBD Ltd in Mirpur-10 Core POP! Free Installation + 1st Month 50% Discount starting at ৳500/mo (25 Mbps). Call 16715 / 09699 666 999 today!',
       sentBy: 'Tanvir Ahmed (Marketing Team Leader)',
       sentByRole: 'marketing-leader',
       createdAt: '2026-12-01T11:30:00.000Z',
@@ -6161,7 +6178,7 @@ export function sanitizeHardwareSettings(cfg: HardwareIntegrationSettings): Hard
 export function sanitizeTwoFactor(db: IspDatabase): TwoFactorStatus {
   return {
     enabled: Boolean(db.twoFactorEnabled && db.twoFactorSecret),
-    issuer: db.ispProfile?.companyName || 'Alo Communications Limited',
+    issuer: db.ispProfile?.companyName || 'ALOBD Ltd',
     updatedAt: db.twoFactorUpdatedAt,
   };
 }

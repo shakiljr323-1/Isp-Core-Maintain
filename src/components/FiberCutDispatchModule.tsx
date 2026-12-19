@@ -338,7 +338,7 @@ export const FiberCutDispatchModule: React.FC<FiberCutDispatchModuleProps> = ({
   companyName,
   onNotify,
 }) => {
-  const brandName = companyName || ispProfile?.companyName || 'Alo Communications';
+  const brandName = companyName || ispProfile?.companyName || 'ALOBD Ltd';
   const [state, setState] = useState<DispatchPersistedState>(() => loadState());
   const [activeTab, setActiveTab] = useState<DispatchTab>('board');
 

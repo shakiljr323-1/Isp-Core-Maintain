@@ -372,10 +372,10 @@ export const WholesaleBandwidthModule: React.FC<WholesaleBandwidthModuleProps> =
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
 
   const issuerCompany =
-    companyName || ispProfile?.companyName || 'Alo Communications Limited (NISP / IIG Carrier)';
+    companyName || ispProfile?.companyName || 'ALOBD Ltd (NISP / IIG Carrier)';
   const issuerAddress = 'House 42, Road 11, Banani Commercial Area, Dhaka-1213, Bangladesh';
   const issuerPhone = ispProfile?.hotline || '+880 9611-889900 (24/7 Carrier NOC)';
-  const issuerEmail = ispProfile?.supportEmail || 'noc-peering@alocommunications.net.bd';
+  const issuerEmail = ispProfile?.supportEmail || 'noc@alobd.com';
   const issuerLicense = 'BTRC/LL/ISP-Nationwide(214)/2021-889';
 
   useEffect(() => {

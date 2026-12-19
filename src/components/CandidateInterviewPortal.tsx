@@ -70,7 +70,7 @@ function formatDuration(sec: number): string {
 export const CandidateInterviewPortal: React.FC<CandidateInterviewPortalProps> = ({
   onBackToLogin,
 }) => {
-  const [companyName, setCompanyName] = useState('Alo Communications');
+  const [companyName, setCompanyName] = useState('ALOBD Ltd');
   const [allStageConfigs, setAllStageConfigs] = useState<InterviewStageConfig[]>([]);
 
   // Phase 1: Candidate registration / code entry

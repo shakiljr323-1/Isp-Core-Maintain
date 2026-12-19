@@ -89,7 +89,7 @@ export function createDefaultSaasSubscriptionInvoices(): SaasSubscriptionInvoice
       id: 'sinv-01',
       invoiceNo: 'SAAS-2026-1201',
       tenantId: 'tenant-alobd',
-      tenantName: 'Alo Communications Limited',
+      tenantName: 'ALOBD Ltd',
       plan: 'NTTN Carrier Unlimited',
       billingPeriod: 'December 2026',
       baseAmountBdt: 120000,
@@ -157,8 +157,8 @@ export function createDefaultTenantOnboardingPlans(): TenantOnboardingPlan[] {
     {
       id: 'onb-01',
       tenantId: 'tenant-alobd',
-      tenantName: 'Alo Communications Limited',
-      customDomain: 'portal.alobd.net',
+      tenantName: 'ALOBD Ltd',
+      customDomain: 'portal.alobd.com',
       assignedEngineer: 'System Engineer Lead (SYS-01)',
       goLiveTargetDate: '2026-12-15',
       steps: [

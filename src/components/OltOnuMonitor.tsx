@@ -292,8 +292,9 @@ export const OltOnuMonitor: React.FC<OltOnuMonitorProps> = ({
     void pollOltOpticalTelemetry();
     if (!liveOltOpticalEnabled) return;
     const timer = window.setInterval(() => {
+      if (document.hidden) return;
       void pollOltOpticalTelemetry();
-    }, 4000);
+    }, 12000);
     return () => window.clearInterval(timer);
   }, [token, liveOltOpticalEnabled, pollOltOpticalTelemetry]);
 

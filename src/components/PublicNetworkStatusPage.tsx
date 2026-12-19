@@ -141,7 +141,7 @@ export const PublicNetworkStatusPage: React.FC<PublicNetworkStatusPageProps> = (
               <span>Public Zero-Login National ISP Status Portal</span>
             </div>
             <h1 className="mt-1 font-display text-2xl font-bold text-slate-100">
-              {statusData?.companyName || 'Alo Communications'} — Live Network Status
+              {statusData?.companyName || 'ALOBD Ltd'} — Live Network Status
             </h1>
             <p className="mt-1 text-xs text-slate-400">
               Real-time POP availability, major fiber cut transparency, and scheduled night-time splicing notices.

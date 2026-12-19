@@ -98,11 +98,14 @@ import {
   createDefaultInterviewStageConfigs,
 } from './server/recruitmentSeed.ts';
 import {
+  buildApprovalChainForSubmitter,
   calculateModulesMonthlyFee,
   CORE_MODULE_PRICING_BDT,
   createDefaultTenantLicensingProfile,
   createSeedStaffErpState,
   DEFAULT_APPROVAL_CHAIN,
+  resolveSubmitterTierFromAuth,
+  type ErpSubmitterTier,
 } from './server/staffErpSeed.ts';
 import {
   buildJunosRollbackScript,
@@ -262,6 +265,7 @@ import {
   edgeCacheMiddleware,
   getEdgeSecurityOverview,
   loadEdgeSecurityConfig,
+  maintenanceLockdownMiddleware,
   purgeEdgeCache,
   saveEdgeSecurityConfig,
   securityHeadersMiddleware,
@@ -269,6 +273,31 @@ import {
   wafAndBotProtectionMiddleware,
   warmPublicEdgeCache,
 } from './server/edgeCacheAndWaf.ts';
+import {
+  checkAccountLockout,
+  clearAccountLoginFailures,
+  computeSecurityScore,
+  createScopedApiKey,
+  getSecurityPolicy,
+  isSessionTokenRevoked,
+  listCustomRoles,
+  listLockedAccounts,
+  loadSecurityGovernanceStore,
+  MASTER_OWNER_PERMISSION_CATALOG,
+  panicRevokeAllNonOwnerSessions,
+  recordAccountLoginFailure,
+  registerIssuedSession,
+  RESELLER_PERMISSION_CATALOG,
+  revokeScopedApiKey,
+  revokeTrackedSession,
+  saveSecurityGovernanceStore,
+  unlockAccountByKey,
+  updateSecurityPolicy,
+  validatePasswordAgainstPolicy,
+  type CustomPanelRole,
+  type MasterOwnerAllowedTab,
+  type RolePanelScope,
+} from './server/securityGovernanceStore.ts';
 import {
   getPortalInfraSnapshot,
   upsertPortalInfraSnapshot,
@@ -435,6 +464,8 @@ import type {
   PopBulkActionLog,
   PopFinancialSummary,
   PopPowerTelemetry,
+  RoleFeatureOverride,
+  RoleFeatureOverridesMap,
   StaffAccount,
   StaffAttendancePayroll,
   StaffPermission,
@@ -487,6 +518,7 @@ import type {
   ApprovalChainStepConfig,
   ErpApprovalRequest,
   ErpAttendanceRecord,
+  ErpCashBookEntry,
   ErpDailyWorkLog,
   ErpDisbursementChannel,
   ErpEmployeeLedgerEntry,
@@ -514,6 +546,11 @@ import type {
   PortalSecretFieldStatus,
   PortalSecretsStatusSnapshot,
   PortalSecretsVault,
+  PopDailyTrackPoint,
+  PopFiberNode,
+  PopFiberNodeKind,
+  PopFiberRoute,
+  PopFiberRouteKind,
   SslCommerzSession,
   TenantCoreModuleKey,
   TenantLicensingProfile,
@@ -537,6 +574,8 @@ function resolvePortalPath(role: PortalRole): string {
       return '/head';
     case 'admin':
       return '/system-engr';
+    case 'accounts':
+      return '/accounts';
     case 'noc':
       return '/noc';
     case 'engineer':
@@ -559,6 +598,55 @@ function hasStaffPermission(session: SessionPayload, perm: StaffPermission): boo
     return true;
   }
   return Array.isArray(session.permissions) && session.permissions.includes(perm);
+}
+
+const MANAGEABLE_OVERRIDE_ROLES: PortalRole[] = [
+  'admin',
+  'accounts',
+  'noc',
+  'engineer',
+  'marketing',
+  'callcenter',
+  'reseller',
+  'client',
+];
+
+function getRoleFeatureOverride(db: IspDatabase, role: string): RoleFeatureOverride | undefined {
+  if (!MANAGEABLE_OVERRIDE_ROLES.includes(role as PortalRole)) return undefined;
+  return db.roleFeatureOverrides?.[role as PortalRole];
+}
+
+function mergeRolePermissions(
+  db: IspDatabase,
+  role: string,
+  basePerms: StaffPermission[]
+): StaffPermission[] {
+  const ovr = getRoleFeatureOverride(db, role);
+  if (!ovr || !Array.isArray(ovr.addedPermissions) || ovr.addedPermissions.length === 0) {
+    return basePerms;
+  }
+  const merged = new Set<StaffPermission>(basePerms);
+  for (const p of ovr.addedPermissions) {
+    if (ALL_STAFF_PERMISSIONS.includes(p)) merged.add(p);
+  }
+  return Array.from(merged);
+}
+
+function sanitizeNavKeyList(raw: unknown): string[] {
+  if (!Array.isArray(raw)) return [];
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const entry of raw) {
+    if (typeof entry !== 'string') continue;
+    const key = entry.trim().toLowerCase();
+    if (!/^[a-z0-9-]{2,48}$/.test(key)) continue;
+    if (!seen.has(key)) {
+      seen.add(key);
+      out.push(key);
+      if (out.length >= 120) break;
+    }
+  }
+  return out;
 }
 
 function recordAuditLog(
@@ -661,10 +749,18 @@ function requireMasterOwnerRoles(allowedRoles: VendorTeamRole[]) {
     }
     const effectiveRole: VendorTeamRole = session.ownerTeamRole || 'super-owner';
     if (effectiveRole !== 'super-owner' && !allowedRoles.includes(effectiveRole)) {
-      res.status(403).json({
-        error: `Access denied: ${effectiveRole.toUpperCase()} role is not permitted for this Master Owner module.`,
-      });
-      return;
+      const allowedTabs = session.allowedMasterTabs || [];
+      const reqPath = req.path || '';
+      const tabAllow =
+        (reqPath.includes('/edge-security') && allowedTabs.includes('edge-shield')) ||
+        (reqPath.includes('/iig-cms') && allowedTabs.includes('iig-control')) ||
+        (reqPath.includes('/security-governance') && allowedTabs.includes('security-governance'));
+      if (!tabAllow) {
+        res.status(403).json({
+          error: `Access denied: ${effectiveRole.toUpperCase()} role is not permitted for this Master Owner module.`,
+        });
+        return;
+      }
     }
     req.session = session;
     next();
@@ -1027,8 +1123,41 @@ async function startServer() {
     })
   );
   app.use(wafAndBotProtectionMiddleware);
+  app.use(maintenanceLockdownMiddleware);
   app.use(edgeCacheMiddleware);
   loadEdgeSecurityConfig();
+  loadSecurityGovernanceStore();
+
+  function getClientIpFromReq(req: Request): string {
+    const cf = req.headers['cf-connecting-ip'];
+    if (typeof cf === 'string' && cf.trim()) return cf.trim().replace(/^::ffff:/, '');
+    const xff = req.headers['x-forwarded-for'];
+    if (typeof xff === 'string' && xff.trim()) return xff.split(',')[0].trim().replace(/^::ffff:/, '');
+    return String(req.ip || req.socket?.remoteAddress || 'unknown').replace(/^::ffff:/, '');
+  }
+
+  function issueTrackedSessionToken(
+    req: Request,
+    payload: Omit<SessionPayload, 'exp'>,
+    panelScope: RolePanelScope,
+    roleLabel: string
+  ): string {
+    const policy = getSecurityPolicy();
+    const jti = payload.jti || `ses-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
+    const token = signSessionToken({ ...payload, jti, sessionEpoch: policy.globalSessionEpoch }, policy.sessionTtlHours);
+    registerIssuedSession({
+      jti,
+      actorId: payload.actorId,
+      actorName: payload.actorName,
+      employeeCode: payload.employeeCode || payload.ownerUsername || payload.userId || payload.role.toUpperCase(),
+      panelScope,
+      roleLabel,
+      ip: getClientIpFromReq(req),
+      userAgent: String(req.headers['user-agent'] || ''),
+      ttlHours: policy.sessionTtlHours,
+    });
+    return token;
+  }
 
   // Ensure DB is initialized on boot
   loadDatabase();
@@ -1092,6 +1221,14 @@ async function startServer() {
     }
 
     const lowerId = rawUserId.toLowerCase();
+    const clientIp = getClientIpFromReq(req);
+    const lockStatus = checkAccountLockout('head', lowerId);
+    if (lockStatus.locked) {
+      res.status(423).json({
+        error: `Account temporarily locked after repeated failed logins. Retry in ${lockStatus.remainingSec}s or ask Master Owner to unlock.`,
+      });
+      return;
+    }
 
     // 1. Head of Operations Master Login (HEAD-01 / head / master)
     if (lowerId === 'head-01' || lowerId === 'head' || lowerId === 'master' || lowerId === 'head_ops') {
@@ -1105,7 +1242,12 @@ async function startServer() {
         valid = verifySecret(password, db.systemMasterHash);
       }
       if (!valid) {
-        res.status(401).json({ error: 'Invalid Head of Operations master passcode.' });
+        const fail = recordAccountLoginFailure('head', lowerId, clientIp);
+        res.status(401).json({
+          error: fail.lockedNow
+            ? `Too many failed attempts. Account locked for ${Math.ceil(fail.remainingSec / 60)} min.`
+            : 'Invalid Head of Operations master passcode.',
+        });
         return;
       }
       if (db.twoFactorEnabled && db.twoFactorSecret) {
@@ -1114,10 +1256,12 @@ async function startServer() {
           return;
         }
         if (!verifyTotpCode(db.twoFactorSecret, totpCode)) {
+          recordAccountLoginFailure('head', lowerId, clientIp);
           res.status(401).json({ error: 'Invalid 2FA Authenticator code.', requires2fa: true });
           return;
         }
       }
+      clearAccountLoginFailures('head', lowerId);
       const payload = {
         role: 'system' as const,
         actorId: 'system-master',
@@ -1125,7 +1269,7 @@ async function startServer() {
         employeeCode: 'HEAD-01',
         permissions: [...ALL_STAFF_PERMISSIONS],
       };
-      const token = signSessionToken(payload);
+      const token = issueTrackedSessionToken(req, payload, 'head', 'Head of Operations');
       recordAuditLog(db, { ...payload, exp: Date.now() }, {
         category: 'Auth',
         action: 'Staff Login',
@@ -1167,7 +1311,7 @@ async function startServer() {
         employeeCode: isHeadDemo ? 'DEMO-HEAD' : 'DEMO-SYS',
         permissions: [...ALL_STAFF_PERMISSIONS],
       };
-      const demoToken = signSessionToken(demoPayload);
+      const demoToken = issueTrackedSessionToken(req, demoPayload, 'head', isHeadDemo ? 'Demo Head Ops' : 'Demo Sys Engr');
       res.json({
         token: demoToken,
         role: demoRole,
@@ -1195,11 +1339,24 @@ async function startServer() {
         return;
       }
       if (!verifySecret(password, staff.passwordHash)) {
-        res.status(401).json({ error: 'Invalid password for this User ID.' });
+        const fail = recordAccountLoginFailure('head', lowerId, clientIp);
+        res.status(401).json({
+          error: fail.lockedNow
+            ? `Account locked for ${Math.ceil(fail.remainingSec / 60)} min due to failed password attempts.`
+            : 'Invalid password for this User ID.',
+        });
         return;
       }
+      clearAccountLoginFailures('head', lowerId);
 
-      const perms =
+      // Ensure legacy persisted accounts-officer records route to dedicated /accounts portal
+      if (staff.staffTier === 'accounts-officer' && staff.role === 'admin') {
+        staff.role = 'accounts';
+        saveDatabase(db);
+      }
+
+      // Hydrate custom role permissions if assigned
+      let resolvedPerms =
         staff.role === 'system'
           ? [...ALL_STAFF_PERMISSIONS]
           : staff.permissions && staff.permissions.length > 0
@@ -1207,6 +1364,12 @@ async function startServer() {
             : staff.staffTier
               ? DEFAULT_PERMISSIONS_BY_TIER[staff.staffTier]
               : [];
+      if (staff.customRoleId) {
+        const matchedCustom = listCustomRoles('head').find((r) => r.id === staff.customRoleId);
+        if (matchedCustom && (!staff.permissions || staff.permissions.length === 0)) {
+          resolvedPerms = matchedCustom.permissions as StaffPermission[];
+        }
+      }
 
       const linkedClientUserId =
         staff.role === 'client'
@@ -1219,11 +1382,18 @@ async function startServer() {
         actorName: staff.fullName,
         employeeCode: staff.employeeCode,
         staffTier: staff.staffTier,
+        customRoleId: staff.customRoleId,
+        customRoleTitle: staff.customRoleTitle,
         userId: linkedClientUserId,
         marketingLevel: staff.role === 'marketing' ? staff.marketingLevel || 'officer' : undefined,
-        permissions: perms,
+        permissions: resolvedPerms,
       };
-      const token = signSessionToken(payload);
+      const token = issueTrackedSessionToken(
+        req,
+        payload,
+        staff.role === 'reseller' ? 'mac-reseller' : 'head',
+        staff.customRoleTitle || staff.staffTier || staff.role
+      );
       const redirectPath = resolvePortalPath(staff.role);
       recordAuditLog(db, { ...payload, exp: Date.now() }, {
         category: 'Auth',
@@ -1241,10 +1411,64 @@ async function startServer() {
         actorName: staff.fullName,
         employeeCode: staff.employeeCode,
         staffTier: staff.staffTier,
+        customRoleId: staff.customRoleId,
+        customRoleTitle: staff.customRoleTitle,
         userId: linkedClientUserId,
         marketingLevel: payload.marketingLevel,
-        permissions: perms,
+        permissions: resolvedPerms,
         redirectPath,
+      });
+      return;
+    }
+
+    // 2B. MAC Reseller Team / Sub-Account Login (scoped to parent reseller zone + custom role)
+    const lineman = (db.resellerLinemen || []).find((l) => l.username.toLowerCase() === lowerId);
+    if (lineman) {
+      if (!lineman.active) {
+        res.status(403).json({ error: `Reseller team account @${lineman.username} is suspended.` });
+        return;
+      }
+      if (!verifySecret(password, lineman.passwordHash)) {
+        const fail = recordAccountLoginFailure('mac-reseller', lowerId, clientIp);
+        res.status(401).json({
+          error: fail.lockedNow
+            ? `Account locked for ${Math.ceil(fail.remainingSec / 60)} min due to failed password attempts.`
+            : 'Invalid password for this Reseller team account.',
+        });
+        return;
+      }
+      clearAccountLoginFailures('mac-reseller', lowerId);
+      const mappedPerms: StaffPermission[] = [];
+      const rPerms = lineman.permissions || [];
+      if (rPerms.includes('view_subscribers') || rPerms.includes('collect_bill')) mappedPerms.push('view_billing');
+      if (rPerms.includes('provision_customer')) mappedPerms.push('create_customer');
+      if (rPerms.includes('reboot_onu')) mappedPerms.push('view_olt_dbm', 'reboot_onu', 'toggle_pppoe');
+      if (rPerms.includes('manage_tickets')) mappedPerms.push('manage_tickets');
+      const payload = {
+        role: 'reseller' as PortalRole,
+        actorId: lineman.resellerId,
+        actorName: `${lineman.fullName} (${lineman.customRoleTitle || 'Reseller Team'})`,
+        employeeCode: lineman.username.toUpperCase(),
+        customRoleId: lineman.customRoleId,
+        customRoleTitle: lineman.customRoleTitle || 'Reseller Team',
+        permissions: mappedPerms,
+      };
+      const token = issueTrackedSessionToken(
+        req,
+        payload,
+        'mac-reseller',
+        lineman.customRoleTitle || 'Reseller Team'
+      );
+      res.json({
+        token,
+        role: 'reseller',
+        actorId: lineman.resellerId,
+        actorName: payload.actorName,
+        employeeCode: payload.employeeCode,
+        customRoleId: lineman.customRoleId,
+        customRoleTitle: payload.customRoleTitle,
+        permissions: mappedPerms,
+        redirectPath: '/reseller',
       });
       return;
     }
@@ -1255,9 +1479,11 @@ async function startServer() {
     );
     if (subscriber) {
       if (!verifySecret(password, subscriber.pinHash)) {
+        recordAccountLoginFailure('head', lowerId, clientIp);
         res.status(401).json({ error: 'Invalid password/PIN for this Client User ID.' });
         return;
       }
+      clearAccountLoginFailures('head', lowerId);
       const payload = {
         role: 'client' as const,
         actorId: subscriber.id,
@@ -1266,7 +1492,7 @@ async function startServer() {
         userId: subscriber.userId,
         permissions: [] as StaffPermission[],
       };
-      const token = signSessionToken(payload);
+      const token = issueTrackedSessionToken(req, payload, 'head', 'Subscriber Client');
       recordAuditLog(db, { ...payload, exp: Date.now() }, {
         category: 'Auth',
         action: 'Client Login',
@@ -1289,6 +1515,13 @@ async function startServer() {
       return;
     }
 
+    const unknownFail = recordAccountLoginFailure('head', lowerId, clientIp);
+    if (unknownFail.lockedNow) {
+      res.status(423).json({
+        error: `Account temporarily locked after repeated failed logins. Retry in ${unknownFail.remainingSec}s.`,
+      });
+      return;
+    }
     res.status(401).json({ error: `No account found for User ID "${rawUserId}".` });
   });
 
@@ -1298,6 +1531,18 @@ async function startServer() {
     const identifier = typeof req.body?.identifier === 'string' ? req.body.identifier.trim() : '';
     const secret = typeof req.body?.secret === 'string' ? req.body.secret.trim() : '';
     const totpCode = typeof req.body?.totpCode === 'string' ? req.body.totpCode.trim() : '';
+    const clientIp = getClientIpFromReq(req);
+    const lockKeyId = portal === 'system' ? 'system-master' : identifier.toLowerCase();
+
+    if (lockKeyId) {
+      const lockStatus = checkAccountLockout('head', lockKeyId);
+      if (lockStatus.locked) {
+        res.status(423).json({
+          error: `Account temporarily locked after repeated failed logins. Retry in ${lockStatus.remainingSec}s or ask Master Owner to unlock.`,
+        });
+        return;
+      }
+    }
 
     if (portal === 'system') {
       const envPasscode = process.env.SYSTEM_MASTER_PASSCODE?.trim();
@@ -1310,7 +1555,12 @@ async function startServer() {
         valid = verifySecret(secret, db.systemMasterHash);
       }
       if (!valid) {
-        res.status(401).json({ error: 'Invalid System Master passcode.' });
+        const fail = recordAccountLoginFailure('head', 'system-master', clientIp);
+        res.status(401).json({
+          error: fail.lockedNow
+            ? `Too many failed attempts. Account locked for ${Math.ceil(fail.remainingSec / 60)} min.`
+            : 'Invalid System Master passcode.',
+        });
         return;
       }
       if (db.twoFactorEnabled && db.twoFactorSecret) {
@@ -1319,17 +1569,24 @@ async function startServer() {
           return;
         }
         if (!verifyTotpCode(db.twoFactorSecret, totpCode)) {
+          recordAccountLoginFailure('head', 'system-master', clientIp);
           res.status(401).json({ error: 'Invalid 2FA Authenticator code.', requires2fa: true });
           return;
         }
       }
-      const token = signSessionToken({
-        role: 'system',
-        actorId: 'system-master',
-        actorName: 'Head of Operations (Master)',
-        employeeCode: 'HEAD-01',
-        permissions: [...ALL_STAFF_PERMISSIONS],
-      });
+      clearAccountLoginFailures('head', 'system-master');
+      const token = issueTrackedSessionToken(
+        req,
+        {
+          role: 'system',
+          actorId: 'system-master',
+          actorName: 'Head of Operations (Master)',
+          employeeCode: 'HEAD-01',
+          permissions: [...ALL_STAFF_PERMISSIONS],
+        },
+        'head',
+        'Head of Operations'
+      );
       res.json({
         token,
         role: 'system',
@@ -1358,7 +1615,12 @@ async function startServer() {
             s.employeeCode?.toLowerCase() === identifier.toLowerCase())
       );
       if (!staff || !verifySecret(secret, staff.passwordHash)) {
-        res.status(401).json({ error: `Invalid or suspended ${portal} User ID or password.` });
+        const fail = recordAccountLoginFailure('head', lockKeyId || portal, clientIp);
+        res.status(401).json({
+          error: fail.lockedNow
+            ? `Account locked for ${Math.ceil(fail.remainingSec / 60)} min due to failed password attempts.`
+            : `Invalid or suspended ${portal} User ID or password.`,
+        });
         return;
       }
       if (portal === 'reseller' && staff.isStandaloneMicroIsp) {
@@ -1374,21 +1636,29 @@ async function startServer() {
           return;
         }
       }
+      clearAccountLoginFailures('head', lockKeyId);
       const perms =
         staff.permissions && staff.permissions.length > 0
           ? staff.permissions
           : staff.staffTier
             ? DEFAULT_PERMISSIONS_BY_TIER[staff.staffTier]
             : [];
-      const token = signSessionToken({
-        role: portal,
-        actorId: staff.id,
-        actorName: staff.fullName,
-        employeeCode: staff.employeeCode,
-        staffTier: staff.staffTier,
-        permissions: perms,
-        marketingLevel: portal === 'marketing' ? staff.marketingLevel || 'officer' : undefined,
-      });
+      const token = issueTrackedSessionToken(
+        req,
+        {
+          role: portal,
+          actorId: staff.id,
+          actorName: staff.fullName,
+          employeeCode: staff.employeeCode,
+          staffTier: staff.staffTier,
+          customRoleId: staff.customRoleId,
+          customRoleTitle: staff.customRoleTitle,
+          permissions: perms,
+          marketingLevel: portal === 'marketing' ? staff.marketingLevel || 'officer' : undefined,
+        },
+        portal === 'reseller' ? 'mac-reseller' : 'head',
+        staff.customRoleTitle || staff.staffTier || portal
+      );
       res.json({
         token,
         role: portal,
@@ -1396,6 +1666,8 @@ async function startServer() {
         actorName: staff.fullName,
         employeeCode: staff.employeeCode,
         staffTier: staff.staffTier,
+        customRoleId: staff.customRoleId,
+        customRoleTitle: staff.customRoleTitle,
         permissions: perms,
         marketingLevel: portal === 'marketing' ? staff.marketingLevel || 'officer' : undefined,
         redirectPath: resolvePortalPath(portal),
@@ -1406,15 +1678,23 @@ async function startServer() {
     if (portal === 'client') {
       const sub = db.subscribers.find((s) => s.userId.toUpperCase() === identifier.toUpperCase());
       if (!sub || !verifySecret(secret, sub.pinHash)) {
+        recordAccountLoginFailure('head', lockKeyId || 'client', clientIp);
         res.status(401).json({ error: 'Invalid Subscriber User ID or PIN.' });
         return;
       }
-      const token = signSessionToken({
-        role: 'client',
-        actorId: sub.id,
-        actorName: sub.fullName,
-        userId: sub.userId,
-      });
+      clearAccountLoginFailures('head', lockKeyId);
+      const token = issueTrackedSessionToken(
+        req,
+        {
+          role: 'client',
+          actorId: sub.id,
+          actorName: sub.fullName,
+          employeeCode: sub.userId,
+          userId: sub.userId,
+        },
+        'head',
+        'Subscriber Client'
+      );
       res.json({ token, role: 'client', actorName: sub.fullName, userId: sub.userId, redirectPath: '/client' });
       return;
     }
@@ -1700,7 +1980,7 @@ async function startServer() {
   });
 
   // --- AUTHENTICATED WORKSPACE SNAPSHOT ---
-  app.get('/api/workspace', requireAuth(['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller', 'marketing', 'client']), (req: AuthenticatedRequest, res) => {
+  app.get('/api/workspace', requireAuth(['system', 'admin', 'accounts', 'noc', 'engineer', 'callcenter', 'reseller', 'marketing', 'client']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     const session = req.session!;
 
@@ -1733,6 +2013,8 @@ async function startServer() {
         mediaAccess: clientMedia.mediaAccess,
         liveTvServer: clientTv.liveTvServer,
         liveTvChannels: clientTv.liveTvChannels,
+        myRoleFeatures: getRoleFeatureOverride(db, 'client'),
+        permissions: mergeRolePermissions(db, 'client', []),
         activeTenant: getActiveTenantBrand(db),
       });
       return;
@@ -1799,6 +2081,8 @@ async function startServer() {
         discoveredOnus: (db.discoveredOnus || []).filter(
           (d) => allowedOltIds.size === 0 || allowedOltIds.has(d.oltId)
         ),
+        myRoleFeatures: getRoleFeatureOverride(db, 'reseller'),
+        permissions: mergeRolePermissions(db, 'reseller', []),
         activeTenant: getActiveTenantBrand(db),
       });
       return;
@@ -1814,7 +2098,8 @@ async function startServer() {
         actorId: me?.id || session.actorId,
         employeeCode: me?.employeeCode || session.employeeCode,
         staffTier: me?.staffTier || session.staffTier,
-        permissions: me?.permissions || session.permissions || [],
+        permissions: mergeRolePermissions(db, 'marketing', me?.permissions || session.permissions || []),
+        myRoleFeatures: getRoleFeatureOverride(db, 'marketing'),
         marketingLevel: isLeader ? 'leader' : 'officer',
         ispProfile: db.ispProfile,
         packages: db.packages,
@@ -1894,7 +2179,9 @@ async function startServer() {
       actorId: session.actorId,
       employeeCode: session.employeeCode,
       staffTier: session.staffTier,
-      permissions: session.permissions || [],
+      permissions: mergeRolePermissions(db, session.role, session.permissions || []),
+      roleFeatureOverrides: session.role === 'system' ? (db.roleFeatureOverrides || {}) : undefined,
+      myRoleFeatures: getRoleFeatureOverride(db, session.role),
       assignedPopId: lockedPopId,
       assignedPopName: lockedPop ? `${lockedPop.code} · ${lockedPop.name}` : undefined,
       systemWalletBalance: session.role === 'system' ? db.systemWalletBalance : undefined,
@@ -1933,10 +2220,16 @@ async function startServer() {
       popPowerTelemetry: lockedPopId
         ? (db.popPowerTelemetry || []).filter((p) => p.popId === lockedPopId)
         : db.popPowerTelemetry || [],
-      mushakInvoices: session.role === 'system' || session.role === 'admin' ? db.mushakInvoices || [] : [],
-      upstreamCosts: session.role === 'system' || session.role === 'admin' ? db.upstreamCosts || [] : [],
+      mushakInvoices:
+        session.role === 'system' || session.role === 'admin' || session.role === 'accounts'
+          ? db.mushakInvoices || []
+          : [],
+      upstreamCosts:
+        session.role === 'system' || session.role === 'admin' || session.role === 'accounts'
+          ? db.upstreamCosts || []
+          : [],
       staffPayroll:
-        session.role === 'system' || session.role === 'admin'
+        session.role === 'system' || session.role === 'admin' || session.role === 'accounts'
           ? db.staffPayroll || []
           : (db.staffPayroll || []).filter((p) => p.staffId === session.actorId),
       tr069Routers: db.tr069Routers || [],
@@ -3135,14 +3428,17 @@ async function startServer() {
     res.json({ deleted: true });
   });
 
-  // --- MANUAL BILL ADJUSTMENT (ADMIN & SYSTEM) ---
-  app.post('/api/billing/adjust', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+  // --- MANUAL BILL ADJUSTMENT (ADMIN, ACCOUNTS & SYSTEM) ---
+  app.post('/api/billing/adjust', requireAuth(['system', 'admin', 'accounts']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const session = req.session!;
     const userId = String(req.body?.userId || '').trim().toUpperCase();
     const direction = req.body?.direction as 'credit' | 'debit' | 'override';
     const amount = Number(req.body?.amount);
     const reason = String(req.body?.reason || '').trim();
     const newBillingDate = typeof req.body?.nextBillingDate === 'string' ? req.body.nextBillingDate.trim() : '';
+    const requisitionRef = String(req.body?.requisitionRef || req.body?.approvalRef || '').trim();
 
     if (!userId || !['credit', 'debit', 'override'].includes(direction)) {
       res.status(400).json({ error: 'Valid User ID and adjustment direction are required.' });
@@ -3155,6 +3451,25 @@ async function startServer() {
     if (!reason) {
       res.status(400).json({ error: 'Adjustment reason is required for the audit ledger.' });
       return;
+    }
+
+    // High-value credits (>= 1000 BDT) or full bill overrides require Head (/head) or a Head-approved requisition ref
+    const requiresHeadApproval = direction === 'override' || (direction === 'credit' && amount >= 1000);
+    let matchedApprovalRef: string | undefined;
+    if (requiresHeadApproval && session.role !== 'system') {
+      const approvedReq = (db.staffErp?.approvalRequests || []).find(
+        (r) => r.overallStatus === 'Approved' && (r.refNo === requisitionRef || r.id === requisitionRef)
+      );
+      if (!approvedReq) {
+        res.status(403).json({
+          error:
+            direction === 'override'
+              ? 'Bill override requires Head approval or a Head-approved Requisition reference (requisitionRef).'
+              : `Credits of ৳1,000+ (requested ৳${amount}) require Head approval or a Head-approved Requisition reference (requisitionRef).`,
+        });
+        return;
+      }
+      matchedApprovalRef = approvedReq.refNo;
     }
 
     const sub = db.subscribers.find((s) => s.userId.toUpperCase() === userId);
@@ -3193,18 +3508,25 @@ async function startServer() {
       subscriberName: sub.fullName,
       amount,
       adjustmentDirection: direction,
-      reason,
-      performedBy: req.session!.actorName,
+      reason: matchedApprovalRef ? `${reason} [Ref: ${matchedApprovalRef}]` : reason,
+      performedBy: session.actorName,
       createdAt: new Date().toISOString(),
     };
     db.transactions.unshift(tx);
+    recordAuditLog(db, session, {
+      category: 'Billing',
+      action: `Manual Bill ${direction.toUpperCase()}`,
+      target: `${sub.fullName} (${sub.userId})`,
+      summary: `${session.actorName} applied ${direction} of ৳${amount} (${tx.reason})`,
+      popZone: sub.address,
+    });
     saveDatabase(db);
 
     res.json({ subscriber: sanitizeSubscriber(sub), transaction: tx });
   });
 
-  // --- BALANCE TRANSFER (SYSTEM & ADMIN) ---
-  app.post('/api/billing/transfer', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+  // --- BALANCE TRANSFER (SYSTEM, ADMIN & ACCOUNTS) ---
+  app.post('/api/billing/transfer', requireAuth(['system', 'admin', 'accounts']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     const fromType = req.body?.fromType as 'system' | 'staff';
     const fromId = String(req.body?.fromId || '');
@@ -3338,8 +3660,11 @@ async function startServer() {
   ];
 
   const resolveAllowedTiersForActor = (session: SessionPayload): StaffTier[] => {
-    if (session.role === 'system' || session.role === 'admin') {
+    if (session.role === 'system') {
       return ALL_ADMIN_TIERS;
+    }
+    if (session.role === 'admin') {
+      return ALL_ADMIN_TIERS.filter((t) => t !== 'head-ops');
     }
     if (session.role === 'marketing' && session.marketingLevel === 'leader') {
       return ['marketing-executive', 'mac-marketing', 'corporate-marketing'];
@@ -3376,7 +3701,7 @@ async function startServer() {
       case 'bill-collector':
         return { role: 'engineer', prefix: 'COL', allowedPerms: ['view_billing'] };
       case 'accounts-officer':
-        return { role: 'admin', prefix: 'ACC', allowedPerms: ['view_billing', 'toggle_pppoe'] };
+        return { role: 'accounts', prefix: 'ACC', allowedPerms: ['view_billing', 'toggle_pppoe', 'manage_tickets'] };
       case 'store-keeper':
         return { role: 'engineer', prefix: 'STR', allowedPerms: ['edit_splitter_map'] };
       case 'media-operator':
@@ -3393,8 +3718,11 @@ async function startServer() {
   };
 
   const canManageTargetStaff = (session: SessionPayload, target: StaffAccount): boolean => {
-    if (session.role === 'system' || session.role === 'admin') {
+    if (session.role === 'system') {
       return true;
+    }
+    if (session.role === 'admin') {
+      return target.role !== 'system' && target.staffTier !== 'head-ops';
     }
     const allowedTiers = resolveAllowedTiersForActor(session);
     const targetTier: StaffTier =
@@ -3830,12 +4158,40 @@ async function startServer() {
       return;
     }
 
-    // Determine requested tier (supports explicit staffTier OR role field across all 8 roles)
+    // Optional custom Head/ISP Role binding
+    const customRoleId = typeof req.body?.customRoleId === 'string' && req.body.customRoleId.trim()
+      ? req.body.customRoleId.trim()
+      : undefined;
+    const matchedCustomRole = customRoleId
+      ? listCustomRoles('head').find((r) => r.id === customRoleId)
+      : undefined;
+
+    // Determine requested tier (supports explicit staffTier, customRoleId, OR role field)
     let requestedTier = req.body?.staffTier as StaffTier | undefined;
+    if (!requestedTier && matchedCustomRole?.basePortalRole) {
+      const base = matchedCustomRole.basePortalRole;
+      requestedTier =
+        base === 'system'
+          ? 'head-ops'
+          : base === 'admin'
+            ? 'system-engineer'
+            : base === 'accounts'
+              ? 'accounts-officer'
+              : base === 'noc'
+                ? 'noc-operator'
+                : base === 'engineer'
+                  ? 'field-engineer'
+                  : base === 'callcenter'
+                    ? 'call-center'
+                    : base === 'marketing'
+                      ? 'marketing-executive'
+                      : 'reseller';
+    }
     if (!requestedTier) {
       const r = String(req.body?.role || '').trim();
       if (r === 'system' || r === 'head_ops') requestedTier = 'head-ops';
       else if (r === 'admin' || r === 'system_engr') requestedTier = 'system-engineer';
+      else if (r === 'accounts' || r === 'account') requestedTier = 'accounts-officer';
       else if (r === 'noc') requestedTier = 'noc-operator';
       else if (r === 'engineer') requestedTier = 'field-engineer';
       else if (r === 'callcenter' || r === 'call_center') requestedTier = 'call-center';
@@ -3846,9 +4202,15 @@ async function startServer() {
       }
     }
 
+    if (matchedCustomRole?.basePortalRole === 'system' && session.role !== 'system') {
+      res.status(403).json({
+        error: 'Role Assignment Restricted: Only Head of Operations (/head) can assign a Head-level custom role.',
+      });
+      return;
+    }
     if (!requestedTier || !allowedTiers.includes(requestedTier)) {
       res.status(403).json({
-        error: 'Role Assignment Restricted: Only Head of Operations and System Engineers can assign this role.',
+        error: 'Role Assignment Restricted: Only Head of Operations (/head) can assign Head-level roles, and your role cannot assign this tier.',
       });
       return;
     }
@@ -3859,10 +4221,11 @@ async function startServer() {
     const rawCode = String(req.body?.employeeCode || '').trim().toUpperCase();
     const rawUsername = String(req.body?.username || '').trim().toLowerCase();
 
+    const codePrefix = matchedCustomRole?.roleCode?.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 10) || meta.prefix;
     // Auto-generate next sequential employee code if omitted
     const nextSeq =
-      db.staff.filter((s) => s.employeeCode?.startsWith(`${meta.prefix}-`)).length + 1;
-    const employeeCode = rawCode || `${meta.prefix}-${String(nextSeq).padStart(2, '0')}`;
+      db.staff.filter((s) => s.employeeCode?.startsWith(`${codePrefix}-`)).length + 1;
+    const employeeCode = rawCode || `${codePrefix}-${String(nextSeq).padStart(2, '0')}`;
     const username =
       rawUsername ||
       employeeCode.toLowerCase().replace(/[^a-z0-9_]/g, '_');
@@ -3871,8 +4234,9 @@ async function startServer() {
     const phone = String(req.body?.phone || '').trim();
     const commissionPct = req.body?.commissionPct !== undefined ? Number(req.body.commissionPct) : undefined;
 
-    if (!fullName || password.length < 4 || employeeCode.length < 2) {
-      res.status(400).json({ error: 'Employee User ID, full name, and password (min 4 chars) are required.' });
+    const pwPolicyErr = validatePasswordAgainstPolicy(password);
+    if (!fullName || employeeCode.length < 2 || pwPolicyErr) {
+      res.status(400).json({ error: pwPolicyErr || 'Employee User ID, full name, and valid password are required.' });
       return;
     }
     if (
@@ -3886,7 +4250,9 @@ async function startServer() {
       return;
     }
 
-    const rawPerms: unknown[] = Array.isArray(req.body?.permissions) ? req.body.permissions : [];
+    const rawPerms: unknown[] = Array.isArray(req.body?.permissions)
+      ? req.body.permissions
+      : matchedCustomRole?.permissions || [];
     const sanitizedPerms = rawPerms.filter(
       (p): p is StaffPermission => typeof p === 'string' && meta.allowedPerms.includes(p as StaffPermission)
     );
@@ -3962,6 +4328,8 @@ async function startServer() {
       fullName,
       role: meta.role,
       staffTier: requestedTier,
+      customRoleId: matchedCustomRole?.id,
+      customRoleTitle: matchedCustomRole?.title,
       marketingLevel: meta.marketingLevel,
       subscriberUserId:
         meta.role === 'client'
@@ -4028,7 +4396,7 @@ async function startServer() {
       category: 'Staff RBAC',
       action: 'Created Staff Account',
       target: `${staffMember.fullName} (ID: ${staffMember.employeeCode})`,
-      summary: `${session.actorName} (ID: ${session.employeeCode || 'HEAD-01'}) created ${requestedTier} account '${staffMember.fullName}' (ID: ${staffMember.employeeCode})`,
+      summary: `${session.actorName} (ID: ${session.employeeCode || 'HEAD-01'}) created ${matchedCustomRole?.title || requestedTier} account '${staffMember.fullName}' (ID: ${staffMember.employeeCode})`,
       popZone: staffMember.zone,
     });
     saveDatabase(db);
@@ -4048,8 +4416,9 @@ async function startServer() {
       return;
     }
     const password = String(req.body?.password || '').trim();
-    if (password.length < 4) {
-      res.status(400).json({ error: 'Password must be at least 4 characters.' });
+    const pwErr = validatePasswordAgainstPolicy(password);
+    if (pwErr) {
+      res.status(400).json({ error: pwErr });
       return;
     }
     staffMember.passwordHash = hashSecret(password);
@@ -4116,6 +4485,12 @@ async function startServer() {
     ) {
       const nextTier = req.body.staffTier as StaffTier;
       const nextMeta = tierToRoleMeta(nextTier);
+      if ((nextTier === 'head-ops' || nextMeta.role === 'system') && session.role !== 'system') {
+        res.status(403).json({
+          error: 'Role Escalation Blocked: Only Head of Operations (/head) can promote an account to Head.',
+        });
+        return;
+      }
       staffMember.staffTier = nextTier;
       staffMember.role = nextMeta.role;
       staffMember.marketingLevel = nextMeta.marketingLevel;
@@ -4124,6 +4499,28 @@ async function startServer() {
           String(req.body?.subscriberUserId || staffMember.subscriberUserId || db.subscribers[0]?.userId || 'FC-1001')
             .trim()
             .toUpperCase();
+      }
+    }
+    if ((session.role === 'system' || session.role === 'admin') && req.body?.customRoleId !== undefined) {
+      const nextCustomId = String(req.body.customRoleId || '').trim();
+      if (!nextCustomId) {
+        staffMember.customRoleId = undefined;
+        staffMember.customRoleTitle = undefined;
+      } else {
+        const foundRole = listCustomRoles('head').find((r) => r.id === nextCustomId);
+        if (foundRole) {
+          if (foundRole.basePortalRole === 'system' && session.role !== 'system') {
+            res.status(403).json({
+              error: 'Role Escalation Blocked: Only Head of Operations (/head) can assign a Head-level custom role.',
+            });
+            return;
+          }
+          staffMember.customRoleId = foundRole.id;
+          staffMember.customRoleTitle = foundRole.title;
+          if (foundRole.basePortalRole) {
+            staffMember.role = foundRole.basePortalRole;
+          }
+        }
       }
     }
     if (Array.isArray(req.body?.permissions)) {
@@ -4220,7 +4617,24 @@ async function startServer() {
         if (cleanSender) staffMember.smsSenderId = cleanSender;
       }
       if (req.body?.walletBalance !== undefined && Number.isFinite(Number(req.body.walletBalance))) {
-        staffMember.walletBalance = Number(Number(req.body.walletBalance).toFixed(2));
+        const nextWallet = Number(Number(req.body.walletBalance).toFixed(2));
+        if (nextWallet !== staffMember.walletBalance) {
+          if (session.role !== 'system') {
+            res.status(403).json({
+              error: 'Direct staff wallet edits are locked. Use a verified Transfer / Top-Up chain or Head of Operations (/head).',
+            });
+            return;
+          }
+          const prevWallet = staffMember.walletBalance;
+          staffMember.walletBalance = nextWallet;
+          recordAuditLog(db, session, {
+            category: 'Billing',
+            action: 'Direct Wallet Balance Edit (Head)',
+            target: `${staffMember.fullName} (ID: ${staffMember.employeeCode})`,
+            summary: `${session.actorName} adjusted walletBalance from ৳${prevWallet} to ৳${nextWallet} for ${staffMember.employeeCode}`,
+            popZone: staffMember.zone,
+          });
+        }
       }
     }
     recordAuditLog(db, session, {
@@ -4261,12 +4675,30 @@ async function startServer() {
     res.json({ logs: logs.slice(0, 250), total: logs.length });
   });
 
-  // Super Admin ONLY (Head of Operations & System Engineer) portal switcher
-  app.post('/api/auth/switch-portal', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+  // Head of Operations ONLY (/head, role === 'system') portal switcher
+  app.post('/api/auth/switch-portal', requireAuth(['system']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     const targetRole = req.body?.portal as PortalRole;
     const targetUserId = typeof req.body?.userId === 'string' ? req.body.userId.trim().toUpperCase() : '';
     const caller = req.session!;
+
+    if (caller.role !== 'system') {
+      res.status(403).json({
+        error: 'Access denied: Only Head of Operations (/head) can view all roles or enter other portals.',
+      });
+      return;
+    }
+
+    if (targetRole !== 'system') {
+      recordAuditLog(db, caller, {
+        category: 'Staff RBAC',
+        action: 'Head Portal Switch',
+        target: targetUserId ? `${targetRole}:${targetUserId}` : targetRole,
+        summary: `${caller.actorName} switched view into /${targetRole}${targetUserId ? ` (${targetUserId})` : ''}.`,
+        popZone: 'Headquarters',
+      });
+      saveDatabase(db);
+    }
 
     if (targetRole === 'system') {
       const token = signSessionToken({
@@ -4289,6 +4721,7 @@ async function startServer() {
     }
     if (
       targetRole === 'admin' ||
+      targetRole === 'accounts' ||
       targetRole === 'noc' ||
       targetRole === 'engineer' ||
       targetRole === 'callcenter' ||
@@ -4296,7 +4729,6 @@ async function startServer() {
       targetRole === 'marketing'
     ) {
       const staff =
-        (caller.role === targetRole ? db.staff.find((s) => s.id === caller.actorId) : undefined) ||
         (targetRole === 'marketing'
           ? db.staff.find((s) => s.role === 'marketing' && s.marketingLevel === 'leader' && s.active)
           : undefined) ||
@@ -4354,7 +4786,7 @@ async function startServer() {
   });
 
   // --- AUTH SELF-SERVICE PASSWORD & 2FA AUTHENTICATOR ---
-  app.post('/api/auth/change-password', requireAuth(['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller', 'marketing', 'client']), (req: AuthenticatedRequest, res) => {
+  app.post('/api/auth/change-password', requireAuth(['system', 'admin', 'accounts', 'noc', 'engineer', 'callcenter', 'reseller', 'marketing', 'client']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     const session = req.session!;
     const currentPassword = String(req.body?.currentPassword || '').trim();
@@ -4409,7 +4841,7 @@ async function startServer() {
       db.twoFactorSecret = generateBase32Secret(20);
       saveDatabase(db);
     }
-    const issuer = db.ispProfile?.companyName || 'Alo Communications Limited';
+    const issuer = db.ispProfile?.companyName || 'ALOBD Ltd';
     const accountLabel = 'NOC-Master-Suite';
     const otpauthUri = `otpauth://totp/${encodeURIComponent(issuer)}:${encodeURIComponent(accountLabel)}?secret=${db.twoFactorSecret}&issuer=${encodeURIComponent(issuer)}&digits=6&period=30`;
     res.json({
@@ -4431,7 +4863,7 @@ async function startServer() {
       db.twoFactorEnabled = false;
       db.twoFactorUpdatedAt = new Date().toISOString();
       saveDatabase(db);
-      const issuer = db.ispProfile?.companyName || 'Alo Communications Limited';
+      const issuer = db.ispProfile?.companyName || 'ALOBD Ltd';
       const otpauthUri = `otpauth://totp/${encodeURIComponent(issuer)}:NOC-Master-Suite?secret=${db.twoFactorSecret}&issuer=${encodeURIComponent(issuer)}&digits=6&period=30`;
       res.json({
         enabled: false,
@@ -5403,8 +5835,25 @@ async function startServer() {
     const phone = String(req.body?.phone || '').trim().slice(0, 24);
     const area = String(req.body?.area || me.zone).trim().slice(0, 100);
     const password = String(req.body?.password || '').trim();
-    if (!fullName || !username || !phone || password.length < 4) {
-      res.status(400).json({ error: 'Full name, username, phone, and password (min 4 chars) are required.' });
+    const customRoleId = typeof req.body?.customRoleId === 'string' && req.body.customRoleId.trim()
+      ? req.body.customRoleId.trim()
+      : undefined;
+    const matchedRole = customRoleId
+      ? listCustomRoles('mac-reseller', me.id).find((r) => r.id === customRoleId)
+      : undefined;
+    const customRoleTitle =
+      matchedRole?.title ||
+      (typeof req.body?.customRoleTitle === 'string' && req.body.customRoleTitle.trim()
+        ? req.body.customRoleTitle.trim().slice(0, 64)
+        : 'Field Lineman');
+    const validResellerPerms = new Set(RESELLER_PERMISSION_CATALOG.map((p) => p.key));
+    const requestedPerms = Array.isArray(req.body?.permissions)
+      ? (req.body.permissions as unknown[]).filter((p): p is string => typeof p === 'string' && validResellerPerms.has(p))
+      : matchedRole?.permissions || ['view_subscribers', 'manage_tickets'];
+
+    const pwErr = validatePasswordAgainstPolicy(password);
+    if (!fullName || !username || !phone || pwErr) {
+      res.status(400).json({ error: pwErr || 'Full name, username, phone, and valid password are required.' });
       return;
     }
     db.resellerLinemen = db.resellerLinemen || [];
@@ -5419,6 +5868,9 @@ async function startServer() {
       username,
       phone,
       area,
+      customRoleId: matchedRole?.id || customRoleId,
+      customRoleTitle,
+      permissions: requestedPerms,
       active: true,
       passwordHash: hashSecret(password),
       createdAt: new Date().toISOString(),
@@ -5426,11 +5878,39 @@ async function startServer() {
     db.resellerLinemen.unshift(lineman);
     recordAuditLog(db, session, {
       category: 'Staff RBAC',
-      action: 'Created Reseller Lineman Sub-Account',
+      action: 'Created Reseller Team Sub-Account',
       target: `${lineman.fullName} (@${lineman.username})`,
-      summary: `${me.fullName} created local lineman sub-account @${lineman.username} for ${lineman.area}`,
+      summary: `${me.fullName} created reseller team @${lineman.username} [${customRoleTitle}] for ${lineman.area}`,
       popZone: me.zone,
     });
+    saveDatabase(db);
+    res.json(sanitizeLineman(lineman));
+  });
+
+  app.patch('/api/reseller/linemen/:id/role', requireAuth(['reseller']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const session = req.session!;
+    db.resellerLinemen = db.resellerLinemen || [];
+    const lineman = db.resellerLinemen.find((l) => l.id === req.params.id && l.resellerId === session.actorId);
+    if (!lineman) {
+      res.status(404).json({ error: 'Reseller team account not found.' });
+      return;
+    }
+    const customRoleId = typeof req.body?.customRoleId === 'string' ? req.body.customRoleId.trim() : '';
+    const matchedRole = customRoleId ? listCustomRoles('mac-reseller', session.actorId).find((r) => r.id === customRoleId) : undefined;
+    const validResellerPerms = new Set(RESELLER_PERMISSION_CATALOG.map((p) => p.key));
+    if (matchedRole) {
+      lineman.customRoleId = matchedRole.id;
+      lineman.customRoleTitle = matchedRole.title;
+      lineman.permissions = [...matchedRole.permissions];
+    } else if (Array.isArray(req.body?.permissions)) {
+      lineman.permissions = (req.body.permissions as unknown[]).filter(
+        (p): p is string => typeof p === 'string' && validResellerPerms.has(p)
+      );
+      if (typeof req.body?.customRoleTitle === 'string' && req.body.customRoleTitle.trim()) {
+        lineman.customRoleTitle = req.body.customRoleTitle.trim().slice(0, 64);
+      }
+    }
     saveDatabase(db);
     res.json(sanitizeLineman(lineman));
   });
@@ -6403,7 +6883,7 @@ async function startServer() {
     res.json(item);
   });
 
-  app.post('/api/reseller/topup-requests/:id/decision', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+  app.post('/api/reseller/topup-requests/:id/decision', requireAuth(['system', 'admin', 'accounts']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     const session = req.session!;
     const reqItem = (db.resellerTopUpRequests || []).find((r) => r.id === req.params.id);
@@ -6411,14 +6891,53 @@ async function startServer() {
       res.status(404).json({ error: 'Top-up request not found.' });
       return;
     }
-    if (reqItem.status !== 'Pending') {
+    if (reqItem.status === 'Approved' || reqItem.status === 'Rejected') {
       res.status(409).json({ error: `Request already ${reqItem.status}.` });
       return;
     }
-    const decision = req.body?.decision === 'reject' ? 'Rejected' : 'Approved';
+
+    const rawDecision = String(req.body?.decision || '').trim().toLowerCase();
+    const nowIso = new Date().toISOString();
+
+    if (rawDecision === 'verify') {
+      if (session.role !== 'accounts' && session.role !== 'system') {
+        res.status(403).json({
+          error: 'Only Account Team (/accounts) or Head (/head) can verify reseller TrxID receipts.',
+        });
+        return;
+      }
+      reqItem.status = 'Verified by Accounts';
+      reqItem.accountsVerifiedBy = session.actorName;
+      reqItem.accountsVerifiedAt = nowIso;
+      recordAuditLog(db, session, {
+        category: 'Billing',
+        action: 'Verified Reseller Top-Up TrxID',
+        target: `${reqItem.resellerName} (${reqItem.trxId})`,
+        summary: `${session.actorName} verified ৳${reqItem.amount} ${reqItem.gateway} receipt for ${reqItem.resellerName}`,
+      });
+      saveDatabase(db);
+      res.json({ request: reqItem });
+      return;
+    }
+
+    const decision = rawDecision === 'reject' ? 'Rejected' : 'Approved';
+    if (decision === 'Approved') {
+      // Must be verified by Account Team before crediting wallet (unless Head executes override)
+      if (!reqItem.accountsVerifiedAt && session.role !== 'system') {
+        res.status(403).json({
+          error: 'Account Team TrxID verification required before approving reseller top-up.',
+        });
+        return;
+      }
+      if (!reqItem.accountsVerifiedAt && session.role === 'system') {
+        reqItem.accountsVerifiedBy = `${session.actorName} (Head Override)`;
+        reqItem.accountsVerifiedAt = nowIso;
+      }
+    }
+
     reqItem.status = decision;
     reqItem.reviewedBy = session.actorName;
-    reqItem.reviewedAt = new Date().toISOString();
+    reqItem.reviewedAt = nowIso;
 
     if (decision === 'Approved') {
       const reseller = db.staff.find((s) => s.id === reqItem.resellerId);
@@ -6434,9 +6953,15 @@ async function startServer() {
         subscriberName: reqItem.resellerName,
         amount: reqItem.amount,
         receiverWallet: reqItem.resellerName,
-        reason: `Approved Reseller Top-Up (${reqItem.gateway})`,
+        reason: `Approved Reseller Top-Up (${reqItem.gateway}, Verified by ${reqItem.accountsVerifiedBy || session.actorName})`,
         performedBy: session.actorName,
-        createdAt: new Date().toISOString(),
+        createdAt: nowIso,
+      });
+      recordAuditLog(db, session, {
+        category: 'Billing',
+        action: 'Approved Reseller Top-Up Wallet Credit',
+        target: `${reqItem.resellerName} (${reqItem.trxId})`,
+        summary: `${session.actorName} credited ৳${reqItem.amount} to ${reqItem.resellerName} after verification by ${reqItem.accountsVerifiedBy}`,
       });
     }
     saveDatabase(db);
@@ -6444,15 +6969,31 @@ async function startServer() {
   });
 
   // --- FIBER CORE & HARDWARE INVENTORY TRACKER + ENGINEER STOCK LEDGER ---
-  app.post('/api/inventory/items', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+  app.post('/api/inventory/items', requireAuth(['system', 'admin', 'engineer']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     const session = req.session!;
+    if (session.role === 'engineer' && session.staffTier !== 'store-keeper') {
+      res.status(403).json({
+        error: 'Only Store Keeper, Admin, or Head can add new warehouse stock batches.',
+      });
+      return;
+    }
     const name = String(req.body?.name || '').trim();
     const totalStock = Number(req.body?.totalStock);
     if (!name || !Number.isFinite(totalStock) || totalStock < 1) {
       res.status(400).json({ error: 'Item name and positive quantity are required.' });
       return;
     }
+    const unitCostBdt = Math.max(0, Number(req.body?.unitCostBdt) || 0);
+    const batchCostBdt = Math.round(totalStock * unitCostBdt);
+    const requisitionRef = String(req.body?.requisitionRef || req.body?.poRef || '').trim().slice(0, 60);
+    if (batchCostBdt >= 10000 && session.role !== 'system' && !requisitionRef) {
+      res.status(409).json({
+        error: `Stock batches worth ৳10,000+ (total ৳${batchCostBdt.toLocaleString()}) require a PO / Requisition reference (requisitionRef).`,
+      });
+      return;
+    }
+
     const staff = db.staff.find((s) => s.id === req.body?.assignedToStaffId);
     const allowedCats: InventoryItem['category'][] = [
       'ONU',
@@ -6479,7 +7020,8 @@ async function startServer() {
       minThreshold: Number.isFinite(Number(req.body?.minThreshold)) ? Math.max(1, Number(req.body.minThreshold)) : undefined,
       assignedToStaffId: staff?.id,
       assignedToName: staff?.fullName,
-      unitCostBdt: Math.max(0, Number(req.body?.unitCostBdt) || 0),
+      unitCostBdt,
+      requisitionRef: requisitionRef || undefined,
       updatedAt: nowIso,
     };
     db.inventoryItems = [item, ...(db.inventoryItems || [])];
@@ -6493,7 +7035,8 @@ async function startServer() {
       action: 'Restock',
       engineerName: staff?.fullName || session.actorName,
       referenceType: 'Warehouse',
-      notes: `Added new stock batch (${totalStock} ${item.unit})${item.drumCode ? ` · Drum ${item.drumCode}` : ''}`,
+      referenceId: requisitionRef || undefined,
+      notes: `Added new stock batch (${totalStock} ${item.unit})${item.drumCode ? ` · Drum ${item.drumCode}` : ''}${requisitionRef ? ` · PO/Req ${requisitionRef}` : ''}`,
       createdAt: nowIso,
     };
     db.stockLedger = [ledgerEntry, ...(db.stockLedger || [])].slice(0, 200);
@@ -6543,7 +7086,7 @@ async function startServer() {
     const itemId = String(req.body?.itemId || '').trim();
     const qty = Number(req.body?.qty);
     const splitterId = String(req.body?.splitterId || '').trim();
-    const notes = String(req.body?.notes || '').trim() || 'Field deployment usage';
+    const rawNotes = String(req.body?.notes || '').trim();
     const referenceId = String(req.body?.referenceId || '').trim() || undefined;
     const engineerId = String(req.body?.engineerId || '').trim();
     const assignedStaff = engineerId ? db.staff.find((s) => s.id === engineerId) : undefined;
@@ -6562,6 +7105,17 @@ async function startServer() {
       res.status(400).json({ error: 'Quantity used must be greater than zero.' });
       return;
     }
+    if (!referenceId && rawNotes.length < 5) {
+      res.status(400).json({
+        error: 'A reference ID (ticket/requisition/order) or a descriptive note (5+ chars) is required for stock consumption.',
+      });
+      return;
+    }
+    const notes = rawNotes
+      ? rawNotes.includes(session.actorName)
+        ? rawNotes
+        : `${rawNotes} [Recorded by: ${session.actorName}]`
+      : `Field deployment usage [Recorded by: ${session.actorName}]`;
     const item = (db.inventoryItems || []).find((i) => i.id === itemId);
     if (!item) {
       res.status(404).json({ error: 'Inventory item not found.' });
@@ -7266,7 +7820,7 @@ async function startServer() {
     res.json({
       needsOwnerSetup: !envConfigured && !db.masterOwnerHash,
       envConfigured,
-      vendorCompany: db.saasVendor?.vendorCompany || 'FiberCore Enterprise Technologies Ltd.',
+      vendorCompany: db.saasVendor?.vendorCompany || 'ALOBD Ltd',
     });
   });
 
@@ -7304,6 +7858,14 @@ async function startServer() {
 
   app.post('/api/master-owner/auth/login', (req, res) => {
     const db = loadDatabase();
+    const clientIp = getClientIpFromReq(req);
+    const lock = checkAccountLockout('master-owner', 'master-owner');
+    if (lock.locked) {
+      res.status(423).json({
+        error: `Master Owner login locked for ${lock.remainingSec}s after failed attempts.`,
+      });
+      return;
+    }
     const passcode = typeof req.body?.passcode === 'string' ? req.body.passcode.trim() : '';
     const envPasscode = process.env.MASTER_OWNER_PASSCODE?.trim();
     let valid = false;
@@ -7315,6 +7877,7 @@ async function startServer() {
       valid = verifySecret(passcode, db.masterOwnerHash);
     }
     if (!valid) {
+      recordAccountLoginFailure('master-owner', 'master-owner', clientIp);
       res.status(401).json({ error: 'Invalid Software Company Owner master passcode.' });
       return;
     }
@@ -7331,6 +7894,7 @@ async function startServer() {
         return;
       }
       if (!verifyTotpCode(vendorStore.masterOwnerTwoFactorSecret, totpCode)) {
+        recordAccountLoginFailure('master-owner', 'master-owner', clientIp);
         res.status(401).json({
           requires2fa: true,
           error: 'Invalid or expired 6-digit Authenticator 2FA code.',
@@ -7338,13 +7902,19 @@ async function startServer() {
         return;
       }
     }
+    clearAccountLoginFailures('master-owner', 'master-owner');
 
-    const token = signSessionToken({
-      role: 'master-owner',
-      actorId: 'saas-master-owner',
-      actorName: 'Software Company Owner',
-      ownerTeamRole: 'super-owner',
-    });
+    const token = issueTrackedSessionToken(
+      req,
+      {
+        role: 'master-owner',
+        actorId: 'saas-master-owner',
+        actorName: 'Software Company Owner',
+        ownerTeamRole: 'super-owner',
+      },
+      'master-owner',
+      'Super Owner'
+    );
     res.json({
       token,
       role: 'master-owner',
@@ -7356,13 +7926,22 @@ async function startServer() {
   app.post('/api/master-owner/auth/staff-login', (req, res) => {
     const username = normalizeVendorUsername(String(req.body?.username || ''));
     const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
+    const clientIp = getClientIpFromReq(req);
     if (!username || !password) {
       res.status(400).json({ error: 'User ID and password are required.' });
+      return;
+    }
+    const lock = checkAccountLockout('master-owner', username);
+    if (lock.locked) {
+      res.status(423).json({
+        error: `Account locked for ${lock.remainingSec}s due to failed attempts.`,
+      });
       return;
     }
     const store = loadVendorTeamStore();
     const account = store.staff.find((s) => s.username === username);
     if (!account) {
+      recordAccountLoginFailure('master-owner', username, clientIp);
       res.status(401).json({ error: 'Invalid vendor staff User ID or password.' });
       return;
     }
@@ -7377,32 +7956,50 @@ async function startServer() {
       return;
     }
     if (!verifySecret(password, account.passwordHash)) {
+      recordAccountLoginFailure('master-owner', username, clientIp);
       res.status(401).json({ error: 'Invalid vendor staff User ID or password.' });
       return;
     }
+    clearAccountLoginFailures('master-owner', username);
     account.lastLoginAt = new Date().toISOString();
     appendVendorTeamActivity(store, {
       actorName: account.fullName,
       teamRole: account.teamRole,
       action: 'Staff Login',
       target: account.username,
-      details: `Signed in to /master-owner as ${account.teamRole.toUpperCase()} team.`,
+      details: `Signed in to /master-owner as ${account.customRoleTitle || account.teamRole.toUpperCase()} team.`,
     });
     saveVendorTeamStore(store);
 
-    const token = signSessionToken({
-      role: 'master-owner',
-      actorId: account.id,
-      actorName: account.fullName,
-      ownerTeamRole: account.teamRole,
-      ownerUsername: account.username,
-    });
+    const customRoleDef = account.customRoleId
+      ? listCustomRoles('master-owner').find((r) => r.id === account.customRoleId)
+      : undefined;
+    const allowedTabs = account.allowedTabs || customRoleDef?.allowedTabs;
+
+    const token = issueTrackedSessionToken(
+      req,
+      {
+        role: 'master-owner',
+        actorId: account.id,
+        actorName: account.fullName,
+        ownerTeamRole: account.teamRole,
+        ownerUsername: account.username,
+        customRoleId: account.customRoleId,
+        customRoleTitle: account.customRoleTitle || customRoleDef?.title,
+        allowedMasterTabs: allowedTabs,
+      },
+      'master-owner',
+      account.customRoleTitle || account.teamRole
+    );
     res.json({
       token,
       role: 'master-owner',
       ownerTeamRole: account.teamRole,
       actorName: account.fullName,
       username: account.username,
+      customRoleId: account.customRoleId,
+      customRoleTitle: account.customRoleTitle || customRoleDef?.title,
+      allowedMasterTabs: allowedTabs,
     });
   });
 
@@ -7517,17 +8114,20 @@ async function startServer() {
 
   app.post('/api/master-owner/vendor-team', requireMasterOwner, (req: AuthenticatedRequest, res) => {
     const validRoles: VendorStaffRole[] = ['accounts', 'marketing', 'installer', 'helpdesk'];
-    const teamRole = String(req.body?.teamRole || '').trim() as VendorStaffRole;
+    const rawTeamRole = String(req.body?.teamRole || 'helpdesk').trim() as VendorStaffRole;
+    const customRoleId = typeof req.body?.customRoleId === 'string' && req.body.customRoleId.trim()
+      ? req.body.customRoleId.trim()
+      : undefined;
+    const customRoleDef = customRoleId
+      ? listCustomRoles('master-owner').find((r) => r.id === customRoleId)
+      : undefined;
+    const teamRole: VendorStaffRole = validRoles.includes(rawTeamRole) ? rawTeamRole : 'helpdesk';
     const username = normalizeVendorUsername(String(req.body?.username || ''));
     const fullName = String(req.body?.fullName || '').trim().slice(0, 80);
     const phone = String(req.body?.phone || '').trim().slice(0, 28);
     const email = String(req.body?.email || '').trim().slice(0, 120);
     const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
 
-    if (!validRoles.includes(teamRole)) {
-      res.status(400).json({ error: 'Select a valid team role (accounts, marketing, installer, helpdesk).' });
-      return;
-    }
     if (username.length < 3 || username.length > 32) {
       res.status(400).json({ error: 'User ID must be 3–32 characters (letters, numbers, dot, underscore, hyphen).' });
       return;
@@ -7536,8 +8136,9 @@ async function startServer() {
       res.status(400).json({ error: 'Staff full name is required.' });
       return;
     }
-    if (password.length < 6 || password.length > 128) {
-      res.status(400).json({ error: 'Password must be between 6 and 128 characters.' });
+    const pwErr = validatePasswordAgainstPolicy(password);
+    if (pwErr || password.length < 6 || password.length > 128) {
+      res.status(400).json({ error: pwErr || 'Password must be between 6 and 128 characters.' });
       return;
     }
 
@@ -7555,6 +8156,9 @@ async function startServer() {
       phone,
       email,
       teamRole,
+      customRoleId: customRoleDef?.id,
+      customRoleTitle: customRoleDef?.title,
+      allowedTabs: customRoleDef?.allowedTabs,
       passwordHash: hashSecret(password),
       active: true,
       createdBy: req.session?.actorName || 'Master Owner',
@@ -7566,14 +8170,14 @@ async function startServer() {
       actorName: req.session?.actorName || 'Master Owner',
       teamRole: 'super-owner',
       action: 'Created Team Account',
-      target: `${username} (${teamRole})`,
-      details: `Created ${teamRole.toUpperCase()} login for ${fullName}.`,
+      target: `${username} (${customRoleDef?.title || teamRole})`,
+      details: `Created ${(customRoleDef?.title || teamRole).toUpperCase()} login for ${fullName}.`,
     });
     saveVendorTeamStore(store);
 
     res.status(201).json({
       member: sanitizeVendorStaff(created),
-      message: `Created ${teamRole.toUpperCase()} staff account "${username}".`,
+      message: `Created ${(customRoleDef?.title || teamRole).toUpperCase()} staff account "${username}".`,
     });
   });
 
@@ -7582,8 +8186,9 @@ async function startServer() {
     requireMasterOwner,
     (req: AuthenticatedRequest, res) => {
       const password = typeof req.body?.password === 'string' ? req.body.password.trim() : '';
-      if (password.length < 6 || password.length > 128) {
-        res.status(400).json({ error: 'New password must be between 6 and 128 characters.' });
+      const pwErr = validatePasswordAgainstPolicy(password);
+      if (pwErr || password.length < 6 || password.length > 128) {
+        res.status(400).json({ error: pwErr || 'New password must be between 6 and 128 characters.' });
         return;
       }
       const store = loadVendorTeamStore();
@@ -7773,7 +8378,7 @@ async function startServer() {
         id: `onb-job-${Date.now()}`,
         jobCode: `ONB-${new Date().getUTCFullYear()}-${String(store.onboardingJobs.length + 1).padStart(2, '0')}`,
         tenantCompany,
-        customDomain: customDomain || `${tenantCompany.toLowerCase().replace(/[^a-z0-9]/g, '')}.fibercore.app`,
+        customDomain: customDomain || `${tenantCompany.toLowerCase().replace(/[^a-z0-9]/g, '')}.alobd.com`,
         contactName: contactName || 'ISP Technical Admin',
         contactPhone,
         planName,
@@ -8461,7 +9066,7 @@ async function startServer() {
   });
 
   // --- ISP FINANCE ERP (MUSHAK 6.3 VAT/AIT, UPSTREAM COST VS REVENUE, GPS PAYROLL) ---
-  app.post('/api/finance-erp/mushak', requireAuth(['system', 'admin']), (req, res) => {
+  app.post('/api/finance-erp/mushak', requireAuth(['system', 'admin', 'accounts']), (req, res) => {
     const db = loadDatabase();
     const clientName = String(req.body?.clientName || '').trim();
     const clientBin = String(req.body?.clientBin || '').trim() || '000000000-0101';
@@ -8504,8 +9109,10 @@ async function startServer() {
     res.status(201).json(inv);
   });
 
-  app.put('/api/finance-erp/mushak/:id/status', requireAuth(['system', 'admin']), (req, res) => {
+  app.put('/api/finance-erp/mushak/:id/status', requireAuth(['system', 'admin', 'accounts']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const session = req.session!;
     const inv = (db.mushakInvoices || []).find((m) => m.id === req.params.id);
     if (!inv) {
       res.status(404).json({ error: 'Mushak 6.3 invoice not found.' });
@@ -8516,12 +9123,53 @@ async function startServer() {
       res.status(400).json({ error: 'Status must be Issued, Paid, or Overdue.' });
       return;
     }
+    if (status === 'Paid' && session.role !== 'accounts' && session.role !== 'system') {
+      res.status(403).json({
+        error: 'Only Account Team (/accounts) or Head (/head) can mark Mushak 6.3 invoices as Paid after payment reconciliation.',
+      });
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    const paymentRef = String(req.body?.paymentRef || '').trim().slice(0, 60);
+    const prevStatus = inv.status;
     inv.status = status;
+    inv.updatedBy = session.actorName;
+    if (status === 'Paid') {
+      inv.paidAt = nowIso;
+      if (paymentRef) inv.paymentRef = paymentRef;
+      if (prevStatus !== 'Paid' && paymentRef) {
+        const erp = db.staffErp!;
+        if (!Array.isArray(erp.cashBook)) erp.cashBook = [];
+        const alreadyLogged = erp.cashBook.some((c) => c.refNo === paymentRef || c.particulars.includes(inv.mushakNo));
+        if (!alreadyLogged) {
+          const lastBal = erp.cashBook[0]?.runningBalanceBdt ?? 0;
+          erp.cashBook.unshift({
+            id: `cb-mushak-${Date.now()}`,
+            date: nowIso.slice(0, 10),
+            refNo: paymentRef,
+            type: 'Cash In',
+            category: 'Corporate / Mushak',
+            channel: req.body?.channel === 'Cash' || req.body?.channel === 'bKash' || req.body?.channel === 'Nagad' ? req.body.channel : 'Bank',
+            particulars: `Mushak 6.3 Paid: ${inv.clientName} (${inv.mushakNo} · ${inv.invoiceNo})`,
+            amountBdt: inv.totalPayableBdt,
+            runningBalanceBdt: lastBal + inv.totalPayableBdt,
+            recordedBy: session.actorName,
+            createdAt: nowIso,
+          });
+        }
+      }
+    }
+    recordAuditLog(db, session, {
+      category: 'Billing',
+      action: `Mushak 6.3 Status -> ${status}`,
+      target: `${inv.mushakNo} (${inv.clientName})`,
+      summary: `${session.actorName} updated ${inv.mushakNo} from ${prevStatus} to ${status}${paymentRef ? ` [Ref: ${paymentRef}]` : ''}`,
+    });
     saveDatabase(db);
     res.json(inv);
   });
 
-  app.post('/api/finance-erp/upstream-costs', requireAuth(['system', 'admin']), (req, res) => {
+  app.post('/api/finance-erp/upstream-costs', requireAuth(['system', 'admin', 'accounts']), (req, res) => {
     const db = loadDatabase();
     const vendorName = String(req.body?.vendorName || '').trim();
     const allowedCats: UpstreamBandwidthCost['category'][] = [
@@ -8555,20 +9203,83 @@ async function startServer() {
     res.status(201).json(entry);
   });
 
-  app.put('/api/finance-erp/upstream-costs/:id/status', requireAuth(['system', 'admin']), (req, res) => {
+  app.put('/api/finance-erp/upstream-costs/:id/status', requireAuth(['system', 'admin', 'accounts']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const session = req.session!;
     const item = (db.upstreamCosts || []).find((u) => u.id === req.params.id);
     if (!item) {
       res.status(404).json({ error: 'Upstream cost contract not found.' });
       return;
     }
-    item.status = req.body?.status === 'Paid' ? 'Paid' : 'Pending';
-    item.updatedAt = new Date().toISOString();
+    const nextStatus: 'Paid' | 'Pending' = req.body?.status === 'Paid' ? 'Paid' : 'Pending';
+    const nowIso = new Date().toISOString();
+    if (nextStatus === 'Paid') {
+      if (session.role !== 'accounts' && session.role !== 'system') {
+        res.status(403).json({
+          error: 'Only Account Team (/accounts) or Head (/head) can mark upstream vendor bills as Paid.',
+        });
+        return;
+      }
+      const approvalRefInput = String(req.body?.approvalRef || req.body?.requisitionId || '').trim();
+      let matchedRef = approvalRefInput;
+      if (session.role !== 'system') {
+        const approvedReq = (db.staffErp?.approvalRequests || []).find(
+          (r) => r.overallStatus === 'Approved' && (r.id === approvalRefInput || r.refNo === approvalRefInput)
+        );
+        if (!approvedReq) {
+          res.status(409).json({
+            error: 'Paying upstream/NTTN/IIG vendor bills requires a Head-approved requisition (requisitionId / approvalRef) or Head (/head) sign-off.',
+          });
+          return;
+        }
+        matchedRef = approvedReq.refNo;
+      } else if (!matchedRef) {
+        matchedRef = `HEAD-SIGN-${nowIso.slice(0, 10)}`;
+      }
+      const prevStatus = item.status;
+      item.status = 'Paid';
+      item.paidAt = nowIso;
+      item.paidBy = session.actorName;
+      item.approvalRef = matchedRef;
+      if (prevStatus !== 'Paid') {
+        const erp = db.staffErp!;
+        if (!Array.isArray(erp.cashBook)) erp.cashBook = [];
+        const lastBal = erp.cashBook[0]?.runningBalanceBdt ?? 0;
+        const channelRaw = String(req.body?.channel || 'Bank');
+        const channel: ErpCashBookEntry['channel'] =
+          channelRaw === 'Cash' || channelRaw === 'bKash' || channelRaw === 'Nagad' || channelRaw === 'Bank'
+            ? channelRaw
+            : 'Bank';
+        erp.cashBook.unshift({
+          id: `cb-up-${Date.now()}`,
+          date: nowIso.slice(0, 10),
+          refNo: matchedRef,
+          type: 'Cash Out',
+          category: 'Vendor / Upstream',
+          channel,
+          particulars: `Upstream Bill Paid: ${item.vendorName} (${item.category} · ${item.capacityLabel})`,
+          amountBdt: item.monthlyCostBdt,
+          runningBalanceBdt: lastBal - item.monthlyCostBdt,
+          recordedBy: session.actorName,
+          createdAt: nowIso,
+        });
+      }
+      recordAuditLog(db, session, {
+        category: 'Billing',
+        action: 'Upstream Vendor Bill Paid',
+        target: `${item.vendorName} (${item.billingMonth})`,
+        summary: `${session.actorName} paid ৳${item.monthlyCostBdt} for ${item.vendorName} [Ref: ${matchedRef}]`,
+      });
+    } else {
+      item.status = 'Pending';
+    }
+    item.updatedAt = nowIso;
     saveDatabase(db);
     res.json(item);
   });
 
-  app.post('/api/finance-erp/payroll/checkin', requireAuth(['system', 'admin', 'engineer']), (req: AuthenticatedRequest, res) => {
+  app.post('/api/finance-erp/payroll/checkin', requireAuth(['system', 'admin', 'accounts', 'engineer']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     const session = req.session!;
     const payrollId = String(req.body?.payrollId || '').trim();
@@ -8596,13 +9307,35 @@ async function startServer() {
     res.json(rec);
   });
 
-  app.post('/api/finance-erp/payroll/:id/disburse', requireAuth(['system', 'admin']), (req, res) => {
+  app.post('/api/finance-erp/payroll/:id/disburse', requireAuth(['system', 'accounts']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const session = req.session!;
+    const erp = db.staffErp!;
     const rec = (db.staffPayroll || []).find((p) => p.id === req.params.id);
     if (!rec) {
       res.status(404).json({ error: 'Staff payroll record not found.' });
       return;
     }
+
+    const requisitionId = String(req.body?.requisitionId || req.body?.approvalRef || '').trim();
+    const approvedSalaryReq = requisitionId
+      ? (erp.approvalRequests || []).find(
+          (r) =>
+            r.overallStatus === 'Approved' &&
+            r.voucherType === 'Salary Requisition' &&
+            (r.id === requisitionId || r.refNo === requisitionId)
+        )
+      : undefined;
+
+    // Require Head-approved Salary Requisition unless Head (/head) executes direct sign-off
+    if (!approvedSalaryReq && session.role !== 'system') {
+      res.status(409).json({
+        error: 'Salary disbursement requires a Head-approved Salary Requisition (requisitionId) or Head (/head) authorization.',
+      });
+      return;
+    }
+
     if (req.body?.fieldAllowanceBdt !== undefined && Number.isFinite(Number(req.body.fieldAllowanceBdt))) {
       rec.fieldAllowanceBdt = Math.max(0, Number(req.body.fieldAllowanceBdt));
     }
@@ -8614,6 +9347,39 @@ async function startServer() {
     }
     rec.netPayableBdt = Math.max(0, rec.baseSalaryBdt + rec.fieldAllowanceBdt + rec.overtimeBdt - rec.deductionsBdt);
     rec.payrollStatus = 'Disbursed';
+
+    // Automatically post salary disbursement into Central Cash Book
+    if (!Array.isArray(erp.cashBook)) erp.cashBook = [];
+    const lastBal = erp.cashBook[0]?.runningBalanceBdt ?? 0;
+    const nowIso = new Date().toISOString();
+    const channelRaw = String(req.body?.channel || 'Bank');
+    const channel: ErpCashBookEntry['channel'] =
+      channelRaw === 'Cash' || channelRaw === 'bKash' || channelRaw === 'Nagad' || channelRaw === 'Bank'
+        ? channelRaw
+        : 'Bank';
+    const refNo = approvedSalaryReq
+      ? approvedSalaryReq.refNo
+      : `SAL-${new Date().getFullYear()}-${String(erp.cashBook.length + 1).padStart(3, '0')}`;
+    erp.cashBook.unshift({
+      id: `cb-sal-${Date.now()}`,
+      date: nowIso.slice(0, 10),
+      refNo,
+      type: 'Cash Out',
+      category: 'Salary Payout',
+      channel,
+      particulars: `Salary Disbursed: ${rec.staffName} (${rec.staffId} · ${rec.role})${approvedSalaryReq ? ` · Req ${approvedSalaryReq.refNo}` : ' · Head Sign-Off'}`,
+      amountBdt: rec.netPayableBdt,
+      runningBalanceBdt: lastBal - rec.netPayableBdt,
+      recordedBy: session.actorName || 'Account Team',
+      createdAt: nowIso,
+    });
+
+    recordAuditLog(db, session, {
+      category: 'Billing',
+      action: 'Disbursed Payroll Salary',
+      target: `${rec.staffName} (${rec.staffId})`,
+      summary: `${session.actorName} disbursed ৳${rec.netPayableBdt} via ${channel} [Ref: ${refNo}]`,
+    });
     saveDatabase(db);
     res.json(rec);
   });
@@ -8624,7 +9390,7 @@ async function startServer() {
     const prospectCompany = String(req.body?.prospectCompany || '').trim();
     const contactName = String(req.body?.contactName || '').trim();
     const contactEmail = String(req.body?.contactEmail || '').trim();
-    const customDomain = String(req.body?.customDomain || '').trim() || `demo-${Date.now()}.fibercore.app`;
+    const customDomain = String(req.body?.customDomain || '').trim() || `demo-${Date.now()}.alobd.com`;
     const primaryColor = sanitizeHexColor(req.body?.primaryColor, '#06b6d4');
     const logoMonogram =
       String(req.body?.logoMonogram || '')
@@ -9193,7 +9959,7 @@ async function startServer() {
       .join('\n');
 
     const systemInstruction = [
-      'You are the FiberCore Carrier-Grade ISP AI NOC Assistant.',
+      'You are the ALOBD Ltd Carrier-Grade ISP AI NOC Assistant.',
       'Answer concisely, accurately, and practically for NOC engineers and ISP operations admins using ONLY the live telemetry snapshot provided.',
       'Highlight exact User IDs, dBm readings, POP codes, battery voltages/hours, ticket numbers, and BDT amounts when relevant.',
       'If a figure is not in the snapshot, state that clearly instead of guessing.',
@@ -11137,8 +11903,8 @@ async function startServer() {
     return 'Active';
   }
 
-  // --- STAGE 1: MARKETING SUBMIT NEW CONNECTION ORDER ---
-  app.post('/api/connection-orders', requireAuth(['marketing', 'system', 'admin']), (req: AuthenticatedRequest, res) => {
+  // --- STAGE 1: MARKETING (OR ENGINEER/NOC STANDALONE WHEN NO MARKETING) SUBMIT NEW CONNECTION ORDER ---
+  app.post('/api/connection-orders', requireAuth(['marketing', 'engineer', 'noc', 'system', 'admin']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     const session = req.session!;
     const fullName = String(req.body?.fullName || '').trim().slice(0, 120);
@@ -15487,9 +16253,9 @@ async function startServer() {
     ensureGrowthCollections(db);
     res.json({
       enabled: Boolean(db.featureFlags.publicShowcaseEnabled),
-      vendorCompany: db.saasVendor?.vendorCompany || 'FiberCore Enterprise Technologies Ltd.',
-      supportEmail: db.saasVendor?.supportEmail || 'sales@fibercore-noc.net',
-      supportHotline: db.saasVendor?.supportHotline || '+880 1700-000000',
+      vendorCompany: db.saasVendor?.vendorCompany || 'ALOBD Ltd',
+      supportEmail: db.saasVendor?.supportEmail || 'sales@alobd.com',
+      supportHotline: db.saasVendor?.supportHotline || '16715 / 09699 666 999',
       activeIspTenantsCount: db.tenants.filter((t) => t.licenseStatus === 'Active').length,
       managedOnuCapacity: db.tenants.reduce((acc, t) => acc + t.maxOnuLimit, 0),
     });
@@ -16422,7 +17188,7 @@ async function startServer() {
     const fromEmail =
       db.portalSecrets?.demoFromEmail?.trim() ||
       process.env.DEMO_FROM_EMAIL?.trim() ||
-      'FiberCore OS <onboarding@resend.dev>';
+      'ALOBD Ltd <onboarding@resend.dev>';
     const appOrigin =
       process.env.APP_URL?.trim().replace(/\/+$/, '') || `${req.protocol}://${req.get('host')}`;
 
@@ -16430,7 +17196,7 @@ async function startServer() {
       try {
         const htmlBody = `
           <div style="font-family:Arial,sans-serif;background:#070b14;color:#e2e8f0;padding:24px;border-radius:12px;">
-            <h2 style="color:#f59e0b;margin:0 0 12px;">FiberCore OS — Your 48-Hour Live Demo Credentials</h2>
+            <h2 style="color:#f59e0b;margin:0 0 12px;">ALOBD Ltd — Your 48-Hour Live Demo Credentials</h2>
             <p>Hello ${escapeEmailHtml(fullName)},</p>
             <p>Your temporary sandbox credentials for <strong>${escapeEmailHtml(ispCompanyName)}</strong> (${escapeEmailHtml(interestedService)}) are ready:</p>
             <div style="background:#0f172a;border:1px solid #334155;padding:14px;border-radius:8px;margin:16px 0;font-family:monospace;">
@@ -16621,7 +17387,7 @@ async function startServer() {
     ensureGrowthCollections(db);
     res.json({
       featureFlags: db.featureFlags,
-      vendorCompany: db.saasVendor?.vendorCompany || 'FiberCore Enterprise Technologies Ltd.',
+      vendorCompany: db.saasVendor?.vendorCompany || 'ALOBD Ltd',
       tenants: db.tenants,
       saasProspectLeads: db.saasProspectLeads,
       tenantModuleMatrix: db.tenantModuleMatrix,
@@ -17667,7 +18433,7 @@ async function startServer() {
       const ticket: TenantB2bTicket = {
         id: `b2b-${Date.now()}`,
         tenantId: activeTenant?.id || 'tenant-primary',
-        tenantName: activeTenant?.companyName || db.ispProfile?.companyName || 'Alo Communications Limited',
+        tenantName: activeTenant?.companyName || db.ispProfile?.companyName || 'ALOBD Ltd',
         subject,
         category,
         priority,
@@ -17806,6 +18572,7 @@ async function startServer() {
   const VALID_APPROVAL_ROLES: ApprovalChainRoleKey[] = [
     'pop_manager',
     'system_admin',
+    'admin_ops',
     'accounts',
     'finance_controller',
     'dgm',
@@ -17820,16 +18587,47 @@ async function startServer() {
       if (!db.tenantLicensingProfiles[t.id]) {
         db.tenantLicensingProfiles[t.id] = createDefaultTenantLicensingProfile(t.id);
       } else {
-        const mods = db.tenantLicensingProfiles[t.id].modules;
+        const prof = db.tenantLicensingProfiles[t.id];
+        const mods = prof.modules;
         for (const key of VALID_CORE_MODULES) {
           if (typeof mods[key] !== 'boolean') {
             mods[key] = key === 'submarineCableMonitor' ? false : true;
           }
         }
+        // Guarantee Account Team step exists in the 4-tier System -> Admin -> Account -> Head chain
+        const hasAccountsStep = (prof.approvalChain || []).some((s) => s.roleKey === 'accounts');
+        const hasAdminOpsStep = (prof.approvalChain || []).some((s) => s.roleKey === 'admin_ops');
+        if (!hasAccountsStep || !hasAdminOpsStep || (prof.approvalChain || []).length < 4) {
+          prof.approvalChain = DEFAULT_APPROVAL_CHAIN.map((s) => ({ ...s }));
+        }
       }
     }
     if (!db.staffErp) {
       db.staffErp = createSeedStaffErpState();
+    } else if (!Array.isArray(db.staffErp.cashBook)) {
+      db.staffErp.cashBook = createSeedStaffErpState().cashBook || [];
+    } else if (
+      db.staffErp.cashBook.length > 1 &&
+      String(db.staffErp.cashBook[0].createdAt || '') <
+        String(db.staffErp.cashBook[db.staffErp.cashBook.length - 1].createdAt || '')
+    ) {
+      db.staffErp.cashBook.sort((a, b) => String(b.createdAt || '').localeCompare(String(a.createdAt || '')));
+    }
+    // Auto-migrate persisted accounts-officer staff records to dedicated 'accounts' portal role
+    for (const stf of db.staff || []) {
+      if (stf.staffTier === 'accounts-officer' && stf.role === 'admin') {
+        stf.role = 'accounts';
+      }
+    }
+    // Ensure System (Admin->Account->Head) and Admin (Account->Head) sample bills exist in live state
+    const seedSamples = createSeedStaffErpState().approvalRequests;
+    for (const sampleId of ['req-cbas-1008', 'req-cbas-1009']) {
+      if (!db.staffErp.approvalRequests.some((r) => r.id === sampleId)) {
+        const found = seedSamples.find((s) => s.id === sampleId);
+        if (found) {
+          db.staffErp.approvalRequests.push(found);
+        }
+      }
     }
   };
 
@@ -17943,11 +18741,11 @@ async function startServer() {
     erpSessionRateMap.set(clientIp, recent);
 
     const payload = {
-      role: 'system' as PortalRole,
+      role: 'engineer' as PortalRole,
       actorId: 'erp-sandbox-eval',
-      actorName: 'SkilCoreOSS ERP Evaluator',
-      employeeCode: 'SKL-ERP-EVAL',
-      permissions: [...ALL_STAFF_PERMISSIONS],
+      actorName: 'ALOBD Ltd ERP Evaluator',
+      employeeCode: 'ALOBD-ERP-EVAL',
+      permissions: [] as StaffPermission[],
     };
     const token = signSessionToken(payload);
     res.json({
@@ -17962,6 +18760,7 @@ async function startServer() {
   const requireStaffErpAuth = requireAuth([
     'system',
     'admin',
+    'accounts',
     'noc',
     'engineer',
     'callcenter',
@@ -17970,7 +18769,7 @@ async function startServer() {
   ]);
 
   // GET full Staff ERP workspace
-  app.get('/api/staff-erp/workspace', requireStaffErpAuth, (_req, res) => {
+  app.get('/api/staff-erp/workspace', requireStaffErpAuth, (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     ensureTenantLicensingAndErp(db);
     saveDatabase(db);
@@ -17978,6 +18777,82 @@ async function startServer() {
     const erp = db.staffErp!;
     const activeBrand = getActiveTenantBrand(db);
     const licensing = getActiveTenantLicensing(db);
+    const baseChain = licensing.approvalChain.length > 0 ? licensing.approvalChain : DEFAULT_APPROVAL_CHAIN;
+    const caller = req.session!;
+    const submitterTier = resolveSubmitterTierFromAuth(caller.role, caller.staffTier);
+    const myDynamicChain = buildApprovalChainForSubmitter(submitterTier, baseChain);
+
+    const isHead = caller.role === 'system';
+    const isEvalSandbox = caller.actorId === 'erp-sandbox-eval';
+    const effectiveTier = isHead ? 'head' : isEvalSandbox ? 'employee' : submitterTier;
+
+    const callerEmp =
+      erp.employees.find(
+        (e) =>
+          (caller.employeeCode && e.employeeCode.toUpperCase() === caller.employeeCode.toUpperCase()) ||
+          (caller.actorName && e.fullName.trim().toLowerCase() === caller.actorName.trim().toLowerCase())
+      ) || null;
+
+    const isOwnRequest = (r: ErpApprovalRequest): boolean =>
+      Boolean(
+        (r.submittedByActorId && r.submittedByActorId === caller.actorId) ||
+          (caller.employeeCode && r.employeeCode.toUpperCase() === caller.employeeCode.toUpperCase()) ||
+          (callerEmp && r.employeeId === callerEmp.id) ||
+          (caller.actorName && r.employeeName.trim().toLowerCase() === caller.actorName.trim().toLowerCase())
+      );
+
+    const isOwnByEmp = (rec: { employeeId?: string; employeeName?: string }): boolean =>
+      Boolean(
+        (callerEmp && rec.employeeId === callerEmp.id) ||
+          (caller.actorName &&
+            rec.employeeName &&
+            rec.employeeName.trim().toLowerCase() === caller.actorName.trim().toLowerCase())
+      );
+
+    const visibleApprovalRequests = isHead
+      ? erp.approvalRequests
+      : erp.approvalRequests.filter((r) => {
+          if (isOwnRequest(r)) return true;
+          if (effectiveTier === 'employee') return false;
+          const pendingStep = r.overallStatus === 'In Review' ? r.steps.find((s) => s.status === 'Pending') : undefined;
+          if (effectiveTier === 'system') {
+            return pendingStep?.roleKey === 'system_admin';
+          }
+          if (effectiveTier === 'admin') {
+            return pendingStep?.roleKey === 'admin_ops' || pendingStep?.roleKey === 'pop_manager';
+          }
+          if (effectiveTier === 'accounts') {
+            return (
+              pendingStep?.roleKey === 'accounts' ||
+              pendingStep?.roleKey === 'finance_controller' ||
+              r.overallStatus === 'Approved'
+            );
+          }
+          return false;
+        });
+
+    const visibleLedgerEntries =
+      isHead || effectiveTier === 'accounts'
+        ? erp.ledgerEntries
+        : erp.ledgerEntries.filter((l) => isOwnByEmp(l));
+
+    const visibleLeaves =
+      isHead || effectiveTier === 'admin'
+        ? erp.leaves
+        : erp.leaves.filter((lv) => isOwnByEmp(lv));
+
+    const visibleWorkLogs =
+      isHead || effectiveTier === 'system' || effectiveTier === 'admin' || caller.role === 'noc'
+        ? erp.workLogs
+        : erp.workLogs.filter((wl) => isOwnByEmp(wl));
+
+    const visibleEmployees = isHead
+      ? erp.employees
+      : effectiveTier === 'accounts' || effectiveTier === 'admin' || effectiveTier === 'system'
+        ? erp.employees
+        : callerEmp
+          ? [callerEmp]
+          : erp.employees.slice(0, 1);
 
     const onlineSubscribers = db.subscribers.filter(
       (s) => s.status !== 'Suspended' && s.opticalHealth !== 'LOS / Critical'
@@ -17988,15 +18863,25 @@ async function startServer() {
     res.json({
       activeTenantName: activeBrand.companyName,
       activeTenantDomain: activeBrand.customDomain,
-      approvalChain: licensing.approvalChain.length > 0 ? licensing.approvalChain : DEFAULT_APPROVAL_CHAIN,
+      approvalChain: baseChain,
+      myApprovalContext: {
+        actorId: caller.actorId,
+        actorName: caller.actorName,
+        employeeCode: caller.employeeCode || '',
+        role: caller.role,
+        staffTier: caller.staffTier || '',
+        submitterTier: effectiveTier,
+        chainLabel: myDynamicChain.map((s) => s.label).join(' → '),
+        steps: myDynamicChain,
+      },
       enabledModules: licensing.modules,
-      employees: erp.employees,
-      attendance: erp.attendance,
-      workLogs: erp.workLogs,
-      leaves: erp.leaves,
+      employees: visibleEmployees,
+      attendance: isHead || effectiveTier === 'admin' ? erp.attendance : erp.attendance.filter((a) => isOwnByEmp(a)),
+      workLogs: visibleWorkLogs,
+      leaves: visibleLeaves,
       installations: erp.installations,
-      approvalRequests: erp.approvalRequests,
-      ledgerEntries: erp.ledgerEntries,
+      approvalRequests: visibleApprovalRequests,
+      ledgerEntries: visibleLedgerEntries,
       documents: erp.documents,
       departmentBudgets: erp.departmentBudgets,
       networkSummary: {
@@ -18146,17 +19031,28 @@ async function startServer() {
     res.status(201).json({ workLog: log, message: 'Daily work log submitted for System Admin audit.' });
   });
 
-  app.patch('/api/staff-erp/work-logs/:id/verify', requireStaffErpAuth, (req, res) => {
+  app.patch('/api/staff-erp/work-logs/:id/verify', requireAuth(['system', 'admin', 'noc']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     ensureTenantLicensingAndErp(db);
+    const caller = req.session!;
     const erp = db.staffErp!;
     const log = erp.workLogs.find((w) => w.id === req.params.id);
     if (!log) {
       res.status(404).json({ error: 'Work log not found.' });
       return;
     }
+    const isSelfLog =
+      caller.actorName &&
+      log.employeeName &&
+      log.employeeName.trim().toLowerCase() === caller.actorName.trim().toLowerCase();
+    if (isSelfLog && caller.role !== 'system') {
+      res.status(403).json({
+        error: 'Self-verification blocked: Another Admin, NOC Supervisor, or Head must verify your daily work log.',
+      });
+      return;
+    }
     log.verifiedByAdmin = true;
-    log.adminVerifiedBy = String(req.body?.verifierName || 'Engr. Tanvir Hasan').trim().slice(0, 60);
+    log.adminVerifiedBy = caller.actorName || 'System Admin';
     log.adminRemarks = String(req.body?.remarks || 'Verified against field telemetry & OLT logs.')
       .trim()
       .slice(0, 220);
@@ -18202,18 +19098,35 @@ async function startServer() {
     res.status(201).json({ leave, message: `Submitted ${days}-day ${leaveType} leave application.` });
   });
 
-  app.patch('/api/staff-erp/leaves/:id', requireStaffErpAuth, (req, res) => {
+  app.patch('/api/staff-erp/leaves/:id', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     ensureTenantLicensingAndErp(db);
+    const caller = req.session!;
     const leave = db.staffErp!.leaves.find((l) => l.id === req.params.id);
     if (!leave) {
       res.status(404).json({ error: 'Leave request not found.' });
       return;
     }
+    const isSelfLeave =
+      caller.actorName &&
+      leave.employeeName &&
+      leave.employeeName.trim().toLowerCase() === caller.actorName.trim().toLowerCase();
+    if (isSelfLeave && caller.role !== 'system') {
+      res.status(403).json({
+        error: 'Self-approval blocked: Your own leave request must be decided by Head of Operations (/head) or another Admin.',
+      });
+      return;
+    }
     if (req.body?.status === 'Approved' || req.body?.status === 'Declined') {
       leave.status = req.body.status;
-      leave.decidedBy = String(req.body?.decidedBy || 'Mahfuzur Rahman (DGM)').trim().slice(0, 60);
+      leave.decidedBy = caller.actorName || 'Head of Operations';
     }
+    recordAuditLog(db, caller, {
+      category: 'Staff RBAC',
+      action: `HR Leave ${leave.status}`,
+      target: `${leave.employeeName} (${leave.days}d ${leave.leaveType})`,
+      summary: `${caller.actorName} marked ${leave.employeeName}'s leave (${leave.fromDate} → ${leave.toDate}) as ${leave.status}`,
+    });
     saveDatabase(db);
     res.json({ leave, message: `Leave application marked as ${leave.status}.` });
   });
@@ -18232,12 +19145,19 @@ async function startServer() {
       travelTo?: string;
       distanceKm?: number;
       installationId?: string;
+      submitterTier?: ErpSubmitterTier;
+      submittedByActorId?: string;
+      submittedByName?: string;
+      submittedByCode?: string;
     }
   ): ErpApprovalRequest => {
     const erp = db.staffErp!;
     const emp = erp.employees.find((e) => e.id === input.employeeId) || erp.employees[0];
     const licensing = getActiveTenantLicensing(db);
-    const chain = licensing.approvalChain.length > 0 ? licensing.approvalChain : DEFAULT_APPROVAL_CHAIN;
+    const baseChain = licensing.approvalChain.length > 0 ? licensing.approvalChain : DEFAULT_APPROVAL_CHAIN;
+    const submitterTier: ErpSubmitterTier = input.submitterTier || 'employee';
+    const chain = buildApprovalChainForSubmitter(submitterTier, baseChain);
+    const chainLabel = chain.map((s) => s.label).join(' → ');
     const nowIso = new Date().toISOString();
     const seqNo = 1001 + erp.approvalRequests.length;
 
@@ -18249,8 +19169,8 @@ async function startServer() {
       description: input.description,
       department: emp.department,
       employeeId: emp.id,
-      employeeName: emp.fullName,
-      employeeCode: emp.employeeCode,
+      employeeName: input.submittedByName || emp.fullName,
+      employeeCode: input.submittedByCode || emp.employeeCode,
       requestedAmountBdt: Math.max(0, Math.round(input.requestedAmountBdt)),
       approvedAmountBdt: Math.max(0, Math.round(input.requestedAmountBdt)),
       attachmentRef: input.attachmentRef,
@@ -18258,6 +19178,9 @@ async function startServer() {
       travelTo: input.travelTo,
       distanceKm: input.distanceKm,
       installationId: input.installationId,
+      submitterTier,
+      submittedByActorId: input.submittedByActorId,
+      chainLabel,
       steps: chain.map((step, idx) => ({
         stepOrder: idx + 1,
         roleKey: step.roleKey,
@@ -18331,13 +19254,55 @@ async function startServer() {
     res.status(201).json({ installation: task, message: `Created installation work order ${task.orderCode}.` });
   });
 
-  app.patch('/api/staff-erp/installations/:id', requireStaffErpAuth, (req, res) => {
+  app.patch('/api/staff-erp/installations/:id', requireStaffErpAuth, (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     ensureTenantLicensingAndErp(db);
+    const caller = req.session!;
     const erp = db.staffErp!;
     const task = erp.installations.find((i) => i.id === req.params.id);
     if (!task) {
       res.status(404).json({ error: 'Installation work order not found.' });
+      return;
+    }
+
+    const physicalKeys = [
+      'fiberDropMeters',
+      'poleId',
+      'splitterBoxId',
+      'tjBoxId',
+      'gpsLat',
+      'gpsLng',
+      'dropCableTagged',
+      'opticalSpliceTested',
+      'physicalCompleted',
+    ];
+    const logicalKeys = [
+      'mikrotikRouter',
+      'pppoeOrStaticIp',
+      'vlanId',
+      'oltName',
+      'ponPort',
+      'onuSerial',
+      'opticalRxDbm',
+      'pppoeAuthVerified',
+      'bdixSpeedVerified',
+      'logicalCompleted',
+    ];
+    const hasPhysicalMutation = physicalKeys.some((k) => req.body?.[k] !== undefined);
+    const hasLogicalMutation = logicalKeys.some((k) => req.body?.[k] !== undefined);
+    const canEditPhysical = caller.role === 'system' || caller.role === 'admin' || caller.role === 'engineer';
+    const canEditLogical = caller.role === 'system' || caller.role === 'admin' || caller.role === 'noc';
+
+    if (hasPhysicalMutation && !canEditPhysical) {
+      res.status(403).json({
+        error: 'Physical fiber installation fields can only be updated by Field Engineer, Admin, or Head.',
+      });
+      return;
+    }
+    if (hasLogicalMutation && !canEditLogical) {
+      res.status(403).json({
+        error: 'Logical NOC / OLT / PPPoE installation fields can only be updated by NOC, System Admin, or Head.',
+      });
       return;
     }
 
@@ -18407,18 +19372,20 @@ async function startServer() {
     });
   });
 
-  // CBAS Submit Voucher / Requisition into Sequential Approval Engine
+  // CBAS Submit Voucher / Requisition into Sequential Approval Engine (System -> Admin -> Account -> Head)
   const ALLOWED_VOUCHERS: ErpVoucherType[] = [
     'Bill Entry',
     'General Requisition',
     'Conveyance Bill',
     'Cash Requisition',
+    'Salary Requisition',
     'Installation Sign-Off',
   ];
 
-  app.post('/api/staff-erp/requests', requireStaffErpAuth, (req, res) => {
+  app.post('/api/staff-erp/requests', requireStaffErpAuth, (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     ensureTenantLicensingAndErp(db);
+    const caller = req.session!;
     const voucherType: ErpVoucherType = ALLOWED_VOUCHERS.includes(req.body?.voucherType)
       ? (req.body.voucherType as ErpVoucherType)
       : 'Bill Entry';
@@ -18430,29 +19397,56 @@ async function startServer() {
       return;
     }
 
+    // Derive submitter tier strictly from authenticated session (sandbox bypass disabled in production)
+    const allowSandboxBypass =
+      process.env.NODE_ENV !== 'production' && process.env.ALLOW_ERP_SANDBOX_BYPASS !== 'false';
+    const isEvalSandbox = allowSandboxBypass && caller.actorId === 'erp-sandbox-eval';
+    const empForSandbox = isEvalSandbox
+      ? db.staffErp!.employees.find((e) => e.id === String(req.body?.employeeId || 'emp-01').trim())
+      : undefined;
+    const submitterTier: ErpSubmitterTier = isEvalSandbox && empForSandbox
+      ? empForSandbox.roleView === 'system_admin'
+        ? 'system'
+        : empForSandbox.roleView === 'accounts'
+          ? 'accounts'
+          : empForSandbox.roleView === 'dgm'
+            ? 'head'
+            : 'employee'
+      : resolveSubmitterTierFromAuth(caller.role, caller.staffTier);
+
     const created = createSequentialApprovalRequest(db, {
       voucherType,
       title,
-      description: description || `${voucherType} submitted via CBAS portal.`,
+      description: description || `${voucherType} submitted via ${submitterTier.toUpperCase()} portal.`,
       employeeId: String(req.body?.employeeId || 'emp-01').trim(),
       requestedAmountBdt,
       attachmentRef: String(req.body?.attachmentRef || '').trim().slice(0, 80) || undefined,
       travelFrom: String(req.body?.travelFrom || '').trim().slice(0, 80) || undefined,
       travelTo: String(req.body?.travelTo || '').trim().slice(0, 80) || undefined,
       distanceKm: Number.isFinite(Number(req.body?.distanceKm)) ? Number(req.body.distanceKm) : undefined,
+      submitterTier,
+      submittedByActorId: caller.actorId,
+      submittedByName: isEvalSandbox
+        ? empForSandbox?.fullName
+        : caller.actorName || undefined,
+      submittedByCode: isEvalSandbox
+        ? empForSandbox?.employeeCode
+        : caller.employeeCode || undefined,
     });
     saveDatabase(db);
     res.status(201).json({
       request: created,
-      message: `Submitted ${voucherType} (${created.refNo}) to Step 1 (${created.steps[0]?.label || 'System Admin'}).`,
+      chainLabel: created.chainLabel,
+      message: `Submitted ${voucherType} (${created.refNo}) — Chain: ${created.chainLabel}. Sent to Step 1 (${created.steps[0]?.label || 'Head'}).`,
     });
   });
 
-  // Sequential Approval Decision Endpoint (Strict Serial Order + Accounts Adjustment + DGM Override)
-  app.post('/api/staff-erp/requests/:id/decide', requireStaffErpAuth, (req, res) => {
+  // Sequential Approval Decision Endpoint (Strict Serial Order: System -> Admin -> Account -> Head)
+  app.post('/api/staff-erp/requests/:id/decide', requireStaffErpAuth, (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     ensureTenantLicensingAndErp(db);
     const erp = db.staffErp!;
+    const caller = req.session!;
     const item = erp.approvalRequests.find((r) => r.id === req.params.id);
     if (!item) {
       res.status(404).json({ error: 'Approval request not found.' });
@@ -18465,27 +19459,33 @@ async function startServer() {
 
     const stepIndex = Number(req.body?.stepIndex);
     const action = String(req.body?.action || '').trim(); // 'approve' | 'return' | 'override'
-    const approverName = String(req.body?.approverName || 'Authorized Approver').trim().slice(0, 70);
+    const approverName = String(req.body?.approverName || caller.actorName || 'Authorized Approver').trim().slice(0, 70);
     const remarks = String(req.body?.remarks || '').trim().slice(0, 260);
     const nowIso = new Date().toISOString();
 
     if (action === 'override') {
-      // Emergency DGM Override: bypasses locked prior tiers and grants final approval
-      const dgmStepIdx = item.steps.findIndex((s) => s.roleKey === 'dgm' || s.stepOrder === item.steps.length);
-      const targetIdx = dgmStepIdx >= 0 ? dgmStepIdx : item.steps.length - 1;
+      if (caller.role !== 'system') {
+        res.status(403).json({
+          error: 'Only Head of Operations (/head) can use Emergency Override. All requisitions must follow System → Admin → Account → Head.',
+        });
+        return;
+      }
+      // Emergency Head Override: bypasses locked prior tiers and grants final approval
+      const headStepIdx = item.steps.findIndex((s) => s.roleKey === 'head_ops' || s.roleKey === 'dgm' || s.stepOrder === item.steps.length);
+      const targetIdx = headStepIdx >= 0 ? headStepIdx : item.steps.length - 1;
       item.steps.forEach((step, idx) => {
         if (idx < targetIdx && step.status !== 'Approved') {
           step.status = 'Overridden';
           step.approverName = approverName;
-          step.approverRole = 'DGM Emergency Override';
+          step.approverRole = 'Head Emergency Override';
           step.decidedAt = nowIso;
-          step.remarks = remarks || 'Bypassed via Executive DGM Emergency Override.';
+          step.remarks = remarks || 'Bypassed via Head of Operations Emergency Override.';
         } else if (idx === targetIdx) {
           step.status = 'Approved';
           step.approverName = approverName;
-          step.approverRole = 'DGM (Override)';
+          step.approverRole = 'Head (Override)';
           step.decidedAt = nowIso;
-          step.remarks = remarks || 'Emergency Executive Authorization granted.';
+          step.remarks = remarks || 'Emergency Head Authorization granted.';
         }
       });
       item.overallStatus = 'Approved';
@@ -18497,7 +19497,7 @@ async function startServer() {
         if (inst) inst.status = 'Verified & Live';
       }
       saveDatabase(db);
-      res.json({ request: item, message: `DGM Emergency Override approved ${item.refNo}.` });
+      res.json({ request: item, message: `Head Emergency Override approved ${item.refNo}.` });
       return;
     }
 
@@ -18514,6 +19514,56 @@ async function startServer() {
         error: `Strict serial lock: Step ${stepIndex + 1} (${step.label}) cannot act until all preceding tiers approve.`,
       });
       return;
+    }
+
+    // Strict per-stage role authorization + no self-approval (Employee: Sys->Adm->Acc->Head | System: Adm->Acc->Head | Admin: Acc->Head | Account: Head)
+    const allowSandboxBypass =
+      process.env.NODE_ENV !== 'production' && process.env.ALLOW_ERP_SANDBOX_BYPASS !== 'false';
+    const isEvalSandbox = allowSandboxBypass && caller.actorId === 'erp-sandbox-eval';
+    if (!allowSandboxBypass && caller.actorId === 'erp-sandbox-eval') {
+      res.status(403).json({
+        error: 'Public ERP sandbox evaluation approvals are disabled in production. Please sign in with your staff account.',
+      });
+      return;
+    }
+    if (!isEvalSandbox && caller.role !== 'system') {
+      if (item.submittedByActorId && item.submittedByActorId === caller.actorId) {
+        res.status(403).json({
+          error: `Self-approval blocked: You submitted ${item.refNo}. It must be approved by the next role in chain (${item.chainLabel || step.label}).`,
+        });
+        return;
+      }
+      if (step.roleKey === 'head_ops' || step.roleKey === 'dgm') {
+        res.status(403).json({
+          error: `Stage Locked: Only Head of Operations (/head) can approve Step ${step.stepOrder} (${step.label}).`,
+        });
+        return;
+      }
+      if ((step.roleKey === 'accounts' || step.roleKey === 'finance_controller') && caller.role !== 'accounts') {
+        res.status(403).json({
+          error: `Account Team Approval Required: Only Account Team (/accounts) or Head can approve Step ${step.stepOrder} (${step.label}).`,
+        });
+        return;
+      }
+      if (step.roleKey === 'system_admin') {
+        const isSystemApprover = caller.role === 'admin' && caller.staffTier !== 'hr-payroll-admin';
+        if (!isSystemApprover) {
+          res.status(403).json({
+            error: `Stage Locked: Only System Engineer (SYS-01) or Head can approve Step ${step.stepOrder} (${step.label}).`,
+          });
+          return;
+        }
+      }
+      if (step.roleKey === 'admin_ops' || step.roleKey === 'pop_manager') {
+        const isHrOrAdminOps = caller.role === 'admin' && caller.staffTier === 'hr-payroll-admin';
+        const isNonSystemBillByAdmin = caller.role === 'admin' && item.submitterTier !== 'system';
+        if (!isHrOrAdminOps && !isNonSystemBillByAdmin) {
+          res.status(403).json({
+            error: `Admin Approval Required: System-submitted bills must be approved by Admin (HR-01) or Head at Step ${step.stepOrder} (${step.label}).`,
+          });
+          return;
+        }
+      }
     }
 
     if (action === 'return') {
@@ -18559,16 +19609,16 @@ async function startServer() {
     item.updatedAt = nowIso;
     saveDatabase(db);
 
-    const nextLabel = nextIdx < item.steps.length ? `Unlocked ${item.steps[nextIdx].label}.` : 'Final Executive Approval complete.';
+    const nextLabel = nextIdx < item.steps.length ? `Unlocked ${item.steps[nextIdx].label}.` : 'Final Head Approval complete — ready for Account Team payout.';
     res.json({ request: item, message: `${step.label} approved ${item.refNo}. ${nextLabel}` });
   });
 
-  // DGM 1-Click Bulk Approve for all Accounts-verified bills ready at final tier
-  app.post('/api/staff-erp/requests/bulk-approve', requireStaffErpAuth, (req, res) => {
+  // Head 1-Click Bulk Approve for all Account-approved requisitions ready at final tier
+  app.post('/api/staff-erp/requests/bulk-approve', requireAuth(['system']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     ensureTenantLicensingAndErp(db);
     const erp = db.staffErp!;
-    const approverName = String(req.body?.approverName || 'Mahfuzur Rahman').trim().slice(0, 70);
+    const approverName = String(req.body?.approverName || req.session?.actorName || 'Head of Operations').trim().slice(0, 70);
     const nowIso = new Date().toISOString();
     let count = 0;
 
@@ -18606,8 +19656,8 @@ async function startServer() {
     });
   });
 
-  // Accounts Payout Disbursement (Cash / bKash / Bank) + Auto Employee-Wise Ledger posting
-  app.post('/api/staff-erp/requests/:id/disburse', requireStaffErpAuth, (req, res) => {
+  // Accounts Payout Disbursement (Cash / bKash / Bank) + Auto Employee-Wise Ledger & Cash Book posting
+  app.post('/api/staff-erp/requests/:id/disburse', requireAuth(['accounts', 'system']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
     ensureTenantLicensingAndErp(db);
     const erp = db.staffErp!;
@@ -18617,7 +19667,7 @@ async function startServer() {
       return;
     }
     if (item.overallStatus !== 'Approved') {
-      res.status(400).json({ error: 'Only fully DGM-approved requests can be disbursed.' });
+      res.status(400).json({ error: 'Only fully approved requests (System → Admin → Account → Head) can be disbursed.' });
       return;
     }
     if (item.disbursementStatus === 'Disbursed') {
@@ -18629,7 +19679,7 @@ async function startServer() {
     const channel: ErpDisbursementChannel = validChannels.includes(req.body?.channel)
       ? (req.body.channel as ErpDisbursementChannel)
       : 'bKash';
-    const disbursedBy = String(req.body?.disbursedBy || 'Farhana Akter, CMA').trim().slice(0, 70);
+    const disbursedBy = String(req.body?.disbursedBy || req.session?.actorName || 'Account Team').trim().slice(0, 70);
     const nowIso = new Date().toISOString();
 
     item.disbursementStatus = 'Disbursed';
@@ -18649,6 +19699,7 @@ async function startServer() {
     const emp = erp.employees.find((e) => e.id === item.employeeId);
     const prevBal = emp?.advanceBalanceBdt ?? 0;
     const isCashAdvance = item.voucherType === 'Cash Requisition';
+    const isSalaryReq = item.voucherType === 'Salary Requisition';
     const nextBal = isCashAdvance
       ? prevBal + item.approvedAmountBdt
       : Math.max(0, prevBal - Math.min(prevBal, item.approvedAmountBdt));
@@ -18666,21 +19717,176 @@ async function startServer() {
       particulars: `${item.voucherType}: ${item.title} (Disbursed via ${channel})`,
       category: isCashAdvance
         ? 'Cash Requisition'
-        : item.voucherType === 'Conveyance Bill'
-          ? 'Conveyance Disbursed'
-          : 'Bill Settled',
+        : isSalaryReq
+          ? 'Salary Disbursed'
+          : item.voucherType === 'Conveyance Bill'
+            ? 'Conveyance Disbursed'
+            : 'Bill Settled',
       debitBdt: isCashAdvance ? item.approvedAmountBdt : 0,
       creditBdt: isCashAdvance ? 0 : item.approvedAmountBdt,
       runningBalanceBdt: nextBal,
     };
     erp.ledgerEntries.unshift(ledgerRow);
+
+    // Post entry to Central Cash Book
+    if (!Array.isArray(erp.cashBook)) erp.cashBook = [];
+    const prevCashBal = erp.cashBook[0]?.runningBalanceBdt ?? 0;
+    erp.cashBook.unshift({
+      id: `cb-req-${Date.now()}`,
+      date: nowIso.slice(0, 10),
+      refNo: item.refNo,
+      type: 'Cash Out',
+      category: isSalaryReq ? 'Salary Payout' : isCashAdvance ? 'Cash Advance' : 'Requisition Payout',
+      channel,
+      particulars: `${item.voucherType}: ${item.title} (${item.employeeName})`,
+      amountBdt: item.approvedAmountBdt,
+      runningBalanceBdt: prevCashBal - item.approvedAmountBdt,
+      recordedBy: disbursedBy,
+      createdAt: nowIso,
+    });
+
     saveDatabase(db);
 
     res.json({
       request: item,
       ledgerEntry: ledgerRow,
-      message: `Disbursed ৳${item.approvedAmountBdt.toLocaleString()} for ${item.refNo} via ${channel}.`,
+      message: `Disbursed ৳${item.approvedAmountBdt.toLocaleString()} for ${item.refNo} via ${channel} & logged in Cash Book.`,
     });
+  });
+
+  // --- DEDICATED ACCOUNT TEAM PORTAL API (/accounts) ---
+  app.get('/api/accounts/overview', requireAuth(['accounts', 'system']), (_req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const erp = db.staffErp!;
+    if (!Array.isArray(erp.cashBook)) erp.cashBook = createSeedStaffErpState().cashBook || [];
+    saveDatabase(db);
+
+    const cashBook = erp.cashBook;
+    const today = new Date().toISOString().slice(0, 10);
+    const cashBalanceBdt = cashBook.length > 0 ? cashBook[0].runningBalanceBdt : 0;
+    const todayCashInBdt = cashBook
+      .filter((c) => c.date === today && c.type === 'Cash In')
+      .reduce((s, c) => s + c.amountBdt, 0);
+    const todayCashOutBdt = cashBook
+      .filter((c) => c.date === today && c.type === 'Cash Out')
+      .reduce((s, c) => s + c.amountBdt, 0);
+
+    const requests = erp.approvalRequests || [];
+    const awaitingAccountApproval = requests.filter(
+      (r) =>
+        r.overallStatus === 'In Review' &&
+        r.steps[r.currentStepIndex]?.roleKey === 'accounts' &&
+        r.steps[r.currentStepIndex]?.status === 'Pending'
+    ).length;
+    const readyToDisburse = requests.filter(
+      (r) => r.overallStatus === 'Approved' && r.disbursementStatus === 'Pending'
+    ).length;
+
+    const totalUnpaidDueBdt = (db.subscribers || []).reduce((s, sub) => s + (sub.dueAmount || 0), 0);
+    const totalPayrollPendingBdt = (db.staffPayroll || [])
+      .filter((p) => p.payrollStatus !== 'Disbursed')
+      .reduce((s, p) => s + (p.netPayableBdt || 0), 0);
+    const totalUpstreamPendingBdt = (db.upstreamCosts || [])
+      .filter((u) => u.status !== 'Paid')
+      .reduce((s, u) => s + (u.monthlyCostBdt || 0), 0);
+
+    res.json({
+      approvalChain: DEFAULT_APPROVAL_CHAIN,
+      kpis: {
+        cashBalanceBdt,
+        todayCashInBdt,
+        todayCashOutBdt,
+        awaitingAccountApproval,
+        readyToDisburse,
+        totalUnpaidDueBdt,
+        totalPayrollPendingBdt,
+        totalUpstreamPendingBdt,
+      },
+      approvalRequests: requests,
+      employees: erp.employees,
+      ledgerEntries: erp.ledgerEntries,
+      departmentBudgets: erp.departmentBudgets,
+      cashBook,
+    });
+  });
+
+  app.post('/api/accounts/cash-entries', requireAuth(['accounts', 'system']), (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    ensureTenantLicensingAndErp(db);
+    const caller = req.session!;
+    const erp = db.staffErp!;
+    if (!Array.isArray(erp.cashBook)) erp.cashBook = [];
+
+    const type: 'Cash In' | 'Cash Out' = req.body?.type === 'Cash In' ? 'Cash In' : 'Cash Out';
+    const allowedCategories: ErpCashBookEntry['category'][] = [
+      'Subscriber Collection',
+      'Corporate / Mushak',
+      'Salary Payout',
+      'Requisition Payout',
+      'Vendor / Upstream',
+      'Petty Cash / Expense',
+      'Bank Transfer',
+      'Cash Advance',
+    ];
+    const category: ErpCashBookEntry['category'] = allowedCategories.includes(req.body?.category)
+      ? (req.body.category as ErpCashBookEntry['category'])
+      : type === 'Cash In'
+        ? 'Subscriber Collection'
+        : 'Petty Cash / Expense';
+    const allowedChannels: ErpCashBookEntry['channel'][] = ['Cash', 'bKash', 'Nagad', 'Bank'];
+    const channel: ErpCashBookEntry['channel'] = allowedChannels.includes(req.body?.channel)
+      ? (req.body.channel as ErpCashBookEntry['channel'])
+      : 'Cash';
+    const amountBdt = Math.round(Number(req.body?.amountBdt));
+    const particulars = String(req.body?.particulars || '').trim().slice(0, 220);
+    const rawRef = String(req.body?.requisitionId || req.body?.refNo || '').trim().slice(0, 48);
+
+    if (!Number.isFinite(amountBdt) || amountBdt <= 0 || !particulars) {
+      res.status(400).json({ error: 'Particulars and a positive BDT amount are required.' });
+      return;
+    }
+
+    // Require a Head-approved requisition voucher for Cash Out >= 2,000 BDT (except Head direct sign-off)
+    let refNo = rawRef || `CB-${new Date().getFullYear()}-${String(erp.cashBook.length + 1).padStart(3, '0')}`;
+    if (type === 'Cash Out' && amountBdt >= 2000 && caller.role !== 'system') {
+      const approvedReq = (erp.approvalRequests || []).find(
+        (r) => r.overallStatus === 'Approved' && (r.refNo === rawRef || r.id === rawRef)
+      );
+      if (!approvedReq) {
+        res.status(409).json({
+          error: `Manual Cash Out entries of ৳2,000+ (requested ৳${amountBdt.toLocaleString()}) must link to a Head-approved requisition reference (refNo / requisitionId).`,
+        });
+        return;
+      }
+      refNo = approvedReq.refNo;
+    }
+
+    const prevBal = erp.cashBook[0]?.runningBalanceBdt ?? 0;
+    const runningBalanceBdt = type === 'Cash In' ? prevBal + amountBdt : prevBal - amountBdt;
+    const nowIso = new Date().toISOString();
+    const entry: ErpCashBookEntry = {
+      id: `cb-${Date.now()}`,
+      date: nowIso.slice(0, 10),
+      refNo,
+      type,
+      category,
+      channel,
+      particulars,
+      amountBdt,
+      runningBalanceBdt,
+      recordedBy: caller.actorName || 'Account Team',
+      createdAt: nowIso,
+    };
+    erp.cashBook.unshift(entry);
+    recordAuditLog(db, caller, {
+      category: 'Billing',
+      action: `Cash Book ${type} Entry`,
+      target: refNo,
+      summary: `${caller.actorName} recorded ${type} of ৳${amountBdt} (${category} · ${channel}): ${particulars}`,
+    });
+    saveDatabase(db);
+    res.status(201).json({ entry, cashBalanceBdt: runningBalanceBdt });
   });
 
   // ========================================================================
@@ -19547,7 +20753,7 @@ async function startServer() {
     res.json({
       state,
       event,
-      message: 'Parallel Run verification resumed on SkilCoreOSS Portal RADIUS.',
+      message: 'Parallel Run verification resumed on ALOBD Ltd Portal RADIUS.',
     });
   });
 
@@ -19617,7 +20823,7 @@ async function startServer() {
     const wireguardTunnelIp = isSafeHostOrIp(String(body.wireguardTunnelIp || ''))
       ? String(body.wireguardTunnelIp).trim()
       : `10.99.0.${Math.min(250, 30 + nodes.length)}`;
-    const wireguardEndpoint = String(body.wireguardEndpoint || 'vpn.skilcoreoss.com:51820').trim().slice(0, 80);
+    const wireguardEndpoint = String(body.wireguardEndpoint || 'vpn.alobd.com:51820').trim().slice(0, 80);
     const wireguardListenPort = Math.max(1024, Math.min(65535, Math.round(Number(body.wireguardListenPort) || 51820)));
 
     const rawRadiusSecret = typeof body.radiusSharedSecret === 'string' ? body.radiusSharedSecret.trim().slice(0, 96) : '';
@@ -20876,7 +22082,7 @@ async function startServer() {
 
     if (action === 'generate_qr') {
       hub.whatsappSession.status = 'Pairing QR Ready';
-      hub.whatsappSession.qrSeedToken = `SKILCORE-WA-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
+      hub.whatsappSession.qrSeedToken = `ALOBD-WA-${crypto.randomBytes(6).toString('hex').toUpperCase()}`;
       hub.whatsappSession.lastHeartbeatAt = nowIso;
     } else if (action === 'confirm_pair') {
       hub.whatsappSession.status = 'Connected';
@@ -21401,6 +22607,945 @@ async function startServer() {
     saveDatabase(db);
     res.json({ deletedId: id, cctv: officeCctv, message: `Deleted archive clip ${removed.id} (${removed.sizeMb} MB freed).` });
   });
+
+  // 1B. POP 360° LIVE SUMMARY (Auto-Connected Camera, Stock, Assigned Staff Tracking, Sales Queries & IP Activation)
+  app.get(
+    '/api/pops/:popId/summary-360',
+    requireAuth(['system', 'admin', 'noc', 'engineer', 'marketing']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      ensureTenantLicensingAndErp(db);
+      const { officeCctv } = ensureSpecializedOpsState(db);
+      const abx = ensurePhase4Abx(db);
+      const popId = String(req.params.popId || '').trim();
+      const pop = db.popStations.find((p) => p.id === popId);
+      if (!pop) {
+        res.status(404).json({ error: 'POP station not found.' });
+        return;
+      }
+
+      // Backfill popId on seeded cameras & inventory idempotently so live POP views auto-connect
+      let mutated = false;
+      const seededCamPopMap: Record<string, string> = {
+        'cam-rack-02': 'pop-mirpur-01',
+        'cam-pop-04': 'pop-uttara-01',
+      };
+      for (const cam of officeCctv.cameras) {
+        if (!cam.popId && seededCamPopMap[cam.id]) {
+          cam.popId = seededCamPopMap[cam.id];
+          mutated = true;
+        }
+      }
+      if (!officeCctv.cameras.some((c) => c.id === 'cam-gulshan-05')) {
+        officeCctv.cameras.push({
+          id: 'cam-gulshan-05',
+          popId: 'pop-gulshan-01',
+          name: 'Gulshan-2 Fiber Patch & OLT Bay',
+          location: 'Gulshan POP · Floor 3 Core Cabinet',
+          protocol: 'HLS',
+          streamUrl: 'https://cctv-edge.alobd.net/hls/gulshan-pop-05/index.m3u8',
+          resolution: '1080p HD',
+          fps: 25,
+          bitrateKbps: 2200,
+          status: 'Live',
+          ptzCapable: true,
+          panDeg: 12,
+          tiltDeg: -6,
+          zoomLevel: 1.1,
+          audioEnabled: false,
+          autoRecordMotion: true,
+          lastMotionAt: new Date(Date.now() - 11 * 60_000).toISOString(),
+        });
+        mutated = true;
+      }
+      // Distribute inventory items across POPs if not yet tagged
+      if (Array.isArray(db.inventoryItems) && db.popStations.length > 0) {
+        db.inventoryItems.forEach((item, idx) => {
+          if (!item.popId) {
+            const targetPop = db.popStations[idx % Math.min(3, db.popStations.length)];
+            item.popId = targetPop.id;
+            mutated = true;
+          }
+        });
+      }
+      if (mutated) saveDatabase(db);
+
+      const popCity = (pop.city || '').toLowerCase();
+      const popNameShort = pop.name.toLowerCase().split(' ')[0] || '';
+      const popZoneLower = (pop.zone || '').toLowerCase();
+
+      const router = db.routers.find((r) => r.id === pop.routerId) || null;
+      const olts = db.olts.filter(
+        (o) =>
+          o.popId === pop.id ||
+          o.uplinkRouterId === pop.routerId ||
+          o.location.toLowerCase().includes(popCity || popNameShort)
+      );
+
+      // Subscriber KPIs for this POP
+      const popSubscribers = db.subscribers.filter(
+        (s) =>
+          s.popId === pop.id ||
+          s.mikrotikId === pop.routerId ||
+          s.address.toLowerCase().includes(popZoneLower) ||
+          (popCity.length > 3 && s.address.toLowerCase().includes(popCity)) ||
+          (popNameShort.length > 3 && s.address.toLowerCase().includes(popNameShort))
+      );
+      const onlineCount = popSubscribers.filter((s) => s.status !== 'Suspended' && s.opticalHealth !== 'LOS / Critical').length;
+      const unpaidCount = popSubscribers.filter((s) => (s.dueAmount || 0) > 0).length;
+      const suspendedCount = popSubscribers.filter((s) => s.status === 'Suspended').length;
+      const losAlertsCount = popSubscribers.filter((s) => s.opticalHealth === 'LOS / Critical').length;
+      const totalDueBdt = popSubscribers.reduce((s, x) => s + (x.dueAmount || 0), 0);
+
+      // Auto-connected cameras for this POP
+      const connectedCameras = officeCctv.cameras.filter(
+        (c) =>
+          c.popId === pop.id ||
+          (popNameShort.length > 3 && c.location.toLowerCase().includes(popNameShort)) ||
+          (popCity.length > 3 && c.location.toLowerCase().includes(popCity))
+      );
+      const otherCameras = officeCctv.cameras
+        .filter((c) => !connectedCameras.some((x) => x.id === c.id))
+        .map((c) => ({ id: c.id, name: c.name, location: c.location, protocol: c.protocol, status: c.status, popId: c.popId }));
+
+      // POP Stock / Inventory items
+      const assignedStaffRaw = db.staff.filter(
+        (s) =>
+          s.active &&
+          (s.popId === pop.id ||
+            (popCity.length > 3 && s.zone.toLowerCase().includes(popCity)) ||
+            (popNameShort.length > 3 && s.zone.toLowerCase().includes(popNameShort)))
+      );
+      const staffIds = new Set(assignedStaffRaw.map((s) => s.id));
+      const popStockItems = (db.inventoryItems || [])
+        .filter((item) => item.popId === pop.id || (item.assignedToStaffId && staffIds.has(item.assignedToStaffId)))
+        .map((item) => {
+          const remainingQty = Math.max(0, item.totalStock - item.usedQty);
+          const lowStock = remainingQty <= (item.minThreshold ?? 5);
+          return { ...item, remainingQty, lowStock };
+        });
+
+      const stockSummary = {
+        skuCount: popStockItems.length,
+        totalUnits: popStockItems.reduce((s, x) => s + x.totalStock, 0),
+        remainingUnits: popStockItems.reduce((s, x) => s + x.remainingQty, 0),
+        lowStockCount: popStockItems.filter((x) => x.lowStock).length,
+        stockValueBdt: popStockItems.reduce((s, x) => s + x.remainingQty * x.unitCostBdt, 0),
+      };
+
+      // Assigned Marketing, Engineer & Ops Staff with LIVE GPS tracking & movement trail
+      const erp = db.staffErp;
+      const gpsList = abx.employeeLocations || [];
+      const assignedStaff = assignedStaffRaw.map((stf) => {
+        const lowerName = stf.fullName.toLowerCase();
+        const gps =
+          gpsList.find(
+            (g) =>
+              g.employeeCode?.toLowerCase() === stf.employeeCode.toLowerCase() ||
+              g.employeeName.toLowerCase().includes(lowerName.split(' ')[0] || '') ||
+              g.nearestPop.toLowerCase().includes(popNameShort)
+          ) || null;
+        const recentAttendance = (erp?.attendance || [])
+          .filter(
+            (a) =>
+              a.employeeCode?.toLowerCase() === stf.employeeCode.toLowerCase() ||
+              a.employeeName.toLowerCase().includes(lowerName.split(' ')[0] || '')
+          )
+          .slice(0, 3);
+        const recentWorkLogs = (erp?.workLogs || [])
+          .filter(
+            (w) =>
+              w.employeeName.toLowerCase().includes(lowerName.split(' ')[0] || '')
+          )
+          .slice(0, 3);
+        const openTickets = db.tickets.filter(
+          (t) => t.status !== 'Resolved' && t.assignedTo?.toLowerCase().includes(lowerName.split(' ')[0] || '')
+        ).length;
+        return {
+          id: stf.id,
+          employeeCode: stf.employeeCode,
+          fullName: stf.fullName,
+          role: stf.role,
+          staffTier: stf.staffTier,
+          phone: stf.phone,
+          zone: stf.zone,
+          openTickets,
+          liveGps: gps
+            ? {
+                lat: gps.lat,
+                lng: gps.lng,
+                speedKmh: gps.speedKmh,
+                batteryPct: gps.batteryPct,
+                currentTask: gps.currentTask,
+                nearestPop: gps.nearestPop,
+                geofenceStatus: gps.geofenceStatus,
+                lastPingAt: gps.lastPingAt,
+                trail: (gps.trail || []).slice(-6),
+              }
+            : null,
+          recentAttendance,
+          recentWorkLogs,
+        };
+      });
+
+      // Sales Queries / Marketing Leads & Connection Orders for this POP
+      const salesQueries = (db.marketingLeads || []).filter((l) => l.targetPopId === pop.id);
+      const connectionOrders = (db.connectionOrders || []).filter((o) => o.targetPopId === pop.id);
+
+      // Power status if available
+      const powerStatus = (db.popPowerTelemetry || []).find((p) => p.popId === pop.id) || null;
+
+      res.json({
+        pop,
+        router: router
+          ? { id: router.id, name: router.name, host: router.host, status: router.status, cpuLoad: router.cpuLoad, activeSessions: router.activePppoeSessions }
+          : null,
+        olts: olts.map((o) => ({
+          id: o.id,
+          name: o.name,
+          vendor: o.vendor,
+          status: o.status,
+          activeOnus: o.activeOnus,
+          losCount: popSubscribers.filter((s) => s.oltId === o.id && s.opticalHealth === 'LOS / Critical').length,
+        })),
+        powerStatus,
+        subscriberKpis: {
+          total: popSubscribers.length,
+          online: onlineCount,
+          offline: Math.max(0, popSubscribers.length - onlineCount),
+          unpaid: unpaidCount,
+          suspended: suspendedCount,
+          losAlerts: losAlertsCount,
+          totalDueBdt,
+        },
+        cameras: connectedCameras,
+        availableCamerasToLink: otherCameras,
+        stockItems: popStockItems,
+        stockSummary,
+        assignedStaff,
+        hasMarketingAssigned: assignedStaff.some((s) => s.role === 'marketing'),
+        salesQueries,
+        connectionOrders,
+        splitters: db.splitters || [],
+        packages: db.packages || [],
+      });
+    }
+  );
+
+  // Auto-connect existing camera OR register a new live RTSP/HLS camera straight onto a POP
+  app.post('/api/pops/:popId/cameras/auto-connect', requireAuth(['system', 'admin']), (req, res) => {
+    const db = loadDatabase();
+    const { officeCctv } = ensureSpecializedOpsState(db);
+    const popId = String(req.params.popId || '').trim();
+    const pop = db.popStations.find((p) => p.id === popId);
+    if (!pop) {
+      res.status(404).json({ error: 'POP station not found.' });
+      return;
+    }
+
+    const existingCameraId = String(req.body?.existingCameraId || '').trim();
+    if (existingCameraId) {
+      const existing = officeCctv.cameras.find((c) => c.id === existingCameraId);
+      if (!existing) {
+        res.status(404).json({ error: 'Selected camera not found.' });
+        return;
+      }
+      existing.popId = pop.id;
+      officeCctv.updatedAt = new Date().toISOString();
+      saveDatabase(db);
+      res.json({ camera: existing, message: `Auto-connected "${existing.name}" to ${pop.name}.` });
+      return;
+    }
+
+    const name = String(req.body?.name || `${pop.code} Live Rack Camera`).trim().slice(0, 80);
+    const protocol: 'RTSP' | 'HLS' = req.body?.protocol === 'RTSP' ? 'RTSP' : 'HLS';
+    const streamUrl = String(req.body?.streamUrl || '').trim().slice(0, 260);
+    if (!streamUrl || !/^(rtsp|rtsps|http|https):\/\//i.test(streamUrl)) {
+      res.status(400).json({ error: 'Valid stream URL (rtsp://, rtsps://, http://, or https://) is required.' });
+      return;
+    }
+    const cam = {
+      id: `cam-${pop.code.toLowerCase()}-${Date.now().toString().slice(-4)}`,
+      popId: pop.id,
+      name,
+      location: `${pop.name} · ${pop.zone}`,
+      protocol,
+      streamUrl,
+      resolution: '1080p HD' as const,
+      fps: 25,
+      bitrateKbps: 2200,
+      status: 'Live' as const,
+      ptzCapable: true,
+      panDeg: 0,
+      tiltDeg: -8,
+      zoomLevel: 1.0,
+      audioEnabled: false,
+      autoRecordMotion: true,
+      lastMotionAt: new Date().toISOString(),
+    };
+    officeCctv.cameras.unshift(cam);
+    officeCctv.updatedAt = new Date().toISOString();
+    saveDatabase(db);
+    res.status(201).json({ camera: cam, message: `Auto-connected new ${protocol} camera to ${pop.name}.` });
+  });
+
+  // ========================================================================
+  // POP NETWORK FIBER MAP (Backbone/Summit -> TJ -> Splitter -> Client)
+  // & SEPARATE DAILY MOVEMENT TRACK OVERLAY (Fiber map stays unchanged!)
+  // ========================================================================
+  const haversineMeters = (
+    a: { lat: number; lng: number },
+    b: { lat: number; lng: number }
+  ): number => {
+    const R = 6371000;
+    const dLat = ((b.lat - a.lat) * Math.PI) / 180;
+    const dLng = ((b.lng - a.lng) * Math.PI) / 180;
+    const lat1 = (a.lat * Math.PI) / 180;
+    const lat2 = (b.lat * Math.PI) / 180;
+    const h =
+      Math.sin(dLat / 2) * Math.sin(dLat / 2) +
+      Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLng / 2) * Math.sin(dLng / 2);
+    return Math.round(2 * R * Math.asin(Math.min(1, Math.sqrt(h))));
+  };
+
+  const calcPolylineMeters = (pts: Array<{ lat: number; lng: number }>): number => {
+    let total = 0;
+    for (let i = 1; i < pts.length; i++) {
+      total += haversineMeters(pts[i - 1], pts[i]);
+    }
+    return total;
+  };
+
+  const ensurePopFiberMapSeed = (db: IspDatabase, pop: PopStation): boolean => {
+    let changed = false;
+    if (!Array.isArray(db.popFiberNodes)) {
+      db.popFiberNodes = [];
+      changed = true;
+    }
+    if (!Array.isArray(db.popFiberRoutes)) {
+      db.popFiberRoutes = [];
+      changed = true;
+    }
+    if (!Array.isArray(db.popDailyTracks)) {
+      db.popDailyTracks = [];
+      changed = true;
+    }
+
+    const hasNodes = db.popFiberNodes.some((n) => n.popId === pop.id);
+    if (!hasNodes) {
+      changed = true;
+      const baseLat = typeof pop.latitude === 'number' && Number.isFinite(pop.latitude) ? pop.latitude : 23.8069;
+      const baseLng = typeof pop.longitude === 'number' && Number.isFinite(pop.longitude) ? pop.longitude : 90.3687;
+      const nowIso = new Date().toISOString();
+
+      const summitPt = { lat: Number((baseLat + 0.0038).toFixed(6)), lng: Number((baseLng - 0.0036).toFixed(6)) };
+      const popPt = { lat: Number(baseLat.toFixed(6)), lng: Number(baseLng.toFixed(6)) };
+      const tj1Pt = { lat: Number((baseLat - 0.0014).toFixed(6)), lng: Number((baseLng + 0.0019).toFixed(6)) };
+      const tj2Pt = { lat: Number((baseLat - 0.0029).toFixed(6)), lng: Number((baseLng + 0.0034).toFixed(6)) };
+      const spl1Pt = { lat: Number((baseLat - 0.0019).toFixed(6)), lng: Number((baseLng + 0.0044).toFixed(6)) };
+      const spl2Pt = { lat: Number((baseLat - 0.0039).toFixed(6)), lng: Number((baseLng + 0.0016).toFixed(6)) };
+      const cli1Pt = { lat: Number((baseLat - 0.0012).toFixed(6)), lng: Number((baseLng + 0.0059).toFixed(6)) };
+      const cli2Pt = { lat: Number((baseLat - 0.0048).toFixed(6)), lng: Number((baseLng + 0.0028).toFixed(6)) };
+
+      const seedNodes: PopFiberNode[] = [
+        {
+          id: `fn-${pop.id}-summit`,
+          popId: pop.id,
+          kind: 'backbone_summit',
+          label: `Summit Primary Backbone (${pop.code})`,
+          code: `SUM-BB-${pop.code}`,
+          lat: summitPt.lat,
+          lng: summitPt.lng,
+          capacity: '100G DWDM Primary',
+          coreColor: 'Red / Core 1-2',
+          notes: 'Summit Communications primary NTTN handoff into POP ODF.',
+          updatedBy: 'Network Blueprint',
+          updatedAt: nowIso,
+        },
+        {
+          id: `fn-${pop.id}-pop`,
+          popId: pop.id,
+          kind: 'pop_core',
+          label: pop.name,
+          code: pop.code,
+          lat: popPt.lat,
+          lng: popPt.lng,
+          capacity: 'Core OLT / BNG Rack',
+          coreColor: 'ODF Tray A',
+          notes: 'Main POP optical distribution frame & MikroTik aggregation.',
+          updatedBy: 'Network Blueprint',
+          updatedAt: nowIso,
+        },
+        {
+          id: `fn-${pop.id}-tj1`,
+          popId: pop.id,
+          kind: 'tj_box',
+          label: `${pop.code} TJ Box 01 (Main Rd)`,
+          code: `TJ-${pop.code}-01`,
+          lat: tj1Pt.lat,
+          lng: tj1Pt.lng,
+          capacity: '48-Core Joint Closure',
+          coreColor: 'Blue Tube (1-12C)',
+          notes: 'Overhead steel pole mount, splice loss < 0.08 dB.',
+          updatedBy: 'Network Blueprint',
+          updatedAt: nowIso,
+        },
+        {
+          id: `fn-${pop.id}-tj2`,
+          popId: pop.id,
+          kind: 'tj_box',
+          label: `${pop.code} TJ Box 02 (Market)`,
+          code: `TJ-${pop.code}-02`,
+          lat: tj2Pt.lat,
+          lng: tj2Pt.lng,
+          capacity: '24-Core Joint Closure',
+          coreColor: 'Orange Tube (13-24C)',
+          notes: 'Secondary distribution branch enclosure.',
+          updatedBy: 'Network Blueprint',
+          updatedAt: nowIso,
+        },
+        {
+          id: `fn-${pop.id}-spl1`,
+          popId: pop.id,
+          kind: 'splitter',
+          label: `Splitter 1:16 — Block A`,
+          code: `SPL-${pop.code}-A1`,
+          lat: spl1Pt.lat,
+          lng: spl1Pt.lng,
+          capacity: '1:16 PLC Splitter',
+          coreColor: 'Green (Core 3)',
+          notes: 'Avg Rx output -18.4 dBm across 12 active ports.',
+          updatedBy: 'Network Blueprint',
+          updatedAt: nowIso,
+        },
+        {
+          id: `fn-${pop.id}-spl2`,
+          popId: pop.id,
+          kind: 'splitter',
+          label: `Splitter 1:8 — Block B`,
+          code: `SPL-${pop.code}-B1`,
+          lat: spl2Pt.lat,
+          lng: spl2Pt.lng,
+          capacity: '1:8 PLC Splitter',
+          coreColor: 'Brown (Core 4)',
+          notes: 'Commercial lane optical distribution box.',
+          updatedBy: 'Network Blueprint',
+          updatedAt: nowIso,
+        },
+        {
+          id: `fn-${pop.id}-cli1`,
+          popId: pop.id,
+          kind: 'client_drop',
+          label: `Client Drop — Tower A (ONU)`,
+          code: `ONU-${pop.code}-101`,
+          lat: cli1Pt.lat,
+          lng: cli1Pt.lng,
+          capacity: '2C Armored Drop',
+          coreColor: 'Blue (Core 1)',
+          notes: 'Live residential cluster ONU drop (-19.1 dBm).',
+          updatedBy: 'Network Blueprint',
+          updatedAt: nowIso,
+        },
+        {
+          id: `fn-${pop.id}-cli2`,
+          popId: pop.id,
+          kind: 'client_drop',
+          label: `Client Drop — Corporate Lane`,
+          code: `ONU-${pop.code}-204`,
+          lat: cli2Pt.lat,
+          lng: cli2Pt.lng,
+          capacity: '2C Armored Drop',
+          coreColor: 'Orange (Core 2)',
+          notes: 'Dedicated DIA client termination point.',
+          updatedBy: 'Network Blueprint',
+          updatedAt: nowIso,
+        },
+      ];
+      db.popFiberNodes.push(...seedNodes);
+
+      const bbPts = [summitPt, { lat: Number((baseLat + 0.0021).toFixed(6)), lng: Number((baseLng - 0.0014).toFixed(6)) }, popPt];
+      const distPts = [popPt, tj1Pt, tj2Pt];
+      const tjSpl1Pts = [tj1Pt, spl1Pt];
+      const tjSpl2Pts = [tj2Pt, spl2Pt];
+      const drop1Pts = [spl1Pt, cli1Pt];
+      const drop2Pts = [spl2Pt, cli2Pt];
+
+      const seedRoutes: PopFiberRoute[] = [
+        {
+          id: `fr-${pop.id}-bb`,
+          popId: pop.id,
+          kind: 'backbone_summit',
+          label: `Summit Primary Backbone → ${pop.code}`,
+          coreCount: '48C',
+          lengthMeters: calcPolylineMeters(bbPts),
+          points: bbPts,
+          notes: 'Primary underground + armored NTTN Summit link.',
+          updatedBy: 'Network Blueprint',
+          updatedAt: nowIso,
+        },
+        {
+          id: `fr-${pop.id}-dist`,
+          popId: pop.id,
+          kind: 'distribution',
+          label: `Primary Distribution (${pop.code} → TJ-01 → TJ-02)`,
+          coreCount: '24C',
+          lengthMeters: calcPolylineMeters(distPts),
+          points: distPts,
+          notes: 'Main street feeder optical trunk.',
+          updatedBy: 'Network Blueprint',
+          updatedAt: nowIso,
+        },
+        {
+          id: `fr-${pop.id}-tjs1`,
+          popId: pop.id,
+          kind: 'tj_to_splitter',
+          label: `TJ-01 → Splitter A1`,
+          coreCount: '12C',
+          lengthMeters: calcPolylineMeters(tjSpl1Pts),
+          points: tjSpl1Pts,
+          notes: 'Block A feeder link.',
+          updatedBy: 'Network Blueprint',
+          updatedAt: nowIso,
+        },
+        {
+          id: `fr-${pop.id}-tjs2`,
+          popId: pop.id,
+          kind: 'tj_to_splitter',
+          label: `TJ-02 → Splitter B1`,
+          coreCount: '12C',
+          lengthMeters: calcPolylineMeters(tjSpl2Pts),
+          points: tjSpl2Pts,
+          notes: 'Block B commercial lane link.',
+          updatedBy: 'Network Blueprint',
+          updatedAt: nowIso,
+        },
+        {
+          id: `fr-${pop.id}-drop1`,
+          popId: pop.id,
+          kind: 'client_drop',
+          label: `Splitter A1 → Tower A Drop`,
+          coreCount: '2C Drop',
+          lengthMeters: calcPolylineMeters(drop1Pts),
+          points: drop1Pts,
+          updatedBy: 'Network Blueprint',
+          updatedAt: nowIso,
+        },
+        {
+          id: `fr-${pop.id}-drop2`,
+          popId: pop.id,
+          kind: 'client_drop',
+          label: `Splitter B1 → Corporate Lane Drop`,
+          coreCount: '2C Drop',
+          lengthMeters: calcPolylineMeters(drop2Pts),
+          points: drop2Pts,
+          updatedBy: 'Network Blueprint',
+          updatedAt: nowIso,
+        },
+      ];
+      db.popFiberRoutes.push(...seedRoutes);
+    }
+
+    const hasTrack = db.popDailyTracks.some((t) => t.popId === pop.id);
+    if (!hasTrack) {
+      changed = true;
+      const baseLat = typeof pop.latitude === 'number' && Number.isFinite(pop.latitude) ? pop.latitude : 23.8069;
+      const baseLng = typeof pop.longitude === 'number' && Number.isFinite(pop.longitude) ? pop.longitude : 90.3687;
+      const today = new Date().toISOString().slice(0, 10);
+      const yDate = new Date(Date.now() - 86400000).toISOString().slice(0, 10);
+      const eng = db.staff.find((s) => s.role === 'engineer') || {
+        id: 'stf-eng',
+        fullName: 'Field Engineer',
+        role: 'engineer',
+      };
+      const seedTracks: PopDailyTrackPoint[] = [
+        {
+          id: `trk-${pop.id}-t1`,
+          popId: pop.id,
+          date: today,
+          staffId: eng.id,
+          staffName: eng.fullName,
+          staffRole: eng.role,
+          lat: Number(baseLat.toFixed(6)),
+          lng: Number(baseLng.toFixed(6)),
+          stopLabel: 'Morning Check-In at Core POP',
+          recordedAt: `${today}T09:15:00.000Z`,
+        },
+        {
+          id: `trk-${pop.id}-t2`,
+          popId: pop.id,
+          date: today,
+          staffId: eng.id,
+          staffName: eng.fullName,
+          staffRole: eng.role,
+          lat: Number((baseLat - 0.0014).toFixed(6)),
+          lng: Number((baseLng + 0.0019).toFixed(6)),
+          stopLabel: 'TJ Box 01 Splice Inspection',
+          recordedAt: `${today}T10:42:00.000Z`,
+        },
+        {
+          id: `trk-${pop.id}-t3`,
+          popId: pop.id,
+          date: today,
+          staffId: eng.id,
+          staffName: eng.fullName,
+          staffRole: eng.role,
+          lat: Number((baseLat - 0.0019).toFixed(6)),
+          lng: Number((baseLng + 0.0044).toFixed(6)),
+          stopLabel: 'Splitter A1 Optical Rx Audit',
+          recordedAt: `${today}T12:08:00.000Z`,
+        },
+        {
+          id: `trk-${pop.id}-t4`,
+          popId: pop.id,
+          date: today,
+          staffId: eng.id,
+          staffName: eng.fullName,
+          staffRole: eng.role,
+          lat: Number((baseLat - 0.0012).toFixed(6)),
+          lng: Number((baseLng + 0.0059).toFixed(6)),
+          stopLabel: 'Tower A Client ONU Drop Handover',
+          recordedAt: `${today}T14:25:00.000Z`,
+        },
+        {
+          id: `trk-${pop.id}-y1`,
+          popId: pop.id,
+          date: yDate,
+          staffId: eng.id,
+          staffName: eng.fullName,
+          staffRole: eng.role,
+          lat: Number((baseLat + 0.0038).toFixed(6)),
+          lng: Number((baseLng - 0.0036).toFixed(6)),
+          stopLabel: 'Summit Primary Backbone OTDR Check',
+          recordedAt: `${yDate}T09:50:00.000Z`,
+        },
+        {
+          id: `trk-${pop.id}-y2`,
+          popId: pop.id,
+          date: yDate,
+          staffId: eng.id,
+          staffName: eng.fullName,
+          staffRole: eng.role,
+          lat: Number((baseLat - 0.0029).toFixed(6)),
+          lng: Number((baseLng + 0.0034).toFixed(6)),
+          stopLabel: 'TJ Box 02 Core Patching',
+          recordedAt: `${yDate}T13:10:00.000Z`,
+        },
+        {
+          id: `trk-${pop.id}-y3`,
+          popId: pop.id,
+          date: yDate,
+          staffId: eng.id,
+          staffName: eng.fullName,
+          staffRole: eng.role,
+          lat: Number((baseLat - 0.0048).toFixed(6)),
+          lng: Number((baseLng + 0.0028).toFixed(6)),
+          stopLabel: 'Corporate Lane Survey Visit',
+          recordedAt: `${yDate}T16:05:00.000Z`,
+        },
+      ];
+      db.popDailyTracks.push(...seedTracks);
+    }
+    return changed;
+  };
+
+  app.get(
+    '/api/pops/:popId/fiber-map',
+    requireAuth(['system', 'admin', 'noc', 'engineer', 'marketing']),
+    (req, res) => {
+      const db = loadDatabase();
+      const pop = db.popStations.find((p) => p.id === req.params.popId);
+      if (!pop) {
+        res.status(404).json({ error: 'POP station not found.' });
+        return;
+      }
+      if (ensurePopFiberMapSeed(db, pop)) {
+        saveDatabase(db);
+      }
+
+      const today = new Date().toISOString().slice(0, 10);
+      const requestedDate = typeof req.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.query.date)
+        ? req.query.date
+        : today;
+
+      const nodes = (db.popFiberNodes || []).filter((n) => n.popId === pop.id);
+      const routes = (db.popFiberRoutes || []).filter((r) => r.popId === pop.id);
+      const allPopTracks = (db.popDailyTracks || []).filter((t) => t.popId === pop.id);
+      const availableDates = Array.from(new Set([today, ...allPopTracks.map((t) => t.date)])).sort().reverse();
+      const dailyTracks = allPopTracks
+        .filter((t) => t.date === requestedDate)
+        .sort((a, b) => a.recordedAt.localeCompare(b.recordedAt));
+
+      const allUpdated = [...nodes, ...routes].sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
+      const dailyDistanceMeters = calcPolylineMeters(dailyTracks.map((t) => ({ lat: t.lat, lng: t.lng })));
+
+      res.json({
+        pop: {
+          id: pop.id,
+          name: pop.name,
+          code: pop.code,
+          zone: pop.zone,
+          lat: typeof pop.latitude === 'number' && Number.isFinite(pop.latitude) ? pop.latitude : 23.8069,
+          lng: typeof pop.longitude === 'number' && Number.isFinite(pop.longitude) ? pop.longitude : 90.3687,
+        },
+        date: requestedDate,
+        availableDates,
+        nodes,
+        routes,
+        dailyTracks,
+        lastFiberUpdatedAt: allUpdated[0]?.updatedAt || null,
+        lastFiberUpdatedBy: allUpdated[0]?.updatedBy || null,
+        kpis: {
+          backboneCount: nodes.filter((n) => n.kind === 'backbone_summit').length,
+          tjBoxCount: nodes.filter((n) => n.kind === 'tj_box').length,
+          splitterCount: nodes.filter((n) => n.kind === 'splitter').length,
+          clientDropCount: nodes.filter((n) => n.kind === 'client_drop').length,
+          totalFiberMeters: routes.reduce((s, r) => s + (r.lengthMeters || 0), 0),
+          dailyStopsCount: dailyTracks.length,
+          dailyDistanceMeters,
+        },
+      });
+    }
+  );
+
+  app.post(
+    '/api/pops/:popId/fiber-map/nodes',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const pop = db.popStations.find((p) => p.id === req.params.popId);
+      if (!pop) {
+        res.status(404).json({ error: 'POP station not found.' });
+        return;
+      }
+      ensurePopFiberMapSeed(db, pop);
+      const allowedKinds: PopFiberNodeKind[] = [
+        'backbone_summit',
+        'pop_core',
+        'tj_box',
+        'splitter',
+        'client_drop',
+      ];
+      const kind: PopFiberNodeKind = allowedKinds.includes(req.body?.kind)
+        ? req.body.kind
+        : 'tj_box';
+      const label = String(req.body?.label || '').trim().slice(0, 90);
+      const lat = Number(req.body?.lat);
+      const lng = Number(req.body?.lng);
+      if (!label || !Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        res.status(400).json({ error: 'Valid node label and GPS coordinates are required.' });
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      const prefixMap: Record<PopFiberNodeKind, string> = {
+        backbone_summit: 'SUM-BB',
+        pop_core: 'POP',
+        tj_box: 'TJ',
+        splitter: 'SPL',
+        client_drop: 'ONU',
+      };
+      const node: PopFiberNode = {
+        id: `fn-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+        popId: pop.id,
+        kind,
+        label,
+        code: String(req.body?.code || `${prefixMap[kind]}-${Math.floor(100 + Math.random() * 899)}`).trim().slice(0, 32),
+        lat: Number(lat.toFixed(6)),
+        lng: Number(lng.toFixed(6)),
+        capacity: String(req.body?.capacity || '').trim().slice(0, 60) || undefined,
+        coreColor: String(req.body?.coreColor || '').trim().slice(0, 40) || undefined,
+        notes: String(req.body?.notes || '').trim().slice(0, 220) || undefined,
+        updatedBy: req.session?.actorName || 'Field Engineer',
+        updatedAt: nowIso,
+      };
+      db.popFiberNodes!.unshift(node);
+      recordAuditLog(db, req.session!, {
+        category: 'Optical / OLT',
+        action: `Placed Fiber Map Node (${kind})`,
+        target: `${node.label} (${pop.code})`,
+        summary: `${req.session?.actorName} added ${kind} node "${node.label}" at ${node.lat},${node.lng}`,
+        popZone: pop.zone,
+      });
+      saveDatabase(db);
+      res.status(201).json({ node, message: `Saved ${node.label} permanently to ${pop.code} fiber map.` });
+    }
+  );
+
+  app.delete(
+    '/api/pops/:popId/fiber-map/nodes/:nodeId',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const idx = (db.popFiberNodes || []).findIndex(
+        (n) => n.popId === req.params.popId && n.id === req.params.nodeId
+      );
+      if (idx < 0) {
+        res.status(404).json({ error: 'Fiber map node not found.' });
+        return;
+      }
+      const removed = db.popFiberNodes!.splice(idx, 1)[0];
+      recordAuditLog(db, req.session!, {
+        category: 'Optical / OLT',
+        action: 'Removed Fiber Map Node',
+        target: removed.label,
+        summary: `${req.session?.actorName} removed ${removed.kind} node "${removed.label}"`,
+      });
+      saveDatabase(db);
+      res.json({ deleted: true, message: `Removed node "${removed.label}".` });
+    }
+  );
+
+  app.post(
+    '/api/pops/:popId/fiber-map/routes',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const pop = db.popStations.find((p) => p.id === req.params.popId);
+      if (!pop) {
+        res.status(404).json({ error: 'POP station not found.' });
+        return;
+      }
+      ensurePopFiberMapSeed(db, pop);
+      const allowedKinds: PopFiberRouteKind[] = [
+        'backbone_summit',
+        'distribution',
+        'tj_to_splitter',
+        'client_drop',
+      ];
+      const allowedCores: PopFiberRoute['coreCount'][] = [
+        '2C Drop',
+        '4C',
+        '12C',
+        '24C',
+        '48C',
+        '96C',
+      ];
+      const kind: PopFiberRouteKind = allowedKinds.includes(req.body?.kind)
+        ? req.body.kind
+        : 'distribution';
+      const coreCount: PopFiberRoute['coreCount'] = allowedCores.includes(req.body?.coreCount)
+        ? req.body.coreCount
+        : '12C';
+      const label = String(req.body?.label || '').trim().slice(0, 100);
+      const rawPts = Array.isArray(req.body?.points) ? req.body.points : [];
+      const points = rawPts
+        .map((p: { lat?: unknown; lng?: unknown }) => ({ lat: Number(p?.lat), lng: Number(p?.lng) }))
+        .filter(
+          (p: { lat: number; lng: number }) =>
+            Number.isFinite(p.lat) &&
+            Number.isFinite(p.lng) &&
+            p.lat >= -90 &&
+            p.lat <= 90 &&
+            p.lng >= -180 &&
+            p.lng <= 180
+        )
+        .slice(0, 60)
+        .map((p: { lat: number; lng: number }) => ({
+          lat: Number(p.lat.toFixed(6)),
+          lng: Number(p.lng.toFixed(6)),
+        }));
+
+      if (!label || points.length < 2) {
+        res.status(400).json({ error: 'Route label and at least 2 map points are required.' });
+        return;
+      }
+      const nowIso = new Date().toISOString();
+      const lengthMeters = calcPolylineMeters(points);
+      const route: PopFiberRoute = {
+        id: `fr-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+        popId: pop.id,
+        kind,
+        label,
+        coreCount,
+        lengthMeters,
+        points,
+        notes: String(req.body?.notes || '').trim().slice(0, 220) || undefined,
+        updatedBy: req.session?.actorName || 'Field Engineer',
+        updatedAt: nowIso,
+      };
+      db.popFiberRoutes!.unshift(route);
+      recordAuditLog(db, req.session!, {
+        category: 'Optical / OLT',
+        action: `Drew Fiber Route (${coreCount})`,
+        target: `${route.label} (${pop.code})`,
+        summary: `${req.session?.actorName} saved ${kind} fiber route "${route.label}" (${lengthMeters}m, ${points.length} pts)`,
+        popZone: pop.zone,
+      });
+      saveDatabase(db);
+      res.status(201).json({
+        route,
+        message: `Saved ${route.label} (${lengthMeters}m · ${coreCount}) permanently to ${pop.code} fiber map.`,
+      });
+    }
+  );
+
+  app.delete(
+    '/api/pops/:popId/fiber-map/routes/:routeId',
+    requireAuth(['system', 'admin', 'noc', 'engineer']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const idx = (db.popFiberRoutes || []).findIndex(
+        (r) => r.popId === req.params.popId && r.id === req.params.routeId
+      );
+      if (idx < 0) {
+        res.status(404).json({ error: 'Fiber route not found.' });
+        return;
+      }
+      const removed = db.popFiberRoutes!.splice(idx, 1)[0];
+      recordAuditLog(db, req.session!, {
+        category: 'Optical / OLT',
+        action: 'Removed Fiber Route',
+        target: removed.label,
+        summary: `${req.session?.actorName} removed ${removed.kind} fiber route "${removed.label}"`,
+      });
+      saveDatabase(db);
+      res.json({ deleted: true, message: `Removed route "${removed.label}".` });
+    }
+  );
+
+  app.post(
+    '/api/pops/:popId/fiber-map/daily-track',
+    requireAuth(['system', 'admin', 'noc', 'engineer', 'marketing']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const pop = db.popStations.find((p) => p.id === req.params.popId);
+      if (!pop) {
+        res.status(404).json({ error: 'POP station not found.' });
+        return;
+      }
+      ensurePopFiberMapSeed(db, pop);
+      const lat = Number(req.body?.lat);
+      const lng = Number(req.body?.lng);
+      const stopLabel = String(req.body?.stopLabel || 'Field Movement Check-In').trim().slice(0, 120);
+      const date =
+        typeof req.body?.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(req.body.date)
+          ? req.body.date
+          : new Date().toISOString().slice(0, 10);
+      if (!Number.isFinite(lat) || !Number.isFinite(lng) || lat < -90 || lat > 90 || lng < -180 || lng > 180) {
+        res.status(400).json({ error: 'Valid GPS coordinates are required.' });
+        return;
+      }
+      const point: PopDailyTrackPoint = {
+        id: `trk-${Date.now()}-${Math.floor(Math.random() * 999)}`,
+        popId: pop.id,
+        date,
+        staffId: req.session?.actorId || 'staff',
+        staffName: req.session?.actorName || 'Field Engineer',
+        staffRole: req.session?.role || 'engineer',
+        lat: Number(lat.toFixed(6)),
+        lng: Number(lng.toFixed(6)),
+        stopLabel,
+        recordedAt: new Date().toISOString(),
+      };
+      // Daily movement track is stored independently so the fiber map stays 100% unchanged
+      db.popDailyTracks!.push(point);
+      saveDatabase(db);
+      res.status(201).json({
+        point,
+        message: `Logged movement stop "${stopLabel}" for ${date} (fiber map unchanged).`,
+      });
+    }
+  );
+
 
   // 2. SIP TRUNK BENGALI AI CALL CENTER & WHATSAPP GROUP AUTO-DISPATCH (/callcenter)
   function serializeSipAiState(s: NonNullable<typeof dbPlaceholderSip>) {
@@ -24185,7 +26330,7 @@ async function startServer() {
 
       let smsQueuedCount = 0;
       if (queueSms && affectedTargets.length > 0) {
-        const brand = db.ispProfile.companyName || 'Alo Communications';
+        const brand = db.ispProfile.companyName || 'ALOBD Ltd';
         const nowIso = new Date().toISOString();
         const smsEntries: SmsLog[] = affectedTargets.slice(0, 50).map((sub, idx) => ({
           id: `sms-outage-${Date.now()}-${idx}`,
@@ -24255,7 +26400,7 @@ async function startServer() {
       let restoreSmsCount = 0;
       if (req.body?.sendRestoreSms) {
         const db = loadDatabase();
-        const brand = db.ispProfile.companyName || 'Alo Communications';
+        const brand = db.ispProfile.companyName || 'ALOBD Ltd';
         const targets = db.subscribers
           .filter((sub) => target.popId === 'ALL' || sub.popId === target.popId)
           .slice(0, 40);
@@ -24561,7 +26706,7 @@ async function startServer() {
       sub.reconnectedAt = now.toISOString();
       sub.disconnectReason = undefined;
 
-      const brand = db.ispProfile.companyName || 'Alo Communications';
+      const brand = db.ispProfile.companyName || 'ALOBD Ltd';
       const smsEntry: SmsLog = {
         id: `sms-grace-${Date.now()}`,
         userId: sub.userId,
@@ -25101,7 +27246,7 @@ async function startServer() {
           appliedSummary = `Line paused for ${target.pauseDays || 14} days (Vacation Hold)`;
         }
 
-        const brand = db.ispProfile.companyName || 'Alo Communications';
+        const brand = db.ispProfile.companyName || 'ALOBD Ltd';
         const smsEntry: SmsLog = {
           id: `sms-csr-${Date.now()}`,
           userId: sub.userId,
@@ -26170,7 +28315,7 @@ async function startServer() {
       }
 
       const db = loadDatabase();
-      const companyName = db.ispProfile?.companyName || 'Alo Communications';
+      const companyName = db.ispProfile?.companyName || 'ALOBD Ltd';
       let targets = [...(db.subscribers || [])];
       let scopeLabel = 'All Active Subscribers';
 
@@ -26942,7 +29087,7 @@ async function startServer() {
         planName: 'Submarine Cable & MNC Add-On (Global CLS + IRU)',
         billingCycle: 'Monthly',
         payableBdt: 35000,
-        companyName: db.ispProfile?.companyName || 'Alo Communications Limited',
+        companyName: db.ispProfile?.companyName || 'ALOBD Ltd',
         ownerName: session.actorName,
         phone: db.ispProfile?.hotline || '16715',
         desiredDomain: db.ispProfile?.portalUrl || undefined,
@@ -27052,7 +29197,7 @@ async function startServer() {
         store.masterOwnerTwoFactorSecret = generateBase32Secret(20);
         saveVendorTeamStore(store);
       }
-      const issuer = encodeURIComponent(db.saasVendor?.vendorCompany || 'SkilCoreOSS');
+      const issuer = encodeURIComponent(db.saasVendor?.vendorCompany || 'ALOBD Ltd');
       const accountLabel = encodeURIComponent('Master-Owner');
       const otpauthUrl = `otpauth://totp/${issuer}:${accountLabel}?secret=${store.masterOwnerTwoFactorSecret}&issuer=${issuer}&digits=6&period=30`;
       res.json({
@@ -27083,7 +29228,7 @@ async function startServer() {
           details: 'Generated fresh RFC 6238 TOTP authenticator secret. Scan and verify to re-enable.',
         });
         saveVendorTeamStore(store);
-        const issuer = encodeURIComponent(db.saasVendor?.vendorCompany || 'SkilCoreOSS');
+        const issuer = encodeURIComponent(db.saasVendor?.vendorCompany || 'ALOBD Ltd');
         const otpauthUrl = `otpauth://totp/${issuer}:Master-Owner?secret=${store.masterOwnerTwoFactorSecret}&issuer=${issuer}&digits=6&period=30`;
         res.json({
           enabled: false,
@@ -27422,7 +29567,7 @@ async function startServer() {
       mrtg24h: buildCorporateClientMrtgSeries(account),
       tickets: store.tickets.filter((t) => t.circuitId === account.circuitId),
       ispBrand: {
-        companyName: db.ispProfile?.companyName || 'FiberCore Enterprise ISP',
+        companyName: db.ispProfile?.companyName || 'ALOBD Ltd',
         supportPhone: db.ispProfile?.hotline || '+880 1700-009900',
         binNumber: '000918273-0102',
       },
@@ -27490,19 +29635,34 @@ async function startServer() {
     .update(`iig-portal::${process.env.LICENSE_SIGNING_SECRET?.trim() || crypto.randomBytes(32).toString('hex')}`)
     .digest();
 
-  function signIigPortalToken(staffId: string, roleKey: IigRoleKey): string {
+  function signIigPortalToken(req: Request, staff: ReturnType<typeof loadIigPortalStore>['staff'][number]): string {
+    const policy = getSecurityPolicy();
+    const jti = `iig-ses-${Date.now()}-${crypto.randomBytes(6).toString('hex')}`;
     const payload = Buffer.from(
       JSON.stringify({
-        staffId,
-        roleKey,
+        staffId: staff.id,
+        roleKey: staff.roleKey,
         scope: 'iig-portal',
-        exp: Date.now() + 12 * 3600 * 1000,
+        jti,
+        sessionEpoch: policy.globalSessionEpoch,
+        exp: Date.now() + (policy.sessionTtlHours || 12) * 3600 * 1000,
       })
     ).toString('base64url');
     const sig = crypto
       .createHmac('sha256', IIG_TOKEN_SECRET)
       .update(payload)
       .digest('base64url');
+    registerIssuedSession({
+      jti,
+      actorId: staff.id,
+      actorName: staff.fullName,
+      employeeCode: staff.employeeCode,
+      panelScope: 'iig',
+      roleLabel: staff.designation || staff.roleKey,
+      ip: getClientIpFromReq(req),
+      userAgent: String(req.headers['user-agent'] || ''),
+      ttlHours: policy.sessionTtlHours || 12,
+    });
     return `${payload}.${sig}`;
   }
 
@@ -27522,10 +29682,13 @@ async function startServer() {
         staffId?: string;
         roleKey?: IigRoleKey;
         scope?: string;
+        jti?: string;
+        sessionEpoch?: number;
         exp?: number;
       };
       if (parsed.scope !== 'iig-portal' || !parsed.staffId || !parsed.roleKey) return null;
       if (!parsed.exp || parsed.exp < Date.now()) return null;
+      if (isSessionTokenRevoked(parsed.jti, parsed.sessionEpoch, false)) return null;
       return { staffId: parsed.staffId, roleKey: parsed.roleKey };
     } catch {
       return null;
@@ -27589,8 +29752,16 @@ async function startServer() {
   app.post('/api/iig-portal/login', (req, res) => {
     const employeeCode = String(req.body?.employeeCode || '').trim().toUpperCase();
     const passcode = String(req.body?.passcode || '').trim();
+    const clientIp = getClientIpFromReq(req);
     if (!employeeCode || !passcode) {
       res.status(400).json({ error: 'Employee Code and Passcode are required.' });
+      return;
+    }
+    const lock = checkAccountLockout('iig', employeeCode);
+    if (lock.locked) {
+      res.status(423).json({
+        error: `IIG account temporarily locked for ${lock.remainingSec}s due to repeated failed attempts.`,
+      });
       return;
     }
     const store = loadIigPortalStore();
@@ -27598,6 +29769,7 @@ async function startServer() {
       (s) => s.employeeCode.toUpperCase() === employeeCode
     );
     if (!staffMember || !verifyIigPasscode(passcode, staffMember.passcodeHash)) {
+      recordAccountLoginFailure('iig', employeeCode, clientIp);
       res.status(401).json({ error: 'Invalid IIG Employee Code or Passcode.' });
       return;
     }
@@ -27605,6 +29777,7 @@ async function startServer() {
       res.status(403).json({ error: 'Account is suspended by IIG Executive RBAC.' });
       return;
     }
+    clearAccountLoginFailures('iig', employeeCode);
     staffMember.lastLoginAt = new Date().toISOString();
     appendIigAuditLog(store, {
       actorCode: staffMember.employeeCode,
@@ -27616,7 +29789,7 @@ async function startServer() {
     });
     saveIigPortalStore(store);
 
-    const token = signIigPortalToken(staffMember.id, staffMember.roleKey);
+    const token = signIigPortalToken(req, staffMember);
     res.json({
       token,
       staff: toPublicStaffView(store.roles, staffMember),
@@ -28112,6 +30285,10 @@ async function startServer() {
       res.status(404).json({ error: 'IIG position role definition not found.' });
       return;
     }
+    if (roleDef.lockedByMasterOwner) {
+      res.status(403).json({ error: 'This IIG role is locked by Master Owner Governance.' });
+      return;
+    }
     const validPermKeys = new Set(ALL_IIG_PERMISSIONS.map((p) => p.key));
     const incomingPerms = Array.isArray(req.body?.defaultPermissions)
       ? (req.body.defaultPermissions.filter((k: unknown) =>
@@ -28145,6 +30322,108 @@ async function startServer() {
       staff: store.staff.map((s) => toPublicStaffView(store.roles, s)),
       message: `Updated RBAC permissions for ${roleDef.title}.`,
     });
+  });
+
+  app.post('/api/iig-portal/roles', (req, res) => {
+    const ctx = authenticateIigRequest(req, res, 'manage_iig_roles');
+    if (!ctx) return;
+    const secPolicy = getSecurityPolicy();
+    if (!secPolicy.allowPanelCustomRoles.iig) {
+      res.status(403).json({ error: 'Custom role creation inside IIG Portal is disabled by Master Owner Policy.' });
+      return;
+    }
+    const { store, staffMember } = ctx;
+    const title = String(req.body?.title || '').trim().slice(0, 72);
+    const department = String(req.body?.department || 'IIG Custom Operations').trim().slice(0, 60);
+    const summary = String(req.body?.summary || 'Custom multinational IIG organizational role.').trim().slice(0, 220);
+    const allowedClearance = ['L4 Executive', 'L3 Management', 'L2 Operations', 'L1 Partner'] as const;
+    const clearanceLevel = allowedClearance.includes(req.body?.clearanceLevel)
+      ? req.body.clearanceLevel
+      : 'L2 Operations';
+    const rawKey = String(req.body?.key || title)
+      .trim()
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '_')
+      .replace(/^_+|_+$/g, '')
+      .slice(0, 36);
+    const roleKey = rawKey.startsWith('iig_') ? rawKey : `iig_${rawKey || Date.now()}`;
+    if (title.length < 2) {
+      res.status(400).json({ error: 'Role title is required (minimum 2 characters).' });
+      return;
+    }
+    if (store.roles.some((r) => r.key === roleKey)) {
+      res.status(409).json({ error: `IIG role key "${roleKey}" already exists.` });
+      return;
+    }
+    const validPermKeys = new Set(ALL_IIG_PERMISSIONS.map((p) => p.key));
+    const defaultPermissions = Array.isArray(req.body?.defaultPermissions)
+      ? (req.body.defaultPermissions.filter((k: unknown) =>
+          typeof k === 'string' && validPermKeys.has(k as IigPermissionKey)
+        ) as IigPermissionKey[])
+      : (['view_global_map', 'view_wholesale_circuits'] as IigPermissionKey[]);
+
+    const createdRole = {
+      key: roleKey,
+      title,
+      department,
+      clearanceLevel,
+      summary,
+      defaultPermissions: Array.from(new Set(defaultPermissions)),
+      isCustom: true,
+      lockedByMasterOwner: false,
+      updatedAt: new Date().toISOString(),
+    };
+    store.roles.push(createdRole);
+    appendIigAuditLog(store, {
+      actorCode: staffMember.employeeCode,
+      actorName: staffMember.fullName,
+      roleKey: staffMember.roleKey,
+      action: 'Created Custom IIG Role',
+      target: title,
+      details: `Added custom IIG position "${title}" (${roleKey}) with ${createdRole.defaultPermissions.length} capabilities.`,
+    });
+    saveIigPortalStore(store);
+
+    res.status(201).json({
+      role: createdRole,
+      roles: store.roles,
+      message: `Created custom IIG role "${title}".`,
+    });
+  });
+
+  app.delete('/api/iig-portal/roles/:roleKey', (req, res) => {
+    const ctx = authenticateIigRequest(req, res, 'manage_iig_roles');
+    if (!ctx) return;
+    const { store, staffMember } = ctx;
+    const idx = store.roles.findIndex((r) => r.key === req.params.roleKey);
+    if (idx === -1) {
+      res.status(404).json({ error: 'IIG role not found.' });
+      return;
+    }
+    const roleDef = store.roles[idx];
+    if (!roleDef.isCustom) {
+      res.status(400).json({ error: 'Built-in executive IIG roles cannot be deleted.' });
+      return;
+    }
+    if (roleDef.lockedByMasterOwner) {
+      res.status(403).json({ error: 'This role is locked by Master Owner Governance.' });
+      return;
+    }
+    if (store.staff.some((s) => s.roleKey === roleDef.key)) {
+      res.status(409).json({ error: 'Reassign staff members out of this role before deleting it.' });
+      return;
+    }
+    const [removed] = store.roles.splice(idx, 1);
+    appendIigAuditLog(store, {
+      actorCode: staffMember.employeeCode,
+      actorName: staffMember.fullName,
+      roleKey: staffMember.roleKey,
+      action: 'Deleted Custom IIG Role',
+      target: removed.title,
+      details: `Removed custom IIG role ${removed.key}.`,
+    });
+    saveIigPortalStore(store);
+    res.json({ deleted: true, roles: store.roles, message: `Deleted role "${removed.title}".` });
   });
 
   app.post('/api/iig-portal/staff', (req, res) => {
@@ -28933,17 +31212,17 @@ async function startServer() {
       }
     > = {
       '138901': {
-        name: 'SkilCore International Gateway Ltd.',
-        aka: 'SkilCore IIG / BTRC Carrier',
+        name: 'ALOBD Ltd (IIG Division)',
+        aka: 'ALOBD IIG / BTRC Carrier',
         infoType: 'NSP / IIG Carrier',
         policyGeneral: 'Open (BDIX + SGIX + DE-CIX)',
         infoPrefixes4: 1850,
         infoPrefixes6: 420,
-        irrAsSet: 'AS-SKILCORE-IIG',
+        irrAsSet: 'AS-ALOBD-IIG',
         ixCount: 6,
         facCount: 9,
-        website: 'https://skilcoreoss.com/iig',
-        lookingGlassUrl: 'https://skilcoreoss.com/looking-glass',
+        website: 'https://alobd.com/iig',
+        lookingGlassUrl: 'https://alobd.com/looking-glass',
       },
       '13335': {
         name: 'Cloudflare, Inc.',
@@ -29018,7 +31297,7 @@ async function startServer() {
     if (store.connectors.peeringDbLiveEnabled) {
       try {
         const pdbResp = await fetch(`https://www.peeringdb.com/api/net?asn=${encodeURIComponent(rawAsn)}`, {
-          headers: { Accept: 'application/json', 'User-Agent': 'SkilCoreOSS-IIG-LookingGlass/1.0' },
+          headers: { Accept: 'application/json', 'User-Agent': 'ALOBD-IIG-LookingGlass/1.0' },
           signal: AbortSignal.timeout(3500),
         });
         if (pdbResp.ok) {
@@ -29231,7 +31510,7 @@ async function startServer() {
         : resolvedIp.startsWith('1.1.') || rawTarget.includes('cloudflare')
           ? { asn: '13335', org: 'CLOUDFLARENET', prefix: '1.1.1.0/24', rttAdd: 1 }
           : resolvedIp.startsWith('103.145.')
-            ? { asn: '138901', org: 'FIBERCORE-IIG-BD', prefix: '103.145.120.0/22', rttAdd: 0 }
+            ? { asn: '138901', org: 'ALOBD-IIG-BD', prefix: '103.145.120.0/22', rttAdd: 0 }
             : {
                 asn: String(132000 + (hashSeed % 9000)),
                 org: isHostname ? rawTarget.toUpperCase() : 'GLOBAL-EDGE-ORIGIN',
@@ -29334,7 +31613,7 @@ async function startServer() {
     const fromEmail =
       db.portalSecrets?.demoFromEmail?.trim() ||
       process.env.DEMO_FROM_EMAIL?.trim() ||
-      'SkilCore IIG Wholesale <onboarding@resend.dev>';
+      'ALOBD Ltd IIG Wholesale <onboarding@resend.dev>';
 
     if (!resendKey) {
       return mode === 'loa-issue'
@@ -29368,7 +31647,7 @@ async function startServer() {
             <div><strong>Preferred PoP:</strong> ${escapeIigEmailHtml(quote.preferredPop)}</div>
             ${estRow}
           </div>
-          <p style="margin-top:16px;font-size:12px;color:#94a3b8;">24/7 IIG Carrier NOC · Peering Policy AS-SKILCORE-IIG · BTRC Licensed IIG &amp; ITC Gateway</p>
+          <p style="margin-top:16px;font-size:12px;color:#94a3b8;">24/7 IIG Carrier NOC · Peering Policy AS-ALOBD-IIG · BTRC Licensed IIG &amp; ITC Gateway</p>
         </div>
       `;
 
@@ -30175,7 +32454,7 @@ async function startServer() {
       fallbackTenant?.id ||
       'tenant-alo';
     const tenantObj = db.tenants.find((t) => t.id === targetId) || fallbackTenant;
-    const tenantName = tenantObj?.companyName || db.ispProfile?.companyName || 'Alo Communications Limited';
+    const tenantName = tenantObj?.companyName || db.ispProfile?.companyName || 'ALOBD Ltd';
 
     if (!store.tenantGrants[targetId]) {
       store.tenantGrants[targetId] = createDefaultTenantGrant(
@@ -30646,6 +32925,13 @@ async function startServer() {
     const existingIig = !existingIsp && token ? verifyIigPortalToken(token) : null;
     const iigStore = existingIig ? loadIigPortalStore() : null;
     const iigStaff = existingIig && iigStore ? iigStore.staff.find((s) => s.id === existingIig.staffId) : null;
+
+    if (existingIsp && existingIsp.role !== 'system') {
+      res.status(403).json({
+        error: 'Access denied: Only Head of Operations (/head) or approved IIG Portal operators can open the Head Portal bridge.',
+      });
+      return;
+    }
 
     if (!store.accessPolicy.allowIigToHeadAccess) {
       res.status(403).json({
@@ -31233,7 +33519,7 @@ async function startServer() {
       saveDatabase(db);
 
       const whatsappShareText = [
-        `*${db.ispProfile.companyName || 'FiberCore ISP'} · ${eventPreset}*`,
+        `*${db.ispProfile.companyName || 'ALOBD Ltd'} · ${eventPreset}*`,
         `Target: ${groupLabel}`,
         customMessage,
         gpsPin ? `GPS: https://maps.google.com/?q=${gpsPin}` : '',
@@ -31290,7 +33576,7 @@ async function startServer() {
       const fromEmail =
         db.portalSecrets?.demoFromEmail?.trim() ||
         process.env.DEMO_FROM_EMAIL?.trim() ||
-        'FiberCore Billing <onboarding@resend.dev>';
+        'ALOBD Ltd Billing <onboarding@resend.dev>';
 
       const results: Array<{
         circuitId: string;
@@ -31397,10 +33683,632 @@ async function startServer() {
     }
   );
 
+  // =========================================================================
+  // UNIFIED SECURITY GOVERNANCE + MULTI-PANEL DYNAMIC CUSTOM ROLE ENGINE
+  // =========================================================================
+  function buildMasterSecurityGovernancePayload() {
+    const store = loadSecurityGovernanceStore();
+    const edgeOverview = getEdgeSecurityOverview();
+    const db = loadDatabase();
+    const vendorStore = loadVendorTeamStore();
+    const iigStore = loadIigPortalStore();
+    const now = Date.now();
+
+    const activeSessions = store.sessions.filter(
+      (s) => !s.revoked && new Date(s.expiresAt).getTime() > now && !store.revokedJtis.includes(s.jti)
+    );
+    const securityScore = computeSecurityScore({
+      wafEnabled: edgeOverview.config.wafEnabled,
+      botShieldEnabled: edgeOverview.config.botShieldEnabled,
+      injectionGuardEnabled: edgeOverview.config.injectionGuardEnabled,
+      exploitPathShieldEnabled: edgeOverview.config.exploitPathShieldEnabled,
+      master2faEnabled: Boolean(vendorStore.masterOwnerTwoFactorEnabled),
+      system2faEnabled: Boolean(db.twoFactorEnabled),
+    });
+
+    // Combine unified customRoles + IIG live custom/builtin roles summary
+    const iigMirroredRoles: CustomPanelRole[] = iigStore.roles.map((r) => ({
+      id: r.key,
+      panelScope: 'iig',
+      ownerScopeId: 'global',
+      roleCode: r.key.toUpperCase(),
+      title: r.title,
+      department: r.department,
+      clearanceLevel: r.clearanceLevel,
+      description: r.summary,
+      permissions: r.defaultPermissions,
+      lockedByMasterOwner: Boolean(r.lockedByMasterOwner),
+      createdBy: r.isCustom ? 'IIG Admin / Master' : 'Built-In IIG Core',
+      createdAt: r.updatedAt,
+      updatedAt: r.updatedAt,
+    }));
+
+    return {
+      policy: store.policy,
+      securityScore,
+      activeSessions,
+      lockedAccounts: listLockedAccounts(),
+      apiKeys: store.apiKeys.map(({ keyHash: _omit, ...pub }) => pub),
+      customRoles: [
+        ...store.customRoles.filter((r) => r.panelScope !== 'iig'),
+        ...iigMirroredRoles,
+      ],
+      catalogs: {
+        headPermissions: ALL_STAFF_PERMISSIONS,
+        iigPermissions: ALL_IIG_PERMISSIONS,
+        resellerPermissions: RESELLER_PERMISSION_CATALOG,
+        masterOwnerPermissions: MASTER_OWNER_PERMISSION_CATALOG,
+      },
+    };
+  }
+
+  app.get('/api/master-owner/security-governance', requireMasterOwner, (_req, res) => {
+    res.json(buildMasterSecurityGovernancePayload());
+  });
+
+  app.put('/api/master-owner/security-governance/policy', requireMasterOwner, (req: AuthenticatedRequest, res) => {
+    const actor = req.session?.actorName || 'Master Owner';
+    const next = updateSecurityPolicy((req.body || {}) as Record<string, unknown>, actor);
+    res.json({
+      policy: next,
+      governance: buildMasterSecurityGovernancePayload(),
+      message: next.maintenanceReadOnlyLockdown
+        ? 'Security Policy saved — EMERGENCY READ-ONLY LOCKDOWN IS ACTIVE.'
+        : 'Master Security Governance policy updated across all portals.',
+    });
+  });
+
+  app.post('/api/master-owner/security-governance/sessions/revoke', requireMasterOwner, (req: AuthenticatedRequest, res) => {
+    const actor = req.session?.actorName || 'Master Owner';
+    if (req.body?.panicRevokeAll) {
+      const revokedCount = panicRevokeAllNonOwnerSessions(actor);
+      res.json({
+        revokedCount,
+        governance: buildMasterSecurityGovernancePayload(),
+        message: `Emergency Panic Logout executed: terminated ${revokedCount} non-owner sessions across all portals.`,
+      });
+      return;
+    }
+    const jti = typeof req.body?.jti === 'string' ? req.body.jti.trim() : '';
+    if (!jti) {
+      res.status(400).json({ error: 'Session ID (jti) or panicRevokeAll flag is required.' });
+      return;
+    }
+    const ok = revokeTrackedSession(jti, `Revoked by ${actor}`);
+    res.json({
+      revoked: ok,
+      governance: buildMasterSecurityGovernancePayload(),
+      message: ok ? 'Target session immediately revoked.' : 'Session revoked and added to blocklist.',
+    });
+  });
+
+  app.post('/api/master-owner/security-governance/unlock-account', requireMasterOwner, (req, res) => {
+    const accountKey = typeof req.body?.accountKey === 'string' ? req.body.accountKey.trim() : '';
+    const unlocked = accountKey ? unlockAccountByKey(accountKey) : false;
+    res.json({
+      unlocked,
+      governance: buildMasterSecurityGovernancePayload(),
+      message: unlocked ? `Unlocked account ${accountKey}.` : 'Account was not locked.',
+    });
+  });
+
+  app.post('/api/master-owner/security-governance/api-keys', requireMasterOwner, (req: AuthenticatedRequest, res) => {
+    const name = String(req.body?.name || '').trim();
+    if (name.length < 3) {
+      res.status(400).json({ error: 'API Key label must be at least 3 characters.' });
+      return;
+    }
+    const allowedScopes = ['read-only', 'noc-automation', 'billing-webhook', 'full-admin'] as const;
+    const scope = allowedScopes.includes(req.body?.scope) ? req.body.scope : 'noc-automation';
+    const validDays = Number(req.body?.validDays) || 180;
+    const { record, plainKey } = createScopedApiKey({
+      name,
+      scope,
+      validDays,
+      createdBy: req.session?.actorName || 'Master Owner',
+    });
+    res.status(201).json({
+      apiKey: record,
+      plainKey,
+      governance: buildMasterSecurityGovernancePayload(),
+      message: `Issued scoped API key "${record.name}". Copy the key now — it will not be shown again.`,
+    });
+  });
+
+  app.delete('/api/master-owner/security-governance/api-keys/:id', requireMasterOwner, (req, res) => {
+    const ok = revokeScopedApiKey(req.params.id);
+    if (!ok) {
+      res.status(404).json({ error: 'API key not found.' });
+      return;
+    }
+    res.json({
+      revoked: true,
+      governance: buildMasterSecurityGovernancePayload(),
+      message: 'API key revoked permanently.',
+    });
+  });
+
+  // Master Owner Cross-Panel Custom Role Studio (creates roles in ANY panel: head, iig, mac-reseller, master-owner)
+  app.get(
+    '/api/master-owner/custom-roles',
+    requireMasterOwnerRoles(['super-owner', 'accounts', 'marketing', 'installer', 'helpdesk']),
+    (_req, res) => {
+      res.json({ customRoles: buildMasterSecurityGovernancePayload().customRoles });
+    }
+  );
+
+  app.post('/api/master-owner/custom-roles', requireMasterOwner, (req: AuthenticatedRequest, res) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    const validPanels: RolePanelScope[] = ['head', 'iig', 'mac-reseller', 'master-owner'];
+    const panelScope = String(body.panelScope || '').trim() as RolePanelScope;
+    const title = String(body.title || '').trim().slice(0, 72);
+    const roleCode = String(body.roleCode || title)
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '')
+      .slice(0, 20);
+    const department = String(body.department || 'Custom Operations').trim().slice(0, 64);
+    const clearanceLevel = String(body.clearanceLevel || 'L2 Custom').trim().slice(0, 32);
+    const description = String(body.description || '').trim().slice(0, 220);
+    const permissions = Array.isArray(body.permissions) ? body.permissions.map(String) : [];
+    const lockedByMasterOwner = Boolean(body.lockedByMasterOwner);
+    const actorName = req.session?.actorName || 'Master Owner';
+
+    if (!validPanels.includes(panelScope) || title.length < 2) {
+      res.status(400).json({ error: 'Valid target panel and role title are required.' });
+      return;
+    }
+
+    if (panelScope === 'iig') {
+      const iigStore = loadIigPortalStore();
+      const rawKey = `iig_${roleCode.toLowerCase().replace(/[^a-z0-9]+/g, '_')}`;
+      if (iigStore.roles.some((r) => r.key === rawKey)) {
+        res.status(409).json({ error: `IIG role "${rawKey}" already exists.` });
+        return;
+      }
+      const validIigPerms = new Set(ALL_IIG_PERMISSIONS.map((p) => p.key));
+      const cleanPerms = permissions.filter((p): p is IigPermissionKey => validIigPerms.has(p as IigPermissionKey));
+      const createdIig = {
+        key: rawKey,
+        title,
+        department,
+        clearanceLevel: (['L4 Executive', 'L3 Management', 'L2 Operations', 'L1 Partner'].includes(clearanceLevel)
+          ? clearanceLevel
+          : 'L2 Operations') as 'L4 Executive' | 'L3 Management' | 'L2 Operations' | 'L1 Partner',
+        summary: description || `Master Owner provisioned role for ${department}.`,
+        defaultPermissions: cleanPerms.length > 0 ? cleanPerms : (['view_global_map'] as IigPermissionKey[]),
+        isCustom: true,
+        lockedByMasterOwner,
+        updatedAt: new Date().toISOString(),
+      };
+      iigStore.roles.push(createdIig);
+      saveIigPortalStore(iigStore);
+      res.status(201).json({
+        governance: buildMasterSecurityGovernancePayload(),
+        message: `Created IIG custom role "${title}" from Master Owner Studio.`,
+      });
+      return;
+    }
+
+    const store = loadSecurityGovernanceStore();
+    const now = new Date().toISOString();
+    const allowedMasterTabs = Array.isArray(body.allowedTabs)
+      ? (body.allowedTabs.map(String) as MasterOwnerAllowedTab[])
+      : undefined;
+    const validBasePortals: PortalRole[] = ['system', 'admin', 'noc', 'engineer', 'callcenter', 'marketing', 'reseller'];
+    const basePortalRole = validBasePortals.includes(body.basePortalRole as PortalRole)
+      ? (body.basePortalRole as PortalRole)
+      : 'admin';
+
+    const newRole: CustomPanelRole = {
+      id: `crole-${panelScope}-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+      panelScope,
+      ownerScopeId: typeof body.ownerScopeId === 'string' && body.ownerScopeId.trim() ? body.ownerScopeId.trim() : 'global',
+      roleCode: roleCode || 'CUSTOM',
+      title,
+      department,
+      clearanceLevel,
+      description: description || `Custom role created for ${panelScope} panel.`,
+      basePortalRole: panelScope === 'head' ? basePortalRole : undefined,
+      allowedTabs: panelScope === 'master-owner' ? allowedMasterTabs : undefined,
+      permissions,
+      lockedByMasterOwner,
+      createdBy: actorName,
+      createdAt: now,
+      updatedAt: now,
+    };
+    store.customRoles.unshift(newRole);
+    saveSecurityGovernanceStore(store);
+
+    res.status(201).json({
+      role: newRole,
+      governance: buildMasterSecurityGovernancePayload(),
+      message: `Created "${title}" custom role for ${panelScope.toUpperCase()} panel.`,
+    });
+  });
+
+  app.put('/api/master-owner/custom-roles/:id', requireMasterOwner, (req, res) => {
+    const body = (req.body || {}) as Record<string, unknown>;
+    if (body.panelScope === 'iig') {
+      const iigStore = loadIigPortalStore();
+      const target = iigStore.roles.find((r) => r.key === req.params.id);
+      if (!target) {
+        res.status(404).json({ error: 'IIG role not found.' });
+        return;
+      }
+      if (typeof body.lockedByMasterOwner === 'boolean') target.lockedByMasterOwner = body.lockedByMasterOwner;
+      if (typeof body.title === 'string' && body.title.trim()) target.title = body.title.trim().slice(0, 72);
+      if (Array.isArray(body.permissions)) {
+        const valid = new Set(ALL_IIG_PERMISSIONS.map((p) => p.key));
+        target.defaultPermissions = body.permissions
+          .map(String)
+          .filter((p): p is IigPermissionKey => valid.has(p as IigPermissionKey));
+      }
+      target.updatedAt = new Date().toISOString();
+      saveIigPortalStore(iigStore);
+      res.json({
+        governance: buildMasterSecurityGovernancePayload(),
+        message: `Updated IIG role "${target.title}".`,
+      });
+      return;
+    }
+
+    const store = loadSecurityGovernanceStore();
+    const role = store.customRoles.find((r) => r.id === req.params.id);
+    if (!role) {
+      res.status(404).json({ error: 'Custom role not found.' });
+      return;
+    }
+    if (typeof body.title === 'string' && body.title.trim()) role.title = body.title.trim().slice(0, 72);
+    if (typeof body.department === 'string' && body.department.trim()) role.department = body.department.trim().slice(0, 64);
+    if (typeof body.description === 'string') role.description = body.description.trim().slice(0, 220);
+    if (typeof body.lockedByMasterOwner === 'boolean') role.lockedByMasterOwner = body.lockedByMasterOwner;
+    if (Array.isArray(body.permissions)) role.permissions = body.permissions.map(String);
+    if (Array.isArray(body.allowedTabs)) role.allowedTabs = body.allowedTabs.map(String) as MasterOwnerAllowedTab[];
+    role.updatedAt = new Date().toISOString();
+    saveSecurityGovernanceStore(store);
+
+    res.json({
+      role,
+      governance: buildMasterSecurityGovernancePayload(),
+      message: `Updated custom role "${role.title}".`,
+    });
+  });
+
+  app.delete('/api/master-owner/custom-roles/:id', requireMasterOwner, (req, res) => {
+    const store = loadSecurityGovernanceStore();
+    const idx = store.customRoles.findIndex((r) => r.id === req.params.id);
+    if (idx !== -1) {
+      const [removed] = store.customRoles.splice(idx, 1);
+      saveSecurityGovernanceStore(store);
+      res.json({
+        deleted: true,
+        governance: buildMasterSecurityGovernancePayload(),
+        message: `Deleted custom role "${removed.title}".`,
+      });
+      return;
+    }
+    const iigStore = loadIigPortalStore();
+    const iigIdx = iigStore.roles.findIndex((r) => r.key === req.params.id && r.isCustom);
+    if (iigIdx !== -1) {
+      const [removed] = iigStore.roles.splice(iigIdx, 1);
+      saveIigPortalStore(iigStore);
+      res.json({
+        deleted: true,
+        governance: buildMasterSecurityGovernancePayload(),
+        message: `Deleted custom IIG role "${removed.title}".`,
+      });
+      return;
+    }
+    res.status(404).json({ error: 'Custom role not found or is a protected built-in role.' });
+  });
+
+  // HEAD / ISP PORTAL DYNAMIC CUSTOM ROLES
+  app.get('/api/rbac/custom-roles', requireAuth(['system', 'admin', 'marketing']), (_req, res) => {
+    const policy = getSecurityPolicy();
+    res.json({
+      roles: listCustomRoles('head'),
+      allowCreation: policy.allowPanelCustomRoles.head,
+    });
+  });
+
+  app.post('/api/rbac/custom-roles', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const policy = getSecurityPolicy();
+    if (!policy.allowPanelCustomRoles.head) {
+      res.status(403).json({ error: 'Custom role creation in Head/ISP panel is disabled by Master Owner Policy.' });
+      return;
+    }
+    const title = String(req.body?.title || '').trim().slice(0, 72);
+    const roleCode = String(req.body?.roleCode || title)
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '')
+      .slice(0, 14);
+    const department = String(req.body?.department || 'ISP Operations').trim().slice(0, 64);
+    const description = String(req.body?.description || '').trim().slice(0, 220);
+    const validBases: PortalRole[] = ['system', 'admin', 'accounts', 'noc', 'engineer', 'callcenter', 'marketing', 'reseller'];
+    const basePortalRole = validBases.includes(req.body?.basePortalRole)
+      ? (req.body.basePortalRole as PortalRole)
+      : 'admin';
+    if (basePortalRole === 'system' && req.session?.role !== 'system') {
+      res.status(403).json({ error: 'Only Head of Operations (/head) can create a Head-level custom role.' });
+      return;
+    }
+    const validPermSet = new Set(ALL_STAFF_PERMISSIONS);
+    const permissions = Array.isArray(req.body?.permissions)
+      ? (req.body.permissions as unknown[]).filter((p): p is StaffPermission => typeof p === 'string' && validPermSet.has(p as StaffPermission))
+      : ['view_olt_dbm', 'manage_tickets'];
+
+    if (title.length < 2 || !roleCode) {
+      res.status(400).json({ error: 'Role title and role code prefix are required.' });
+      return;
+    }
+
+    const store = loadSecurityGovernanceStore();
+    const now = new Date().toISOString();
+    const created: CustomPanelRole = {
+      id: `crole-head-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+      panelScope: 'head',
+      ownerScopeId: 'global',
+      roleCode,
+      title,
+      department,
+      clearanceLevel: basePortalRole === 'system' ? 'L4 Head' : basePortalRole === 'admin' ? 'L3 Core' : 'L2 Staff',
+      description: description || `Custom role routed to /${basePortalRole}.`,
+      basePortalRole,
+      permissions,
+      lockedByMasterOwner: false,
+      createdBy: req.session?.actorName || 'Head of Ops',
+      createdAt: now,
+      updatedAt: now,
+    };
+    store.customRoles.unshift(created);
+    saveSecurityGovernanceStore(store);
+
+    const db = loadDatabase();
+    recordAuditLog(db, req.session!, {
+      category: 'Staff RBAC',
+      action: 'Created Custom Portal Role',
+      target: `${created.title} (${created.roleCode})`,
+      summary: `${req.session!.actorName} created custom role "${created.title}" -> /${basePortalRole} (${created.permissions.length} perms)`,
+      popZone: 'Headquarters',
+    });
+    saveDatabase(db);
+
+    res.status(201).json({
+      role: created,
+      roles: listCustomRoles('head'),
+      message: `Created custom role "${created.title}" (${created.roleCode}).`,
+    });
+  });
+
+  app.delete('/api/rbac/custom-roles/:id', requireAuth(['system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const store = loadSecurityGovernanceStore();
+    const idx = store.customRoles.findIndex((r) => r.id === req.params.id && r.panelScope === 'head');
+    if (idx === -1) {
+      res.status(404).json({ error: 'Custom role not found.' });
+      return;
+    }
+    if (store.customRoles[idx].lockedByMasterOwner) {
+      res.status(403).json({ error: 'This role is locked by Master Owner Governance.' });
+      return;
+    }
+    if (store.customRoles[idx].basePortalRole === 'system' && req.session?.role !== 'system') {
+      res.status(403).json({ error: 'Only Head of Operations (/head) can delete a Head-level custom role.' });
+      return;
+    }
+    const [removed] = store.customRoles.splice(idx, 1);
+    saveSecurityGovernanceStore(store);
+    res.json({ deleted: true, roles: listCustomRoles('head'), message: `Deleted role "${removed.title}".` });
+  });
+
+  // HEAD-ONLY DYNAMIC ROLE FEATURE & PERMISSION STUDIO
+  app.get(
+    '/api/rbac/role-features',
+    requireAuth(['system', 'admin', 'accounts', 'noc', 'engineer', 'callcenter', 'reseller', 'marketing', 'client']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const allMap: RoleFeatureOverridesMap = db.roleFeatureOverrides || {};
+      if (req.session!.role === 'system') {
+        res.json({
+          roleFeatureOverrides: allMap,
+          allPermissions: [...ALL_STAFF_PERMISSIONS],
+        });
+        return;
+      }
+      const ownOverride = getRoleFeatureOverride(db, req.session!.role);
+      res.json({
+        roleFeatureOverrides: ownOverride ? { [req.session!.role]: ownOverride } : {},
+        allPermissions: [...ALL_STAFF_PERMISSIONS],
+      });
+    }
+  );
+
+  app.put('/api/rbac/role-features/:role', requireAuth(['system']), (req: AuthenticatedRequest, res) => {
+    const rawRole = String(req.params.role || '').trim().toLowerCase() as PortalRole;
+    if (!MANAGEABLE_OVERRIDE_ROLES.includes(rawRole)) {
+      res.status(400).json({
+        error:
+          rawRole === 'system'
+            ? 'Head of Operations (/head) role cannot be locked or overridden.'
+            : `Unsupported role "${rawRole}". Choose one of: ${MANAGEABLE_OVERRIDE_ROLES.join(', ')}.`,
+      });
+      return;
+    }
+
+    const addedNavKeys = sanitizeNavKeyList(req.body?.addedNavKeys);
+    const addedSet = new Set(addedNavKeys);
+    const removedNavKeys = sanitizeNavKeyList(req.body?.removedNavKeys).filter((k) => !addedSet.has(k));
+
+    const validPermSet = new Set<StaffPermission>(ALL_STAFF_PERMISSIONS);
+    const rawPerms: unknown[] = Array.isArray(req.body?.addedPermissions) ? req.body.addedPermissions : [];
+    const addedPermissions: StaffPermission[] = Array.from(
+      new Set<StaffPermission>(
+        rawPerms.filter(
+          (p: unknown): p is StaffPermission => typeof p === 'string' && validPermSet.has(p as StaffPermission)
+        )
+      )
+    );
+
+    const db = loadDatabase();
+    if (!db.roleFeatureOverrides) db.roleFeatureOverrides = {};
+
+    const now = new Date().toISOString();
+    const nextOverride: RoleFeatureOverride = {
+      addedNavKeys,
+      removedNavKeys,
+      addedPermissions,
+      updatedBy: req.session!.actorName || 'Head of Ops',
+      updatedAt: now,
+    };
+
+    if (addedNavKeys.length === 0 && removedNavKeys.length === 0 && addedPermissions.length === 0) {
+      delete db.roleFeatureOverrides[rawRole];
+    } else {
+      db.roleFeatureOverrides[rawRole] = nextOverride;
+    }
+
+    recordAuditLog(db, req.session!, {
+      category: 'Staff RBAC',
+      action: 'Updated Role Features',
+      target: rawRole,
+      summary: `${req.session!.actorName} updated features for /${rawRole}: +${addedNavKeys.length} tabs, -${removedNavKeys.length} hidden, +${addedPermissions.length} perms`,
+      popZone: 'Headquarters',
+    });
+    saveDatabase(db);
+
+    res.json({
+      role: rawRole,
+      override: nextOverride,
+      roleFeatureOverrides: db.roleFeatureOverrides,
+      message: `Saved feature access for "${rawRole}" (+${addedNavKeys.length} added, -${removedNavKeys.length} hidden, +${addedPermissions.length} perms).`,
+    });
+  });
+
+  app.delete('/api/rbac/role-features/:role', requireAuth(['system']), (req: AuthenticatedRequest, res) => {
+    const rawRole = String(req.params.role || '').trim().toLowerCase() as PortalRole;
+    if (!MANAGEABLE_OVERRIDE_ROLES.includes(rawRole)) {
+      res.status(400).json({ error: `Role "${rawRole}" cannot be reset here.` });
+      return;
+    }
+    const db = loadDatabase();
+    if (db.roleFeatureOverrides && db.roleFeatureOverrides[rawRole]) {
+      delete db.roleFeatureOverrides[rawRole];
+      recordAuditLog(db, req.session!, {
+        category: 'Staff RBAC',
+        action: 'Reset Role Features',
+        target: rawRole,
+        summary: `${req.session!.actorName} reset /${rawRole} sidebar features & extra permissions to factory defaults`,
+        popZone: 'Headquarters',
+      });
+      saveDatabase(db);
+    }
+    res.json({
+      role: rawRole,
+      reset: true,
+      roleFeatureOverrides: db.roleFeatureOverrides || {},
+      message: `Reset "${rawRole}" to default features.`,
+    });
+  });
+
+  // MAC RESELLER DYNAMIC CUSTOM ROLES
+  app.get('/api/reseller/custom-roles', requireAuth(['reseller', 'system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const policy = getSecurityPolicy();
+    const scopeId = req.session?.role === 'reseller' ? req.session.actorId : 'global';
+    res.json({
+      roles: listCustomRoles('mac-reseller', scopeId),
+      permissionCatalog: RESELLER_PERMISSION_CATALOG,
+      allowCreation: policy.allowPanelCustomRoles.macReseller,
+    });
+  });
+
+  app.post('/api/reseller/custom-roles', requireAuth(['reseller', 'system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const policy = getSecurityPolicy();
+    if (req.session?.role === 'reseller' && !policy.allowPanelCustomRoles.macReseller) {
+      res.status(403).json({ error: 'Custom role creation for MAC Resellers is disabled by Master Owner Policy.' });
+      return;
+    }
+    const scopeId = req.session?.role === 'reseller' ? req.session.actorId : 'global';
+    const title = String(req.body?.title || '').trim().slice(0, 64);
+    const roleCode = String(req.body?.roleCode || title)
+      .trim()
+      .toUpperCase()
+      .replace(/[^A-Z0-9_-]/g, '')
+      .slice(0, 16);
+    const description = String(req.body?.description || '').trim().slice(0, 180);
+    const validPerms = new Set(RESELLER_PERMISSION_CATALOG.map((p) => p.key));
+    const permissions = Array.isArray(req.body?.permissions)
+      ? (req.body.permissions as unknown[]).filter((p): p is string => typeof p === 'string' && validPerms.has(p))
+      : ['view_subscribers', 'manage_tickets'];
+
+    if (title.length < 2) {
+      res.status(400).json({ error: 'Reseller role title is required.' });
+      return;
+    }
+
+    const store = loadSecurityGovernanceStore();
+    const now = new Date().toISOString();
+    const created: CustomPanelRole = {
+      id: `crole-res-${Date.now()}-${crypto.randomBytes(2).toString('hex')}`,
+      panelScope: 'mac-reseller',
+      ownerScopeId: scopeId,
+      roleCode: roleCode || 'RES-TEAM',
+      title,
+      department: 'MAC Reseller Zone Team',
+      clearanceLevel: 'Zone Scoped',
+      description: description || `Local reseller role with ${permissions.length} permissions.`,
+      permissions,
+      lockedByMasterOwner: false,
+      createdBy: req.session?.actorName || 'Reseller Admin',
+      createdAt: now,
+      updatedAt: now,
+    };
+    store.customRoles.unshift(created);
+    saveSecurityGovernanceStore(store);
+
+    res.status(201).json({
+      role: created,
+      roles: listCustomRoles('mac-reseller', scopeId),
+      message: `Created reseller role "${created.title}".`,
+    });
+  });
+
+  app.delete('/api/reseller/custom-roles/:id', requireAuth(['reseller', 'system', 'admin']), (req: AuthenticatedRequest, res) => {
+    const scopeId = req.session?.role === 'reseller' ? req.session.actorId : 'global';
+    const store = loadSecurityGovernanceStore();
+    const idx = store.customRoles.findIndex(
+      (r) =>
+        r.id === req.params.id &&
+        r.panelScope === 'mac-reseller' &&
+        (req.session?.role !== 'reseller' || r.ownerScopeId === scopeId)
+    );
+    if (idx === -1) {
+      res.status(404).json({ error: 'Custom role not found or owned by global policy.' });
+      return;
+    }
+    if (store.customRoles[idx].lockedByMasterOwner) {
+      res.status(403).json({ error: 'This role is locked by Master Owner Governance.' });
+      return;
+    }
+    const [removed] = store.customRoles.splice(idx, 1);
+    saveSecurityGovernanceStore(store);
+    res.json({
+      deleted: true,
+      roles: listCustomRoles('mac-reseller', scopeId),
+      message: `Deleted reseller role "${removed.title}".`,
+    });
+  });
+
   const httpServer = http.createServer(app);
 
   // --- VITE DEV / STATIC SERVE ---
-  if (process.env.NODE_ENV !== 'production') {
+  const distDir = path.resolve(process.cwd(), 'dist');
+  const distIndex = path.join(distDir, 'index.html');
+  const useViteDev =
+    process.env.NODE_ENV !== 'production' &&
+    (!fs.existsSync(distIndex) || process.env.FORCE_VITE_DEV === '1');
+
+  if (useViteDev) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({
       server: {
@@ -31416,7 +34324,6 @@ async function startServer() {
     });
     app.use(vite.middlewares);
   } else {
-    const distDir = path.resolve(process.cwd(), 'dist');
     app.use(
       express.static(distDir, {
         maxAge: '365d',
@@ -31434,11 +34341,14 @@ async function startServer() {
         },
       })
     );
-    app.get('*', (_req, res) => {
-      const indexFile = path.join(distDir, 'index.html');
-      if (fs.existsSync(indexFile)) {
+    app.get('*', (req, res) => {
+      if (req.path.startsWith('/api/')) {
+        res.status(404).json({ error: 'API endpoint not found.' });
+        return;
+      }
+      if (fs.existsSync(distIndex)) {
         res.setHeader('Cache-Control', 'no-cache');
-        res.sendFile(indexFile);
+        res.sendFile(distIndex);
       } else {
         res.status(404).send('Build output not found.');
       }
@@ -31446,7 +34356,7 @@ async function startServer() {
   }
 
   httpServer.listen(PORT, '0.0.0.0', () => {
-    console.log(`FiberCore ISP server listening on http://0.0.0.0:${PORT}`);
+    console.log(`ALOBD Ltd ISP server listening on http://0.0.0.0:${PORT}`);
     setTimeout(() => {
       void warmPublicEdgeCache(PORT);
     }, 350);

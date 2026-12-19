@@ -83,8 +83,9 @@ export const MultiRouterHealthGrid: React.FC<MultiRouterHealthGridProps> = ({
     void pollNow();
     if (!token || !livePolling) return;
     const timer = setInterval(() => {
+      if (document.hidden) return;
       void pollNow();
-    }, 5000);
+    }, 15000);
     return () => clearInterval(timer);
   }, [pollNow, token, livePolling]);
 
@@ -522,7 +523,7 @@ export const MultiRouterHealthGrid: React.FC<MultiRouterHealthGridProps> = ({
           .replace(/\{name\}/g, sampleSub?.fullName || 'Subscriber')
           .replace(/\{userId\}/g, sampleSub?.userId || 'FC-1001')
           .replace(/\{eta\}/g, broadcastEta || '1 hour')
-          .replace(/\{company\}/g, 'FiberCore ISP');
+          .replace(/\{company\}/g, 'ALOBD Ltd');
 
         return (
           <div className="noc-drawer-backdrop fixed inset-0 z-50 flex items-center justify-center p-4">

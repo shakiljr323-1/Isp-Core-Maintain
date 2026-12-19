@@ -142,8 +142,9 @@ export const MikrotikRouterPoolManager: React.FC<MikrotikRouterPoolManagerProps>
     void pollOpticalTelemetry();
     if (!liveOpticalEnabled) return;
     const timer = window.setInterval(() => {
+      if (document.hidden) return;
       void pollOpticalTelemetry();
-    }, 4000);
+    }, 12000);
     return () => window.clearInterval(timer);
   }, [token, liveOpticalEnabled, pollOpticalTelemetry]);
 

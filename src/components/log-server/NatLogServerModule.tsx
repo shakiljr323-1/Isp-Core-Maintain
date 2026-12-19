@@ -277,7 +277,7 @@ export const NatLogServerModule: React.FC<NatLogServerModuleProps> = ({
   };
 
   const resolvedCompanyName =
-    companyName || profileState?.companyName || 'SkilCoreOSS Carrier Broadband';
+    companyName || profileState?.companyName || 'ALOBD Ltd';
 
   return (
     <div className="neu-obsidian-canvas rounded-3xl p-4 sm:p-6 lg:p-7 space-y-6">

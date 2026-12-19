@@ -68,7 +68,7 @@ const PLAN_OPTIONS: PlanOption[] = [
 export const PackageOrderModal: React.FC<PackageOrderModalProps> = ({
   open,
   onClose,
-  vendorBrandName = 'FiberCore ISP Platform',
+  vendorBrandName = 'ALOBD Ltd',
   hotline = '16715',
   onNotify,
 }) => {

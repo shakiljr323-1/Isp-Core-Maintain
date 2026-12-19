@@ -401,11 +401,11 @@ export function buildDefaultBillingRules(): BillingAutomationRulesRecord {
 
 export function buildDefaultReceiptBranding(): ThermalReceiptBrandingRecord {
   return {
-    headerTitle: 'Alo Communications Limited',
+    headerTitle: 'ALOBD Ltd',
     subtitle: 'BTRC Licensed Nationwide ISP · FTTx Broadband',
-    hotline: '16715 / 09612-167150',
+    hotline: '16715 / 09699 666 999',
     addressLine: 'House 18, Road 10, Mirpur-10, Dhaka-1216',
-    footerNote: 'Thank you for choosing Alo Fiber. Pay via bKash/Nagad for instant auto-reconnect.',
+    footerNote: 'Thank you for choosing ALOBD Ltd. Pay via bKash/Nagad for instant auto-reconnect.',
     showQrCode: true,
     paperWidthMm: 80,
     updatedBy: 'Head Ops',

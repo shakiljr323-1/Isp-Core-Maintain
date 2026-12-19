@@ -776,7 +776,7 @@ function buildUnifiedDiffText(
 export const MikrotikBackupSchedulerModule: React.FC<MikrotikBackupSchedulerModuleProps> = ({
   token,
   role,
-  companyName = 'Alo Communications',
+  companyName = 'ALOBD Ltd',
   onNotify,
   onRequireAuth,
 }) => {
@@ -970,8 +970,9 @@ export const MikrotikBackupSchedulerModule: React.FC<MikrotikBackupSchedulerModu
     void pollRouterTelemetry();
     if (!liveTelemetryEnabled) return;
     const timer = window.setInterval(() => {
+      if (document.hidden) return;
       void pollRouterTelemetry();
-    }, 3000);
+    }, 12000);
     return () => window.clearInterval(timer);
   }, [token, liveTelemetryEnabled, pollRouterTelemetry]);
 
@@ -1656,7 +1657,7 @@ export const MikrotikBackupSchedulerModule: React.FC<MikrotikBackupSchedulerModu
         ? [`  /system backup save name=($id . "-auto") encryption=aes-sha256;`]
         : []),
       `  :delay 3s;`,
-      `  :log info ("FiberCore AES-256 Backup staged locally: " . $rscFile);`,
+      `  :log info ("ALOBD Ltd AES-256 Backup staged locally: " . $rscFile);`,
       `}`,
       ``,
       `/system scheduler remove [find name="fc-aes256-backup-sched"]`,

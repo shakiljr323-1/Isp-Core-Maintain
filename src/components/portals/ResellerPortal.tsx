@@ -9,6 +9,7 @@ import {
   FileScan,
   HardHat,
   MessageSquareText,
+  Plus,
   Power,
   Radio,
   Receipt,
@@ -16,6 +17,7 @@ import {
   Router,
   Send,
   ShieldAlert,
+  ShieldCheck,
   Trash2,
   UserPlus,
   Users,
@@ -23,7 +25,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
-import { ispApi } from '../../api/client';
+import { ispApi, type CustomPanelRole } from '../../api/client';
 import type { EnterpriseNavKey } from '../EnterpriseSidebar';
 import { ResellerZtpAutoOnuPanel } from '../carrier-grade/ResellerZtpAutoOnuPanel';
 import { ResellerCreditAndStatementPanel } from '../ResellerCreditAndStatementPanel';
@@ -133,13 +135,51 @@ export const ResellerPortal: React.FC<ResellerPortalProps> = ({
     if (!provSplitterId && splitters[0]?.id) setProvSplitterId(splitters[0].id);
   }, [splitters, provSplitterId]);
 
-  // Local Lineman Sub-Account Form State
+  // Local Lineman & Custom Reseller Role State
   const [lmName, setLmName] = useState('');
   const [lmUsername, setLmUsername] = useState('');
   const [lmPhone, setLmPhone] = useState('');
   const [lmArea, setLmArea] = useState(reseller?.zone || '');
   const [lmPassword, setLmPassword] = useState('lm2026');
   const [creatingLineman, setCreatingLineman] = useState(false);
+
+  const [resellerRoles, setResellerRoles] = useState<CustomPanelRole[]>([]);
+  const [resellerPermCatalog, setResellerPermCatalog] = useState<
+    Array<{ key: string; label: string; description: string }>
+  >([
+    { key: 'view_subscribers', label: 'View Zone Subscribers', description: 'Inspect subscriber list & dBm' },
+    { key: 'collect_bill', label: 'Collect Subscriber Bills', description: 'Record Cash/bKash payments' },
+    { key: 'provision_customer', label: 'Provision New Customer', description: 'Activate new FTTx/PPPoE accounts' },
+    { key: 'reboot_onu', label: 'Optical Diagnostics & Toggle', description: 'Run ONU check & suspend/unsuspend' },
+    { key: 'manage_tickets', label: 'Manage & Escalate Tickets', description: 'Create & escalate LOS tickets' },
+    { key: 'send_sms', label: 'Send Branded SMS', description: 'Trigger due reminders via Sender ID' },
+  ]);
+  const [allowResellerCustomRoles, setAllowResellerCustomRoles] = useState(true);
+  const [selectedLmRoleId, setSelectedLmRoleId] = useState('');
+  const [selectedLmPerms, setSelectedLmPerms] = useState<string[]>(['view_subscribers', 'manage_tickets']);
+  const [showNewResRoleForm, setShowNewResRoleForm] = useState(false);
+  const [newResRoleTitle, setNewResRoleTitle] = useState('');
+  const [newResRoleCode, setNewResRoleCode] = useState('');
+  const [newResRolePerms, setNewResRolePerms] = useState<string[]>([
+    'view_subscribers',
+    'collect_bill',
+    'manage_tickets',
+  ]);
+  const [savingResRole, setSavingResRole] = useState(false);
+
+  useEffect(() => {
+    if (!token) return;
+    void ispApi
+      .getResellerCustomRoles(token)
+      .then((res) => {
+        setResellerRoles(res.roles || []);
+        if (res.permissionCatalog?.length) setResellerPermCatalog(res.permissionCatalog);
+        setAllowResellerCustomRoles(res.allowCreation);
+      })
+      .catch(() => {
+        // non-fatal
+      });
+  }, [token]);
 
   // Physical Fiber Escalation Form State
   const [escUserId, setEscUserId] = useState(zoneSubs[0]?.userId || '');
@@ -428,14 +468,18 @@ export const ResellerPortal: React.FC<ResellerPortalProps> = ({
     }
     setCreatingLineman(true);
     try {
+      const roleObj = resellerRoles.find((r) => r.id === selectedLmRoleId);
       const lm = await ispApi.resellerCreateLineman(token, {
         fullName: lmName.trim(),
         username: lmUsername.trim().toLowerCase(),
         phone: lmPhone.trim(),
         area: lmArea.trim() || reseller?.zone || 'Assigned Zone',
         password: lmPassword.trim(),
+        customRoleId: roleObj?.id,
+        customRoleTitle: roleObj?.title,
+        permissions: selectedLmPerms,
       });
-      onNotify(`Created local lineman account @${lm.username} (${lm.fullName}).`);
+      onNotify(`Created reseller team account @${lm.username} (${lm.customRoleTitle || 'Field Lineman'}).`);
       setLmName('');
       setLmUsername('');
       setLmPhone('');
@@ -444,6 +488,56 @@ export const ResellerPortal: React.FC<ResellerPortalProps> = ({
       onNotify(err instanceof Error ? err.message : 'Failed to create lineman sub-account.');
     } finally {
       setCreatingLineman(false);
+    }
+  }
+
+  async function handleCreateResellerRole(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token) {
+      onOpenAuth();
+      return;
+    }
+    setSavingResRole(true);
+    try {
+      const res = await ispApi.createResellerCustomRole(token, {
+        title: newResRoleTitle.trim(),
+        roleCode: newResRoleCode.trim() || undefined,
+        permissions: newResRolePerms,
+      });
+      setResellerRoles(res.roles || []);
+      setShowNewResRoleForm(false);
+      setNewResRoleTitle('');
+      setNewResRoleCode('');
+      setSelectedLmRoleId(res.role.id);
+      setSelectedLmPerms([...res.role.permissions]);
+      onNotify(res.message);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to create custom reseller role.');
+    } finally {
+      setSavingResRole(false);
+    }
+  }
+
+  async function handleDeleteResellerRole(id: string) {
+    if (!token) return;
+    try {
+      const res = await ispApi.deleteResellerCustomRole(token, id);
+      setResellerRoles(res.roles || []);
+      if (selectedLmRoleId === id) setSelectedLmRoleId('');
+      onNotify(res.message);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to delete custom role.');
+    }
+  }
+
+  async function handleAssignMemberRole(memberId: string, roleId: string) {
+    if (!token) return;
+    try {
+      const updated = await ispApi.resellerUpdateLinemanRole(token, memberId, { customRoleId: roleId });
+      onNotify(`Assigned "${updated.customRoleTitle || 'Role'}" to @${updated.username}.`);
+      onRefresh();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to update team member role.');
     }
   }
 
@@ -875,7 +969,7 @@ export const ResellerPortal: React.FC<ResellerPortalProps> = ({
                 { id: 'subscribers' as ResellerTab, label: `Subscribers & Bulk Renew (${zoneSubs.length})`, icon: Users },
                 { id: 'auto-onu-ztp' as ResellerTab, label: `Auto ONU ZTP (${(data.discoveredOnus || []).length})`, icon: Cpu },
                 { id: 'provision' as ResellerTab, label: '1-Click Customer & ONU Provisioning', icon: UserPlus },
-                { id: 'linemen' as ResellerTab, label: `Local Linemen (${linemen.length})`, icon: HardHat },
+                { id: 'linemen' as ResellerTab, label: `Team & Custom Roles (${linemen.length})`, icon: HardHat },
                 { id: 'escalations' as ResellerTab, label: `Fiber Escalations (${tickets.length})`, icon: ShieldAlert },
                 { id: 'wallet-sms' as ResellerTab, label: 'Rate Card, Wallet & Branded SMS', icon: Receipt },
               ] as const
@@ -1458,7 +1552,7 @@ export const ResellerPortal: React.FC<ResellerPortalProps> = ({
           </form>
         )}
 
-        {/* TAB 3: LOCAL LINEMEN SUB-ACCOUNTS */}
+        {/* TAB 3: LOCAL TEAM, LINEMEN & CUSTOM ROLES */}
         {activeTab === 'linemen' && (
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-12">
             <form
@@ -1467,17 +1561,41 @@ export const ResellerPortal: React.FC<ResellerPortalProps> = ({
             >
               <div className="flex items-center gap-2 text-xs font-bold text-slate-100">
                 <HardHat className="h-4 w-4 text-cyan-400" />
-                <span>Create Local Lineman Sub-Account</span>
+                <span>Create Reseller Team / Lineman Login</span>
               </div>
               <p className="text-[11px] text-slate-400">
-                Issue zone-scoped field technician accounts for your own drop-cable &amp; ONU installation staff.
+                Issue zone-scoped team accounts with custom roles (e.g., Bill Collector, ONU Installer, or Support) — staff can log in using their username + password.
               </p>
+
+              <div>
+                <label className="block text-[10px] font-semibold uppercase tracking-wider text-slate-400">
+                  Assign Custom Role Template
+                </label>
+                <select
+                  value={selectedLmRoleId}
+                  onChange={(e) => {
+                    const rid = e.target.value;
+                    setSelectedLmRoleId(rid);
+                    const found = resellerRoles.find((r) => r.id === rid);
+                    if (found) setSelectedLmPerms([...found.permissions]);
+                  }}
+                  className="mt-1 w-full rounded-lg border border-slate-700 bg-[#090d16] px-3 py-2 text-xs text-cyan-200"
+                >
+                  <option value="">Standard Field Lineman (Custom Perms Below)</option>
+                  {resellerRoles.map((r) => (
+                    <option key={r.id} value={r.id}>
+                      {r.roleCode}: {r.title} ({r.permissions.length} perms)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
               <input
                 type="text"
                 required
                 value={lmName}
                 onChange={(e) => setLmName(e.target.value)}
-                placeholder="Lineman Full Name (e.g. Arif Hossain)"
+                placeholder="Full Name (e.g. Arif Hossain)"
                 className="w-full rounded-lg border border-slate-700 bg-[#090d16] px-3 py-2 text-xs text-slate-100"
               />
               <div className="grid grid-cols-2 gap-2.5">
@@ -1517,61 +1635,224 @@ export const ResellerPortal: React.FC<ResellerPortalProps> = ({
                   className="rounded-lg border border-slate-700 bg-[#090d16] px-3 py-2 text-xs text-slate-100"
                 />
               </div>
+
+              <div className="rounded-lg border border-slate-800 bg-[#090d16] p-2.5">
+                <div className="mb-1.5 text-[10px] font-bold uppercase text-slate-400">
+                  Team Permissions ({selectedLmPerms.length})
+                </div>
+                <div className="grid grid-cols-1 gap-1 sm:grid-cols-2">
+                  {resellerPermCatalog.map((perm) => {
+                    const checked = selectedLmPerms.includes(perm.key);
+                    return (
+                      <label
+                        key={perm.key}
+                        className="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-300"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={checked}
+                          onChange={() =>
+                            setSelectedLmPerms((prev) =>
+                              prev.includes(perm.key)
+                                ? prev.filter((k) => k !== perm.key)
+                                : [...prev, perm.key]
+                            )
+                          }
+                          className="accent-cyan-500"
+                        />
+                        <span className="truncate">{perm.label}</span>
+                      </label>
+                    );
+                  })}
+                </div>
+              </div>
+
               <button
                 type="submit"
                 disabled={creatingLineman}
                 className="w-full rounded-lg bg-cyan-600 px-3.5 py-2 text-xs font-bold text-white hover:bg-cyan-500 disabled:opacity-60"
               >
-                {creatingLineman ? 'Creating...' : 'Create Local Lineman'}
+                {creatingLineman ? 'Creating...' : 'Create Team / Lineman Login'}
               </button>
             </form>
 
-            <div className="space-y-2.5 lg:col-span-7">
-              <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
-                Your Zone Field Linemen ({linemen.length})
+            <div className="space-y-4 lg:col-span-7">
+              {/* Custom Reseller Roles Panel */}
+              <div className="rounded-xl border border-slate-800 bg-[#090f1d] p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2 text-xs font-bold text-slate-100">
+                    <ShieldCheck className="h-4 w-4 text-emerald-400" />
+                    <span>Reseller Custom Roles ({resellerRoles.length})</span>
+                  </div>
+                  {allowResellerCustomRoles && (
+                    <button
+                      type="button"
+                      onClick={() => setShowNewResRoleForm((v) => !v)}
+                      className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-bold text-emerald-200 hover:bg-emerald-500/25"
+                    >
+                      <Plus className="h-3 w-3" />
+                      <span>{showNewResRoleForm ? 'Close' : '+ New Reseller Role'}</span>
+                    </button>
+                  )}
+                </div>
+
+                {showNewResRoleForm && (
+                  <form
+                    onSubmit={handleCreateResellerRole}
+                    className="space-y-2.5 rounded-lg border border-emerald-500/35 bg-[#090d16] p-3 text-xs"
+                  >
+                    <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                      <input
+                        type="text"
+                        required
+                        value={newResRoleTitle}
+                        onChange={(e) => setNewResRoleTitle(e.target.value)}
+                        placeholder="Role Name (e.g. Night Fiber Support)"
+                        className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 text-xs text-white"
+                      />
+                      <input
+                        type="text"
+                        value={newResRoleCode}
+                        onChange={(e) => setNewResRoleCode(e.target.value.toUpperCase())}
+                        placeholder="Code (e.g. RES-NIGHT)"
+                        className="rounded-lg border border-slate-700 bg-slate-950 px-2.5 py-1.5 font-mono text-xs text-emerald-300"
+                      />
+                    </div>
+                    <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
+                      {resellerPermCatalog.map((perm) => (
+                        <label
+                          key={perm.key}
+                          className="flex cursor-pointer items-center gap-1.5 text-[11px] text-slate-300"
+                        >
+                          <input
+                            type="checkbox"
+                            checked={newResRolePerms.includes(perm.key)}
+                            onChange={() =>
+                              setNewResRolePerms((prev) =>
+                                prev.includes(perm.key)
+                                  ? prev.filter((k) => k !== perm.key)
+                                  : [...prev, perm.key]
+                              )
+                            }
+                            className="accent-emerald-400"
+                          />
+                          <span className="truncate">{perm.label}</span>
+                        </label>
+                      ))}
+                    </div>
+                    <button
+                      type="submit"
+                      disabled={savingResRole}
+                      className="rounded-lg bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-500 disabled:opacity-50"
+                    >
+                      {savingResRole ? 'Saving Role...' : 'Save Reseller Custom Role'}
+                    </button>
+                  </form>
+                )}
+
+                <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                  {resellerRoles.map((r) => (
+                    <div
+                      key={r.id}
+                      className="flex items-start justify-between gap-2 rounded-lg border border-slate-800 bg-[#090d16] p-2.5 text-xs"
+                    >
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-1.5">
+                          <span className="font-mono text-[10px] font-bold text-emerald-300">
+                            {r.roleCode}
+                          </span>
+                          <span className="truncate font-semibold text-white">{r.title}</span>
+                        </div>
+                        <div className="mt-0.5 text-[10px] text-slate-400">
+                          {r.permissions.length} perms ·{' '}
+                          {r.ownerScopeId === 'global' ? 'Standard Template' : 'Your Custom Role'}
+                        </div>
+                      </div>
+                      {r.ownerScopeId !== 'global' && !r.lockedByMasterOwner && (
+                        <button
+                          type="button"
+                          onClick={() => void handleDeleteResellerRole(r.id)}
+                          className="rounded border border-rose-500/30 bg-rose-500/10 p-1 text-rose-300 hover:bg-rose-500/20"
+                          title="Delete Custom Role"
+                        >
+                          <Trash2 className="h-3 w-3" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
               </div>
-              {linemen.map((lm) => (
-                <div
-                  key={lm.id}
-                  className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#090f1d] p-3.5 text-xs"
-                >
-                  <div>
-                    <div className="font-bold text-slate-100">{lm.fullName}</div>
-                    <div className="mt-0.5 font-mono text-[11px] text-slate-400">
-                      <span className="text-cyan-400">@{lm.username}</span> · {lm.phone} · {lm.area}
+
+              <div className="space-y-2.5">
+                <div className="text-xs font-semibold uppercase tracking-wider text-slate-400">
+                  Your Zone Team &amp; Linemen ({linemen.length})
+                </div>
+                {linemen.map((lm) => (
+                  <div
+                    key={lm.id}
+                    className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#090f1d] p-3.5 text-xs"
+                  >
+                    <div>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="font-bold text-slate-100">{lm.fullName}</span>
+                        <span className="rounded border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-cyan-300">
+                          {lm.customRoleTitle || 'Field Lineman'}
+                        </span>
+                      </div>
+                      <div className="mt-0.5 font-mono text-[11px] text-slate-400">
+                        <span className="text-cyan-400">@{lm.username}</span> · {lm.phone} · {lm.area}
+                        {lm.permissions && ` · ${lm.permissions.length} perms`}
+                      </div>
+                    </div>
+                    <div className="flex flex-wrap items-center gap-2">
+                      {resellerRoles.length > 0 && (
+                        <select
+                          value={lm.customRoleId || ''}
+                          onChange={(e) => {
+                            if (e.target.value) void handleAssignMemberRole(lm.id, e.target.value);
+                          }}
+                          className="rounded border border-slate-700 bg-slate-900 px-2 py-1 text-[11px] text-slate-200"
+                          title="Assign Role"
+                        >
+                          <option value="">Switch Role...</option>
+                          {resellerRoles.map((r) => (
+                            <option key={r.id} value={r.id}>
+                              {r.title}
+                            </option>
+                          ))}
+                        </select>
+                      )}
+                      <span
+                        className={`font-mono text-[11px] font-bold ${
+                          lm.active ? 'text-emerald-400' : 'text-rose-400'
+                        }`}
+                      >
+                        {lm.active ? 'Active' : 'Suspended'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => void handleToggleLineman(lm.id)}
+                        className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-cyan-500/40"
+                      >
+                        {lm.active ? 'Suspend' : 'Activate'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => void handleDeleteLineman(lm.id)}
+                        className="rounded border border-rose-500/40 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20"
+                        title="Remove Lineman"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                      </button>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2">
-                    <span
-                      className={`font-mono text-[11px] font-bold ${
-                        lm.active ? 'text-emerald-400' : 'text-rose-400'
-                      }`}
-                    >
-                      {lm.active ? 'Active' : 'Suspended'}
-                    </span>
-                    <button
-                      type="button"
-                      onClick={() => void handleToggleLineman(lm.id)}
-                      className="rounded border border-slate-700 bg-slate-800 px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-cyan-500/40"
-                    >
-                      {lm.active ? 'Suspend' : 'Activate'}
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => void handleDeleteLineman(lm.id)}
-                      className="rounded border border-rose-500/40 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20"
-                      title="Remove Lineman"
-                    >
-                      <Trash2 className="h-3.5 w-3.5" />
-                    </button>
+                ))}
+                {linemen.length === 0 && (
+                  <div className="rounded-xl border border-slate-800 bg-[#090f1d] p-6 text-center text-xs text-slate-500">
+                    No local team accounts created yet. Add your first team member on the left.
                   </div>
-                </div>
-              ))}
-              {linemen.length === 0 && (
-                <div className="rounded-xl border border-slate-800 bg-[#090f1d] p-6 text-center text-xs text-slate-500">
-                  No local linemen created yet. Add your first zone technician on the left.
-                </div>
-              )}
+                )}
+              </div>
             </div>
           </div>
         )}

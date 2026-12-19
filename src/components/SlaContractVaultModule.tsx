@@ -642,7 +642,7 @@ export const SlaContractVaultModule: React.FC<SlaContractVaultModuleProps> = ({
   companyName,
   onNotify,
 }) => {
-  const brandName = companyName || ispProfile?.companyName || 'Alo Communications';
+  const brandName = companyName || ispProfile?.companyName || 'ALOBD Ltd';
   const [state, setState] = useState<SlaVaultPersistedState>(() => loadState());
   const [activeTab, setActiveTab] = useState<VaultTab>('contracts');
 

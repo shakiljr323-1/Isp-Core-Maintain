@@ -161,7 +161,7 @@ export const IigCmsManagerPanel: React.FC<IigCmsManagerPanelProps> = ({
     lookingGlassProxyUrl: '',
     peeringDbLiveEnabled: true,
     autoEmailEnabled: true,
-    nocNotifyEmail: 'noc-wholesale@fibercore-iig.net',
+    nocNotifyEmail: 'noc-wholesale@alobd.com',
     updatedAt: '',
     updatedBy: 'SYSTEM',
   });
@@ -1683,7 +1683,7 @@ export const IigCmsManagerPanel: React.FC<IigCmsManagerPanelProps> = ({
                   onChange={(e) =>
                     setConnectors((prev) => ({ ...prev, nocNotifyEmail: e.target.value }))
                   }
-                  placeholder="noc-wholesale@fibercore-iig.net"
+                  placeholder="noc-wholesale@alobd.com"
                   className="w-full rounded-lg border border-slate-700 bg-[#060a14] px-3 py-2 font-mono text-white focus:border-amber-400 focus:outline-none"
                 />
               </div>

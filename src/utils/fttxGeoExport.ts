@@ -330,7 +330,7 @@ export function buildNetworkKml(params: {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <kml xmlns="http://www.opengis.net/kml/2.2">
   <Document>
-    <name>FiberCore FTTx &amp; Backbone GIS Export</name>
+    <name>ALOBD Ltd FTTx &amp; Backbone GIS Export</name>
     <description>Generated ${new Date().toISOString()} — OLTs, Optical Splitters, TJ Boxes, FTTH Drop Spans &amp; Backbone Routes</description>
     <Style id="oltStyle"><IconStyle><color>ffefaa00</color><scale>1.2</scale></IconStyle></Style>
     <Style id="splitterStyle"><IconStyle><color>ff22d3ee</color><scale>1.1</scale></IconStyle></Style>
@@ -462,7 +462,7 @@ export function buildNetworkGeoJson(params: {
   return JSON.stringify(
     {
       type: 'FeatureCollection',
-      name: 'FiberCore_FTTx_GIS_Export',
+      name: 'ALOBD_FTTx_GIS_Export',
       generatedAt: new Date().toISOString(),
       features,
     },

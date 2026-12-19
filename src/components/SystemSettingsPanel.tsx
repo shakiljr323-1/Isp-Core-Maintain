@@ -165,9 +165,9 @@ export const SystemSettingsPanel: React.FC<SystemSettingsPanelProps> = ({
 
   // 1-Click Idempotent RouterOS v6/v7 Setup Script Generator state
   const [rosVersion, setRosVersion] = useState<'v7' | 'v6'>('v7');
-  const [rosApiGroup, setRosApiGroup] = useState('fibercore-api');
-  const [rosApiUser, setRosApiUser] = useState('fibercore_oss');
-  const [rosApiPass, setRosApiPass] = useState('Fc@2026#ApiSafe99');
+  const [rosApiGroup, setRosApiGroup] = useState('alobd-api');
+  const [rosApiUser, setRosApiUser] = useState('alobd_oss');
+  const [rosApiPass, setRosApiPass] = useState('Alobd@2026#Safe99');
   const [rosApiPort, setRosApiPort] = useState(8728);
   const [rosAllowedCidrs, setRosAllowedCidrs] = useState('103.145.120.10/32,10.200.0.1/32');
   const [rosEnableSslApi, setRosEnableSslApi] = useState(false);
@@ -224,7 +224,7 @@ export const SystemSettingsPanel: React.FC<SystemSettingsPanelProps> = ({
   const [copiedPgwCallback, setCopiedPgwCallback] = useState(false);
 
   // Card 8: Local MikroTik & OLT WireGuard + Docker Bridge Agent
-  const [wgCloudEndpoint, setWgCloudEndpoint] = useState('noc.fibercore.com.bd:51820');
+  const [wgCloudEndpoint, setWgCloudEndpoint] = useState('noc.alobd.com:51820');
   const [wgTunnelIp, setWgTunnelIp] = useState('10.200.0.2/32');
   const [wgLocalMkIp, setWgLocalMkIp] = useState('192.168.88.1');
   const [wgLocalOltIp, setWgLocalOltIp] = useState('172.16.10.2');
@@ -359,8 +359,8 @@ export const SystemSettingsPanel: React.FC<SystemSettingsPanelProps> = ({
     raw.replace(/\\/g, '\\\\').replace(/"/g, '\\"').replace(/\$/g, '\\$').replace(/[\r\n]/g, '');
 
   const buildIdempotentRouterOsScript = () => {
-    const groupName = sanitizeRosIdent(rosApiGroup, 'fibercore-api');
-    const userName = sanitizeRosIdent(rosApiUser, 'fibercore_oss');
+    const groupName = sanitizeRosIdent(rosApiGroup, 'alobd-api');
+    const userName = sanitizeRosIdent(rosApiUser, 'alobd_oss');
     const safePass = escapeRosQuoted(rosApiPass.trim() || 'ChangeMeStrong2026!');
     const safePort = Math.min(65535, Math.max(1024, Number(rosApiPort) || 8728));
     const cidrList = rosAllowedCidrs
@@ -377,20 +377,20 @@ export const SystemSettingsPanel: React.FC<SystemSettingsPanelProps> = ({
 
     return [
       `# ==============================================================================`,
-      `# FiberCore ISP OSS — 1-Click Idempotent MikroTik RouterOS ${rosVersion.toUpperCase()} Setup Script`,
+      `# ALOBD Ltd Portal — 1-Click Idempotent MikroTik RouterOS ${rosVersion.toUpperCase()} Setup Script`,
       `# Safe for live production BNGs: NEVER restarts PPPoE, BGP, or active sessions.`,
       `# ==============================================================================`,
       ``,
       `# 1. Create or update least-privilege API user group (idempotent)`,
       `:if ([:len [/user group find name="${groupName}"]] = 0) do={`,
-      `  /user group add name="${groupName}" policy=${policies} comment="FiberCore OSS API Group"`,
+      `  /user group add name="${groupName}" policy=${policies} comment="ALOBD Ltd API Group"`,
       `} else={`,
       `  /user group set [find name="${groupName}"] policy=${policies}`,
       `}`,
       ``,
       `# 2. Create or update dedicated API user locked to OSS server CIDR (idempotent)`,
       `:if ([:len [/user find name="${userName}"]] = 0) do={`,
-      `  /user add name="${userName}" group="${groupName}" password="${safePass}" address=${effectiveCidrs} comment="FiberCore OSS Automation"`,
+      `  /user add name="${userName}" group="${groupName}" password="${safePass}" address=${effectiveCidrs} comment="ALOBD Ltd Automation"`,
       `} else={`,
       `  /user set [find name="${userName}"] group="${groupName}" password="${safePass}" address=${effectiveCidrs}`,
       `}`,
@@ -406,7 +406,7 @@ export const SystemSettingsPanel: React.FC<SystemSettingsPanelProps> = ({
       `/ip service set [find name="ftp"] disabled=yes`,
       ``,
       `# 5. Verify configuration`,
-      `:put ("FiberCore OSS RouterOS ${rosVersion.toUpperCase()} setup complete for user '${userName}' on ${serviceName}:${safePort} -> " . "${effectiveCidrs}")`,
+      `:put ("ALOBD Ltd RouterOS ${rosVersion.toUpperCase()} setup complete for user '${userName}' on ${serviceName}:${safePort} -> " . "${effectiveCidrs}")`,
     ].join('\n');
   };
 
@@ -434,12 +434,12 @@ export const SystemSettingsPanel: React.FC<SystemSettingsPanelProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `fibercore-routeros-${rosVersion}-setup.rsc`;
+    a.download = `alobd-routeros-${rosVersion}-setup.rsc`;
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    onNotify(`Downloaded fibercore-routeros-${rosVersion}-setup.rsc`);
+    onNotify(`Downloaded alobd-routeros-${rosVersion}-setup.rsc`);
   };
 
   const pgwEnvVarsByProvider: Record<BdPaymentProvider, string[]> = {
@@ -475,20 +475,20 @@ export const SystemSettingsPanel: React.FC<SystemSettingsPanelProps> = ({
   };
 
   const buildWireGuardBridgeBundle = () => {
-    const safeEndpoint = wgCloudEndpoint.replace(/[\r\n\s]/g, '') || 'noc.fibercore.com.bd:51820';
+    const safeEndpoint = wgCloudEndpoint.replace(/[\r\n\s]/g, '') || 'noc.alobd.com:51820';
     const safeTunnel = wgTunnelIp.replace(/[\r\n\s]/g, '') || '10.200.0.2/32';
     const safeMkIp = wgLocalMkIp.replace(/[\r\n\s]/g, '') || '192.168.88.1';
     const safeOltIp = wgLocalOltIp.replace(/[\r\n\s]/g, '') || '172.16.10.2';
 
     return [
       `# ==============================================================================`,
-      `# FiberCore Local LAN Bridge Agent (Docker Compose + WireGuard Tunnel)`,
+      `# ALOBD Ltd Local LAN Bridge Agent (Docker Compose + WireGuard Tunnel)`,
       `# Bridges CGNAT / Private MikroTik (${safeMkIp}:8728) & OLT (${safeOltIp}:161)`,
       `# ==============================================================================`,
       `services:`,
-      `  fibercore-wg-bridge:`,
+      `  alobd-wg-bridge:`,
       `    image: linuxserver/wireguard:latest`,
-      `    container_name: fibercore-local-agent`,
+      `    container_name: alobd-local-agent`,
       `    cap_add: [NET_ADMIN, SYS_MODULE]`,
       `    network_mode: host`,
       `    restart: unless-stopped`,
@@ -523,12 +523,12 @@ export const SystemSettingsPanel: React.FC<SystemSettingsPanelProps> = ({
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = 'fibercore-local-bridge-docker.yml';
+    a.download = 'alobd-local-bridge-docker.yml';
     document.body.appendChild(a);
     a.click();
     a.remove();
     URL.revokeObjectURL(url);
-    onNotify('Downloaded fibercore-local-bridge-docker.yml');
+    onNotify('Downloaded alobd-local-bridge-docker.yml');
   };
 
   const inputCls =

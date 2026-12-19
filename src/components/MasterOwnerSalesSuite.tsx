@@ -146,7 +146,7 @@ export const MasterOwnerSalesSuite: React.FC<MasterOwnerSalesSuiteProps> = ({
 }) => {
   const [loading, setLoading] = useState(true);
   const [activeSubTab, setActiveSubTab] = useState<SalesSubTab>('crm');
-  const [vendorCompany, setVendorCompany] = useState('FiberCore Enterprise Technologies Ltd.');
+  const [vendorCompany, setVendorCompany] = useState('ALOBD Ltd');
   const [flags, setFlags] = useState<FeatureFlagsConfig | null>(null);
   const [tenants, setTenants] = useState<TenantOrganization[]>([]);
   const [prospects, setProspects] = useState<SaasProspectLead[]>([]);
@@ -214,7 +214,7 @@ export const MasterOwnerSalesSuite: React.FC<MasterOwnerSalesSuiteProps> = ({
         masterOwnerApi.getSalesSuite(token),
         masterOwnerApi.getB2bSupportOverage(token),
       ]);
-      setVendorCompany(data.vendorCompany || 'FiberCore Enterprise Technologies Ltd.');
+      setVendorCompany(data.vendorCompany || 'ALOBD Ltd');
       setFlags(data.featureFlags);
       setTenants(data.tenants || []);
       setProspects(data.saasProspectLeads || []);
@@ -274,7 +274,7 @@ export const MasterOwnerSalesSuite: React.FC<MasterOwnerSalesSuiteProps> = ({
   }, [loadSalesSuite]);
 
   const showcaseUrl = useMemo(() => {
-    if (typeof window === 'undefined') return 'https://portal.fibercore-isp.com/showcase';
+    if (typeof window === 'undefined') return 'https://portal.alobd.com/showcase';
     return `${window.location.origin}/showcase`;
   }, []);
 

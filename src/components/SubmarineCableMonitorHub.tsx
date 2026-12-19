@@ -310,7 +310,7 @@ const ADDON_LOCAL_KEY = 'fibercore_submarine_addon_v1';
 export const SubmarineCableMonitorHub: React.FC<SubmarineCableMonitorHubProps> = ({
   token,
   role,
-  brandName = 'FiberCore Carrier OSS',
+  brandName = 'ALOBD Ltd Carrier OSS',
   onNotify,
   onRefreshWorkspace,
   onOpenAuth,
@@ -463,7 +463,7 @@ export const SubmarineCableMonitorHub: React.FC<SubmarineCableMonitorHubProps> =
 
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         className: 'noc-osm-dark-tiles',
-        attribution: '&copy; OpenStreetMap · FiberCore Subsea GIS',
+        attribution: '&copy; OpenStreetMap · ALOBD Ltd Subsea GIS',
       }).addTo(map);
 
       const group = L.layerGroup().addTo(map);

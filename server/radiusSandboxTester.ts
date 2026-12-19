@@ -172,7 +172,7 @@ function buildRadiusAccessRequest(params: {
     params.secret,
     params.requestAuthenticator
   );
-  const nasIdBuf = Buffer.from((params.nasIdentifier || 'FiberCore-Sandbox').slice(0, 64), 'utf8');
+  const nasIdBuf = Buffer.from((params.nasIdentifier || 'ALOBD-Sandbox').slice(0, 64), 'utf8');
   const serviceTypeFramed = Buffer.from([0x00, 0x00, 0x00, 0x02]); // Framed-User (2)
   const msgAuthPlaceholder = Buffer.alloc(16, 0);
 
@@ -381,7 +381,7 @@ export async function runRadiusSandboxTest(
             ? 'Access-Reject'
             : 'Access-Accept'
           : 'Port Reachable',
-      targetHost: host || 'radius-demo.fibercore.sandbox',
+      targetHost: host || 'radius-demo.alobd.sandbox',
       resolvedIp: '103.148.90.10',
       port,
       latencyMs: 14,
@@ -463,7 +463,7 @@ export async function runRadiusSandboxTest(
     const secret = String(req.sharedSecret || '');
     const username = String(req.username || '').trim();
     const password = String(req.password || '');
-    const nasId = String(req.nasIdentifier || 'FiberCore-Demo-Sandbox').trim();
+    const nasId = String(req.nasIdentifier || 'ALOBD-Demo-Sandbox').trim();
 
     if (!secret || !username) {
       return {

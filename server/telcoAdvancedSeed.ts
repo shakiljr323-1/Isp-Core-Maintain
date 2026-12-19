@@ -303,7 +303,7 @@ export function createDefaultTenantB2bTickets(): TenantB2bTicket[] {
     {
       id: 'b2b-tkt-01',
       tenantId: 'tenant-alo',
-      tenantName: 'Alo Communications Limited',
+      tenantName: 'ALOBD Ltd',
       subject: 'Request +1,500 ONU License Capacity Burst for Mirpur Expansion',
       category: 'License / Upgrade',
       priority: 'High',

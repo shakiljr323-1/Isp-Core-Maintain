@@ -103,6 +103,7 @@ export const OnboardingWorkflowPanel: React.FC<OnboardingWorkflowPanelProps> = (
   );
   const [drafts, setDrafts] = useState<Record<string, ProvisionDraft>>({});
   const [activatingId, setActivatingId] = useState<string | null>(null);
+  const [engineerDirectOpen, setEngineerDirectOpen] = useState(false);
 
   const pendingOrders = useMemo(
     () => orders.filter((o) => o.status === 'Pending Technical Setup'),
@@ -269,7 +270,7 @@ export const OnboardingWorkflowPanel: React.FC<OnboardingWorkflowPanelProps> = (
     }
   };
 
-  const showStage1 = mode === 'marketing' || mode === 'all';
+  const showStage1 = mode === 'marketing' || mode === 'all' || (mode === 'engineer' && engineerDirectOpen);
   const showStage2 = mode === 'engineer' || mode === 'all';
   const canActivate = activeRole === 'engineer' || activeRole === 'noc' || activeRole === 'system' || activeRole === 'admin';
 
@@ -291,8 +292,22 @@ export const OnboardingWorkflowPanel: React.FC<OnboardingWorkflowPanelProps> = (
           <p className="mt-1 text-sm text-slate-400">
             {mode === 'marketing'
               ? 'Capture client KYC once — orders automatically route to the target POP Zone Engineer as Pending Technical Setup.'
-              : 'Review pre-filled client summaries from Marketing and complete 1-step PPPoE/Static IP + FTTx activation without re-typing client data.'}
+              : 'Review pre-filled client summaries from Marketing and complete 1-step PPPoE/Static IP + FTTx activation. No Marketing assigned? Use Direct Order below.'}
           </p>
+          {mode === 'engineer' && canActivate && (
+            <button
+              type="button"
+              onClick={() => setEngineerDirectOpen((v) => !v)}
+              className="mt-2.5 inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25"
+            >
+              <PlusCircle className="h-3.5 w-3.5" />
+              <span>
+                {engineerDirectOpen
+                  ? 'Hide Direct Order Form'
+                  : 'No Marketing? Create Direct Order & Activate'}
+              </span>
+            </button>
+          )}
         </div>
 
         <div className="grid grid-cols-3 gap-3 text-right">

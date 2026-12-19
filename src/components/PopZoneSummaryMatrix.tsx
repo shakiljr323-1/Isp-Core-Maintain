@@ -20,10 +20,12 @@ import type {
   MikrotikRouter,
   OltDevice,
   PopStation,
+  PortalRole,
   RadiusSessionLog,
   StaffAccount,
   Subscriber,
 } from '../types';
+import { PopDetailSummaryDrawer } from './PopDetailSummaryDrawer';
 import {
   buildEnrichedSubscribers,
   buildPopZoneMatrixRows,
@@ -43,6 +45,9 @@ interface PopZoneSummaryMatrixProps {
   staff: StaffAccount[];
   sessionLogs: RadiusSessionLog[];
   billingCycle?: BillingCycleConfig;
+  token?: string | null;
+  activeRole?: PortalRole;
+  onRefreshParent?: () => void;
   onDrillDown: (drilldown: SubscriberDirectoryDrilldown) => void;
   onOpenDirectory: () => void;
   onNotify?: (msg: string) => void;
@@ -117,6 +122,9 @@ export const PopZoneSummaryMatrix: React.FC<PopZoneSummaryMatrixProps> = ({
   staff,
   sessionLogs,
   billingCycle,
+  token,
+  activeRole = 'system',
+  onRefreshParent,
   onDrillDown,
   onOpenDirectory,
   onNotify,
@@ -127,6 +135,7 @@ export const PopZoneSummaryMatrix: React.FC<PopZoneSummaryMatrixProps> = ({
   const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [expandedIds, setExpandedIds] = useState<Record<string, boolean>>({});
   const [selectedPopIds, setSelectedPopIds] = useState<Set<string>>(new Set());
+  const [active360PopId, setActive360PopId] = useState<string | null>(null);
 
   const enrichedSubscribers = useMemo(
     () => buildEnrichedSubscribers(subscribers, popStations, sessionLogs),
@@ -629,12 +638,12 @@ export const PopZoneSummaryMatrix: React.FC<PopZoneSummaryMatrixProps> = ({
                           />
                         </td>
 
-                        {/* POP/AREA Clickable Underlined Link */}
+                        {/* POP/AREA Clickable Underlined Link -> Opens POP 360° Live Summary (Camera, Stock, Staff GPS, Leads & IP Live) */}
                         <td className="whitespace-nowrap">
                           <button
                             type="button"
-                            onClick={() => triggerDrill(row, 'all')}
-                            title={`${row.popName} — ${row.zone}, ${row.city} (${row.code})`}
+                            onClick={() => (token ? setActive360PopId(row.popId) : triggerDrill(row, 'all'))}
+                            title={`Open POP 360° Live Summary for ${row.popName} (Camera, Stock, Staff Tracking, Sales Queries & IP Activation)`}
                             className="text-left font-medium text-sky-300 underline decoration-sky-400/70 underline-offset-2 hover:text-cyan-200 cursor-pointer"
                           >
                             {row.popName}
@@ -930,6 +939,21 @@ export const PopZoneSummaryMatrix: React.FC<PopZoneSummaryMatrixProps> = ({
           </table>
         </div>
       </div>
+
+      {token && (
+        <PopDetailSummaryDrawer
+          popId={active360PopId}
+          token={token}
+          activeRole={activeRole}
+          onClose={() => setActive360PopId(null)}
+          onDrillSubscribers={(pid) => {
+            const targetRow = allRows.find((r) => r.popId === pid);
+            if (targetRow) triggerDrill(targetRow, 'all');
+          }}
+          onRefreshParent={onRefreshParent}
+          onNotify={onNotify}
+        />
+      )}
     </div>
   );
 };

@@ -2,7 +2,7 @@ import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 
-export type IigRoleKey =
+export type BuiltinIigRoleKey =
   | 'iig_ceo'
   | 'iig_vp_carrier'
   | 'iig_noc_head'
@@ -11,6 +11,8 @@ export type IigRoleKey =
   | 'iig_finance_swift'
   | 'iig_regulatory'
   | 'iig_partner_client';
+
+export type IigRoleKey = BuiltinIigRoleKey | (string & {});
 
 export type IigPermissionKey =
   | 'view_global_map'
@@ -33,6 +35,8 @@ export interface IigRoleDefinition {
   clearanceLevel: 'L4 Executive' | 'L3 Management' | 'L2 Operations' | 'L1 Partner';
   summary: string;
   defaultPermissions: IigPermissionKey[];
+  isCustom?: boolean;
+  lockedByMasterOwner?: boolean;
   updatedAt: string;
 }
 
@@ -942,13 +946,13 @@ export function buildDefaultIigPortalStore(): IigPortalStoreState {
 
   return {
     companyProfile: {
-      brandName: 'Apex Global IIG Carrier Portal',
-      legalEntity: 'Apex International Internet Gateway Ltd.',
+      brandName: 'ALOBD Ltd IIG Carrier Portal',
+      legalEntity: 'ALOBD Ltd (International Internet Gateway Division)',
       asn: 'AS58715',
       btrcIigLicenseNo: 'BTRC/LL/IIG-2026-009',
-      swiftBic: 'APEXBDDHXXX',
+      swiftBic: 'ALOBBDDHXXX',
       headquarters: 'Dhaka Gulshan-2 · Singapore Equinix SG1',
-      primaryDomain: 'iig.apexcarrier.global',
+      primaryDomain: 'iig.alobd.com',
       nocHotline: '+880 9612-880900 / +65 6812-4400',
     },
     roles,

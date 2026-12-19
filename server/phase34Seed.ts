@@ -207,10 +207,10 @@ export function createSeedPhase3Hub(): Phase3RevenueHubState {
     ],
     whatsappSession: {
       status: 'Connected',
-      deviceLabel: 'SkilCore NOC Billing Gateway (WA Web)',
+      deviceLabel: 'ALOBD Ltd NOC Billing Gateway (WA Web)',
       linkedPhone: '+880 1711-009840',
       engineMode: 'Linked Device QR (Baileys)',
-      qrSeedToken: 'SKILCORE-WA-PAIR-90482A',
+      qrSeedToken: 'ALOBD-WA-PAIR-90482A',
       messagesSentToday: 184,
       lastHeartbeatAt: iso,
     },
@@ -277,7 +277,7 @@ export function createSeedPhase3Hub(): Phase3RevenueHubState {
 export function buildMikrotikHotspotScript(vouchers: HotspotVoucherItem[]): string {
   const lines = [
     '# ================================================================',
-    '# SkilCoreOSS — MikroTik RouterOS Hotspot Voucher Batch Import',
+    '# ALOBD Ltd Portal — MikroTik RouterOS Hotspot Voucher Batch Import',
     `# Vouchers Exported: ${vouchers.length}`,
     '# ================================================================',
     '/ip hotspot user',

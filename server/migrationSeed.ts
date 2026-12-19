@@ -18,7 +18,7 @@ export function buildRouterOsRollbackScript(params: {
 }): string {
   return [
     `# ========================================================================`,
-    `# SkilCoreOSS Instant Fail-Safe Rollback Script (MikroTik RouterOS v6/v7)`,
+    `# ALOBD Ltd Portal Instant Fail-Safe Rollback Script (MikroTik RouterOS v6/v7)`,
     `# ISP: ${params.ispName} | Snapshot: ${params.snapshotId}`,
     `# Reverts PRIMARY PPPoE RADIUS auth back to Legacy RADIUS with ZERO drops`,
     `# ========================================================================`,
@@ -51,7 +51,7 @@ export function buildJunosRollbackScript(params: {
 }): string {
   return [
     `# ========================================================================`,
-    `# SkilCoreOSS Instant Fail-Safe Rollback Script (Juniper MX / Junos OS)`,
+    `# ALOBD Ltd Portal Instant Fail-Safe Rollback Script (Juniper MX / Junos OS)`,
     `# ISP: ${params.ispName} | Snapshot: ${params.snapshotId}`,
     `# Non-disruptive access-profile revert — active BNG subscribers stay online`,
     `# ========================================================================`,
@@ -61,7 +61,7 @@ export function buildJunosRollbackScript(params: {
     `set access profile PPPOE-ACCESS-PROFILE radius authentication-server ${params.legacyRadiusIp} port ${params.legacyRadiusAuthPort} accounting-port ${params.legacyRadiusAcctPort} timeout 5 retry 3`,
     `set access profile PPPOE-ACCESS-PROFILE radius accounting-server ${params.legacyRadiusIp} port ${params.legacyRadiusAcctPort}`,
     ``,
-    `# 2. Deactivate new SkilCoreOSS Portal RADIUS server without dropping sessions`,
+    `# 2. Deactivate new ALOBD Ltd Portal RADIUS server without dropping sessions`,
     `deactivate access profile PPPOE-ACCESS-PROFILE radius authentication-server ${params.portalRadiusIp}`,
     `deactivate access profile PPPOE-ACCESS-PROFILE radius accounting-server ${params.portalRadiusIp}`,
     ``,

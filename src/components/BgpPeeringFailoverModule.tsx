@@ -314,7 +314,7 @@ function loadState(): BgpPersistedState {
 
 export const BgpPeeringFailoverModule: React.FC<BgpPeeringFailoverModuleProps> = ({
   routers = [],
-  companyName = 'Alo Communications',
+  companyName = 'ALOBD Ltd',
   onNotify,
 }) => {
   const [state, setState] = useState<BgpPersistedState>(() => loadState());

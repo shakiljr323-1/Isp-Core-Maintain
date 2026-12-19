@@ -356,7 +356,7 @@ export const GlobalNotificationDrawer: React.FC<GlobalNotificationDrawerProps> =
       const perm = await Notification.requestPermission();
       setPushPerm(perm);
       if (perm === 'granted') {
-        new Notification('FiberCore NOC Push Alerts Enabled', {
+        new Notification('ALOBD Ltd NOC Push Alerts Enabled', {
           body: 'You will receive real-time ONU LOS cuts, new installs & wallet alerts.',
         });
         onNotify?.('Desktop/Mobile Browser Push Alerts enabled.');

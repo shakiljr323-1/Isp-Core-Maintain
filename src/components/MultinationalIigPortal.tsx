@@ -23,6 +23,7 @@ import {
   ShieldAlert,
   ShieldCheck,
   Ship,
+  Trash2,
   Unlock,
   UserCheck,
   UserPlus,
@@ -198,6 +199,17 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
   const [draftRoleSummary, setDraftRoleSummary] = useState('');
   const [roleSaveBusy, setRoleSaveBusy] = useState(false);
 
+  const [showNewRoleModal, setShowNewRoleModal] = useState(false);
+  const [creatingCustomRole, setCreatingCustomRole] = useState(false);
+  const [newRoleForm, setNewRoleForm] = useState({
+    title: '',
+    key: '',
+    department: 'IIG International Carrier Ops',
+    clearanceLevel: 'L2 Operations' as 'L4 Executive' | 'L3 Management' | 'L2 Operations' | 'L1 Partner',
+    summary: '',
+    defaultPermissions: ['view_global_map', 'view_wholesale_circuits'] as IigPermissionKey[],
+  });
+
   const [showAddStaffModal, setShowAddStaffModal] = useState(false);
   const [newStaffForm, setNewStaffForm] = useState({
     employeeCode: '',
@@ -321,34 +333,34 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
 
     L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
       maxZoom: 18,
-      className: 'noc-osm-dark-tiles',
+      className: 'iig-osm-glass-tiles',
     }).addTo(map);
 
     for (const arc of CABLE_ARCS) {
       const cableState = workspace.subseaSystems.find((s) => s.id === arc.id);
       const isFault = cableState?.status === 'Shunt Fault';
       L.polyline(arc.coords, {
-        color: isFault ? '#ef4444' : arc.color,
-        weight: isFault ? 3.5 : 2.5,
+        color: isFault ? '#e11d48' : arc.color,
+        weight: isFault ? 3.5 : 3,
         dashArray: isFault ? '6 6' : undefined,
-        opacity: 0.9,
+        opacity: 0.94,
       })
         .bindTooltip(`${arc.name} · ${cableState?.status || 'Operational'}`, {
-          className: 'noc-leaflet-tooltip',
+          className: 'iig-leaflet-tooltip',
         })
         .addTo(map);
     }
 
     for (const pt of CLS_POINTS) {
       L.circleMarker([pt.lat, pt.lng], {
-        radius: 6,
-        color: '#0f172a',
-        weight: 2,
-        fillColor: pt.code.includes('CLS') ? '#06b6d4' : pt.code.includes('ITC') ? '#f59e0b' : '#10b981',
+        radius: 6.5,
+        color: '#ffffff',
+        weight: 2.5,
+        fillColor: pt.code.includes('CLS') ? '#0284c7' : pt.code.includes('ITC') ? '#d97706' : '#059669',
         fillOpacity: 1,
       })
         .bindTooltip(`${pt.code} · ${pt.name} (${pt.role})`, {
-          className: 'noc-leaflet-tooltip',
+          className: 'iig-leaflet-tooltip',
         })
         .addTo(map);
     }
@@ -475,18 +487,18 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
   // ============================================================================
   if (!workspace || !token) {
     return (
-      <div className="min-h-screen bg-[#0B1120] text-slate-100">
+      <div className="iig-glass-white-3d min-h-screen text-slate-900">
         {/* Strict 3-Zone Top Header */}
-        <header className="border-b border-slate-800/90 bg-[#0F172A]/95 px-6 py-4">
+        <header className="iig-neu-topbar px-6 py-4">
           <div className="mx-auto flex max-w-7xl items-center justify-between gap-8">
-            <span className="font-display text-base font-bold tracking-tight text-white whitespace-nowrap shrink-0">
-              {companyBanner?.brandName || 'Apex Global IIG Carrier Portal'}
+            <span className="font-display text-base font-bold tracking-tight text-slate-900 whitespace-nowrap shrink-0">
+              {companyBanner?.brandName || 'ALOBD Ltd IIG Carrier Portal'}
             </span>
             <nav className="hidden items-center gap-6 text-xs font-medium text-slate-400 md:flex">
               <span className="whitespace-nowrap shrink-0">Route: /iig-portal</span>
               <span className="whitespace-nowrap shrink-0">{companyBanner?.asn || 'AS58715'}</span>
               <span className="whitespace-nowrap shrink-0">
-                SWIFT: {companyBanner?.swiftBic || 'APEXBDDHXXX'}
+                SWIFT: {companyBanner?.swiftBic || 'ALOBDDHXXX'}
               </span>
               <span className="whitespace-nowrap shrink-0">8-Tier RBAC</span>
             </nav>
@@ -514,8 +526,8 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
         <main className="mx-auto max-w-7xl px-6 py-10">
           <div className="grid gap-8 lg:grid-cols-12 items-start">
             {/* Left: Sign-in Panel */}
-            <section className="rounded-xl border border-slate-800 bg-[#11192C] p-6 lg:col-span-5">
-              <p className="text-xs font-semibold text-cyan-400">
+            <section className="iig-neu-card rounded-2xl border p-7 lg:col-span-5">
+              <p className="text-xs font-semibold text-sky-700">
                 Standalone Multinational IIG Portal
               </p>
               <h1 className="mt-2 font-display text-2xl font-bold tracking-tight text-white">
@@ -594,7 +606,7 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
             </section>
 
             {/* Right: 8 Organizational Position Quick-Test Cards */}
-            <section className="rounded-xl border border-slate-800 bg-[#11192C] p-6 lg:col-span-7">
+            <section className="iig-neu-card rounded-2xl border p-7 lg:col-span-7">
               <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-4">
                 <div>
                   <h2 className="font-display text-lg font-bold text-white">
@@ -622,10 +634,10 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
                         setLoginPass('iig2026');
                         setLoginError(null);
                       }}
-                      className={`rounded-lg border p-3.5 text-left transition ${
+                      className={`rounded-xl border p-3.5 text-left transition ${
                         selected
-                          ? 'border-cyan-500/70 bg-cyan-950/30'
-                          : 'border-slate-800 bg-[#0B1120] hover:border-slate-700'
+                          ? 'iig-neu-nav-active'
+                          : 'iig-neu-tile border-white/90 bg-white/75'
                       }`}
                     >
                       <div className="flex items-center justify-between gap-2">
@@ -667,21 +679,21 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
   const currentRoleDef = workspace.roles.find((r) => r.key === workspace.currentStaff.roleKey);
 
   return (
-    <div className="flex min-h-screen bg-[#0B1120] text-slate-100">
+    <div className="iig-glass-white-3d flex min-h-screen text-slate-900">
       {/* Left 256px Navigation Sidebar */}
-      <aside className="hidden w-64 shrink-0 flex-col border-r border-slate-800 bg-[#0F172A] lg:flex">
-        <div className="border-b border-slate-800 px-5 py-4">
-          <div className="font-display text-sm font-bold text-white">
+      <aside className="iig-neu-sidebar hidden w-64 shrink-0 flex-col lg:flex">
+        <div className="border-b border-slate-300/45 px-5 py-4">
+          <div className="font-display text-sm font-bold text-slate-900">
             {workspace.companyProfile.brandName}
           </div>
-          <div className="mt-1 flex items-center gap-1.5 font-mono text-[11px] text-slate-400">
+          <div className="mt-1 flex items-center gap-1.5 font-mono text-[11px] text-slate-600">
             <span>{workspace.companyProfile.asn}</span>
             <span aria-hidden="true">·</span>
             <span>{workspace.companyProfile.swiftBic}</span>
           </div>
         </div>
 
-        <nav className="flex-1 space-y-1 p-3" aria-label="IIG Portal Navigation">
+        <nav className="flex-1 space-y-1.5 p-3" aria-label="IIG Portal Navigation">
           {visibleNavItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -690,10 +702,10 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
                 key={item.id}
                 type="button"
                 onClick={() => setActiveTab(item.id)}
-                className={`flex w-full items-center gap-2.5 rounded-lg px-3 py-2.5 text-left text-xs font-semibold transition whitespace-nowrap ${
+                className={`flex w-full items-center gap-2.5 rounded-xl px-3.5 py-2.5 text-left text-xs font-semibold transition whitespace-nowrap ${
                   active
-                    ? 'bg-cyan-600/20 text-cyan-300 border border-cyan-500/40'
-                    : 'text-slate-400 border border-transparent hover:bg-slate-800/60 hover:text-slate-100'
+                    ? 'iig-neu-nav-active'
+                    : 'text-slate-600 border border-transparent hover:bg-white/75 hover:text-sky-700'
                 }`}
               >
                 <Icon className="h-4 w-4 shrink-0" />
@@ -727,27 +739,27 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
       {/* Main Content Shell */}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top Bar Contract: Breadcrumb on left, concise controls on right */}
-        <header className="sticky top-0 z-20 flex flex-wrap items-center justify-between gap-4 border-b border-slate-800 bg-[#0F172A]/95 px-6 py-3 backdrop-blur-sm">
-          <div className="flex items-center gap-2 text-xs text-slate-400">
-            <span className="font-semibold text-white">Multinational IIG</span>
+        <header className="iig-neu-topbar sticky top-0 z-20 flex flex-wrap items-center justify-between gap-4 px-6 py-3">
+          <div className="flex items-center gap-2 text-xs text-slate-600">
+            <span className="font-semibold text-slate-900">Multinational IIG</span>
             <span aria-hidden="true">/</span>
-            <span className="text-slate-300">{workspace.currentStaff.designation}</span>
+            <span className="text-slate-700">{workspace.currentStaff.designation}</span>
             <span aria-hidden="true">/</span>
-            <span className="font-medium text-cyan-300">
+            <span className="font-semibold text-sky-700">
               {visibleNavItems.find((n) => n.id === activeTab)?.label || 'Overview'}
             </span>
           </div>
 
           <div className="flex items-center gap-2.5 shrink-0">
-            <label className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0B1120] px-2.5 py-1.5 text-xs text-slate-300">
+            <label className="iig-neu-dock inline-flex items-center gap-1.5 rounded-xl px-2.5 py-1.5 text-xs">
               <span>Currency:</span>
               <select
                 value={currency}
                 onChange={(e) => setCurrency(e.target.value as IigCurrency)}
-                className="bg-transparent font-mono font-semibold text-cyan-300 focus:outline-none"
+                className="iig-bare-select bg-transparent font-mono font-semibold text-sky-700 focus:outline-none"
               >
                 {(['USD', 'SGD', 'EUR', 'AED', 'BDT'] as IigCurrency[]).map((c) => (
-                  <option key={c} value={c} className="bg-slate-950 text-white">
+                  <option key={c} value={c}>
                     {c}
                   </option>
                 ))}
@@ -794,16 +806,16 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
         </header>
 
         {/* Mobile Tab Switcher */}
-        <div className="flex items-center gap-1.5 overflow-x-auto border-b border-slate-800 bg-[#0F172A] px-4 py-2 lg:hidden">
+        <div className="iig-neu-topbar flex items-center gap-1.5 overflow-x-auto px-4 py-2 lg:hidden">
           {visibleNavItems.map((item) => (
             <button
               key={item.id}
               type="button"
               onClick={() => setActiveTab(item.id)}
-              className={`rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
+              className={`rounded-xl px-3 py-1.5 text-xs font-semibold whitespace-nowrap shrink-0 ${
                 activeTab === item.id
-                  ? 'bg-cyan-600/20 text-cyan-300 border border-cyan-500/40'
-                  : 'text-slate-400 hover:text-white'
+                  ? 'iig-neu-nav-active'
+                  : 'text-slate-600 hover:text-sky-700'
               }`}
             >
               {item.label}
@@ -875,54 +887,54 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
                 )}
               </div>
 
-              {/* 4-Column Flat KPI Strip */}
+              {/* 4-Column Sculpted 3D Glassy White KPI Strip */}
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-                <div className="rounded-xl border border-slate-800 bg-[#11192C] p-4">
-                  <div className="text-xs font-medium text-slate-400">Lit Subsea &amp; ITC Capacity</div>
-                  <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-white">
+                <div className="iig-neu-tile rounded-2xl border p-5">
+                  <div className="text-xs font-medium text-slate-600">Lit Subsea &amp; ITC Capacity</div>
+                  <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-slate-900">
                     {hasPerm('view_global_map') ? `${(stats.totalLitGbps / 1000).toFixed(2)} Tbps` : 'Restricted'}
                   </div>
-                  <div className="mt-1 text-xs text-slate-400">
+                  <div className="mt-1 text-xs text-slate-500">
                     {hasPerm('view_global_map')
                       ? `${workspace.subseaSystems.length} International Corridors`
                       : 'Requires view_global_map'}
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-slate-800 bg-[#11192C] p-4">
-                  <div className="text-xs font-medium text-slate-400">Tier-1 BGP Utilization</div>
-                  <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-emerald-400">
+                <div className="iig-neu-tile rounded-2xl border p-5">
+                  <div className="text-xs font-medium text-slate-600">Tier-1 BGP Utilization</div>
+                  <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-emerald-700">
                     {hasPerm('view_global_map') ? `${stats.bgpGbps.toLocaleString()} Gbps` : 'Restricted'}
                   </div>
-                  <div className="mt-1 text-xs text-slate-400">
+                  <div className="mt-1 text-xs text-slate-500">
                     {hasPerm('view_global_map')
                       ? `${workspace.bgpSessions.length} Peering / Transit Peers`
                       : 'Requires view_global_map'}
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-slate-800 bg-[#11192C] p-4">
-                  <div className="text-xs font-medium text-slate-400">Active Wholesale MRC</div>
-                  <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-cyan-300">
+                <div className="iig-neu-tile rounded-2xl border p-5">
+                  <div className="text-xs font-medium text-slate-600">Active Wholesale MRC</div>
+                  <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-sky-700">
                     {hasPerm('view_wholesale_circuits')
                       ? formatCurrencyAmount(stats.monthlyRevUsd, currency)
                       : 'Restricted'}
                   </div>
-                  <div className="mt-1 text-xs text-slate-400">
+                  <div className="mt-1 text-xs text-slate-500">
                     {hasPerm('view_wholesale_circuits')
                       ? `${workspace.circuits.length} MNC / Carrier Circuits`
                       : 'Requires view_wholesale_circuits'}
                   </div>
                 </div>
 
-                <div className="rounded-xl border border-slate-800 bg-[#11192C] p-4">
-                  <div className="text-xs font-medium text-slate-400">Pending SWIFT Settlements</div>
-                  <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-300">
+                <div className="iig-neu-tile rounded-2xl border p-5">
+                  <div className="text-xs font-medium text-slate-600">Pending SWIFT Settlements</div>
+                  <div className="mt-2 font-mono text-2xl font-bold tabular-nums text-amber-700">
                     {hasPerm('view_swift_billing')
                       ? formatCurrencyAmount(stats.pendingSwiftUsd, currency)
                       : 'Restricted'}
                   </div>
-                  <div className="mt-1 text-xs text-slate-400">
+                  <div className="mt-1 text-xs text-slate-500">
                     {hasPerm('view_swift_billing')
                       ? `${workspace.settlements.filter((s) => s.status === 'Pending SWIFT').length} Open SWIFT Invoices`
                       : 'Requires view_swift_billing'}
@@ -1772,14 +1784,24 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
                     Configure capability matrices for all 8 IIG executive, carrier, NOC, commercial, treasury &amp; regulatory positions, or provision staff accounts with custom permission overrides.
                   </p>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => setShowAddStaffModal(true)}
-                  className="inline-flex items-center gap-2 rounded-lg bg-cyan-600 px-4 py-2 text-xs font-semibold text-white hover:bg-cyan-500 whitespace-nowrap shrink-0"
-                >
-                  <UserPlus className="h-3.5 w-3.5" />
-                  <span>Provision IIG Staff</span>
-                </button>
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setShowNewRoleModal(true)}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/45 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25 whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="h-3.5 w-3.5" />
+                    <span>New Custom IIG Role</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setShowAddStaffModal(true)}
+                    className="inline-flex items-center gap-2 rounded-lg bg-cyan-600 px-4 py-2 text-xs font-semibold text-white hover:bg-cyan-500 whitespace-nowrap shrink-0"
+                  >
+                    <UserPlus className="h-3.5 w-3.5" />
+                    <span>Provision IIG Staff</span>
+                  </button>
+                </div>
               </div>
 
               {/* Part A: 2-Column Position Role Matrix Builder */}
@@ -1792,26 +1814,63 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
                     const selected = r.key === selectedRoleKey;
                     const countInRole = workspace.staff.filter((s) => s.roleKey === r.key).length;
                     return (
-                      <button
+                      <div
                         key={r.key}
-                        type="button"
-                        onClick={() => setSelectedRoleKey(r.key)}
-                        className={`w-full rounded-lg border p-3 text-left transition ${
+                        className={`flex items-center justify-between gap-2 rounded-lg border p-3 transition ${
                           selected
                             ? 'border-cyan-500/70 bg-cyan-950/30'
                             : 'border-slate-800 bg-[#0B1120] hover:border-slate-700'
                         }`}
                       >
-                        <div className="flex items-center justify-between gap-2">
-                          <span className="text-xs font-bold text-white">{r.title}</span>
-                          <span className="font-mono text-[11px] tabular-nums text-cyan-300">
-                            {r.defaultPermissions.length} Perms · {countInRole} Staff
-                          </span>
-                        </div>
-                        <div className="mt-0.5 text-[11px] text-slate-400">
-                          {r.department} · {r.clearanceLevel}
-                        </div>
-                      </button>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedRoleKey(r.key)}
+                          className="min-w-0 flex-1 text-left"
+                        >
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-1.5">
+                              <span className="text-xs font-bold text-white">{r.title}</span>
+                              {r.isCustom && (
+                                <span className="rounded border border-amber-500/40 bg-amber-500/10 px-1.5 py-0.5 font-mono text-[10px] text-amber-300">
+                                  Custom
+                                </span>
+                              )}
+                              {r.lockedByMasterOwner && (
+                                <span className="rounded border border-rose-500/40 bg-rose-500/10 px-1.5 py-0.5 font-mono text-[10px] text-rose-300">
+                                  Locked
+                                </span>
+                              )}
+                            </div>
+                            <span className="font-mono text-[11px] tabular-nums text-cyan-300">
+                              {r.defaultPermissions.length} Perms · {countInRole} Staff
+                            </span>
+                          </div>
+                          <div className="mt-0.5 text-[11px] text-slate-400">
+                            {r.department} · {r.clearanceLevel}
+                          </div>
+                        </button>
+                        {r.isCustom && !r.lockedByMasterOwner && (
+                          <button
+                            type="button"
+                            onClick={async () => {
+                              try {
+                                const res = await iigPortalApi.deleteCustomRole(token, r.key);
+                                notifyOk(res.message);
+                                if (selectedRoleKey === r.key) setSelectedRoleKey('iig_ceo');
+                                await loadWorkspace(token);
+                              } catch (err) {
+                                notifyErr(
+                                  err instanceof Error ? err.message : 'Unable to delete custom IIG role.'
+                                );
+                              }
+                            }}
+                            className="rounded border border-rose-500/35 bg-rose-500/10 p-1.5 text-rose-300 hover:bg-rose-500/20"
+                            title="Delete Custom Role"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                      </div>
                     );
                   })}
                 </div>
@@ -2725,6 +2784,158 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
           carrierAsn={workspace.companyProfile.asn}
         />
       )}
+      {/* MODAL 6: CREATE NEW CUSTOM IIG ORGANIZATIONAL ROLE */}
+      {showNewRoleModal && workspace && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setCreatingCustomRole(true);
+              try {
+                const res = await iigPortalApi.createCustomRole(token, newRoleForm);
+                notifyOk(res.message);
+                setShowNewRoleModal(false);
+                setNewRoleForm({
+                  title: '',
+                  key: '',
+                  department: 'IIG International Carrier Ops',
+                  clearanceLevel: 'L2 Operations',
+                  summary: '',
+                  defaultPermissions: ['view_global_map', 'view_wholesale_circuits'],
+                });
+                setSelectedRoleKey(res.role.key);
+                await loadWorkspace(token);
+              } catch (err) {
+                notifyErr(err instanceof Error ? err.message : 'Unable to create custom IIG role.');
+              } finally {
+                setCreatingCustomRole(false);
+              }
+            }}
+            className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-xl border border-amber-500/40 bg-[#0F172A] p-5 space-y-4"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <h3 className="font-display text-base font-bold text-white">
+                Create Custom IIG Organizational Position
+              </h3>
+              <button
+                type="button"
+                onClick={() => setShowNewRoleModal(false)}
+                className="text-slate-400 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="block text-xs text-slate-300">
+                Position Title *
+                <input
+                  required
+                  value={newRoleForm.title}
+                  onChange={(e) => setNewRoleForm({ ...newRoleForm, title: e.target.value })}
+                  placeholder="e.g. Subsea Security Director"
+                  className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0B1120] px-3 py-2 text-xs text-white"
+                />
+              </label>
+              <label className="block text-xs text-slate-300">
+                Role Key Slug (Optional)
+                <input
+                  value={newRoleForm.key}
+                  onChange={(e) => setNewRoleForm({ ...newRoleForm, key: e.target.value })}
+                  placeholder="e.g. iig_subsea_sec"
+                  className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0B1120] px-3 py-2 font-mono text-xs text-cyan-300"
+                />
+              </label>
+              <label className="block text-xs text-slate-300">
+                Department
+                <input
+                  value={newRoleForm.department}
+                  onChange={(e) => setNewRoleForm({ ...newRoleForm, department: e.target.value })}
+                  className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0B1120] px-3 py-2 text-xs text-white"
+                />
+              </label>
+              <label className="block text-xs text-slate-300">
+                Clearance Level
+                <select
+                  value={newRoleForm.clearanceLevel}
+                  onChange={(e) =>
+                    setNewRoleForm({
+                      ...newRoleForm,
+                      clearanceLevel: e.target.value as typeof newRoleForm.clearanceLevel,
+                    })
+                  }
+                  className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0B1120] px-3 py-2 text-xs text-white"
+                >
+                  <option value="L4 Executive">L4 Executive</option>
+                  <option value="L3 Management">L3 Management</option>
+                  <option value="L2 Operations">L2 Operations</option>
+                  <option value="L1 Partner">L1 Partner</option>
+                </select>
+              </label>
+            </div>
+            <label className="block text-xs text-slate-300">
+              Position Mandate Summary
+              <input
+                value={newRoleForm.summary}
+                onChange={(e) => setNewRoleForm({ ...newRoleForm, summary: e.target.value })}
+                placeholder="Responsibilities & SLA scope"
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-[#0B1120] px-3 py-2 text-xs text-white"
+              />
+            </label>
+            <div className="rounded-lg border border-slate-800 bg-[#0B1120] p-3">
+              <div className="mb-2 text-xs font-bold text-cyan-300">
+                Default Capabilities ({newRoleForm.defaultPermissions.length})
+              </div>
+              <div className="grid gap-2 sm:grid-cols-2">
+                {workspace.permissionsCatalog.map((perm) => {
+                  const checked = newRoleForm.defaultPermissions.includes(perm.key);
+                  return (
+                    <label
+                      key={perm.key}
+                      className={`flex cursor-pointer items-center gap-2 rounded-lg border px-2.5 py-2 text-xs ${
+                        checked
+                          ? 'border-emerald-500/45 bg-emerald-950/20 text-white'
+                          : 'border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setNewRoleForm((prev) => ({
+                            ...prev,
+                            defaultPermissions: prev.defaultPermissions.includes(perm.key)
+                              ? prev.defaultPermissions.filter((k) => k !== perm.key)
+                              : [...prev.defaultPermissions, perm.key],
+                          }))
+                        }
+                        className="accent-cyan-400"
+                      />
+                      <span>{perm.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowNewRoleModal(false)}
+                className="rounded-lg border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={creatingCustomRole}
+                className="rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+              >
+                {creatingCustomRole ? 'Creating...' : 'Create IIG Role'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
       <IigHeadAccessBridgeModal
         open={headBridgeModalOpen}
         onClose={() => setHeadBridgeModalOpen(false)}

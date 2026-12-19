@@ -603,7 +603,7 @@ const NationalIspCommercialSuiteInner: React.FC<NationalIspCommercialSuiteProps>
     acct: NationalIspSuiteOverviewResponse['corporateAccounts'][number]
   ) => {
     const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
-    const issuer = activeTenant?.brandName || 'Alo Communications Ltd.';
+    const issuer = activeTenant?.brandName || 'ALOBD Ltd';
     const btrc = activeTenant?.btrcLicenseNo || 'BTRC/LL/ISP-Nationwide';
     const monthLabel = new Date().toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
     const slaMet = acct.currentUptimePct >= acct.slaTargetPct;
@@ -705,7 +705,7 @@ const NationalIspCommercialSuiteInner: React.FC<NationalIspCommercialSuiteProps>
     evt: NationalIspSuiteOverviewResponse['webhookEvents'][number]
   ) => {
     const doc = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
-    const issuer = activeTenant?.invoiceHeader || 'Alo Communications Ltd. · NBR Mushak 6.3 Tax Invoice';
+    const issuer = activeTenant?.invoiceHeader || 'ALOBD Ltd · NBR Mushak 6.3 Tax Invoice';
     doc.setFillColor(15, 23, 42);
     doc.rect(0, 0, 595, 84, 'F');
     doc.setTextColor(255, 255, 255);
@@ -815,15 +815,15 @@ const NationalIspCommercialSuiteInner: React.FC<NationalIspCommercialSuiteProps>
 
   const dockerComposeYaml = useMemo(() => {
     const portalOrigin =
-      typeof window !== 'undefined' ? window.location.origin : 'https://portal.alocomm.net.bd';
+      typeof window !== 'undefined' ? window.location.origin : 'https://portal.alobd.com';
     const collectorId = overview?.edgeCollector.collectorId || 'noc-edge-bd-01';
     const tokenPlaceholder = rotatedCollectorToken || '<ROTATE_AND_PASTE_COLLECTOR_TOKEN>';
     return [
-      `# FiberCore National ISP — Self-Hosted NOC Edge Collector`,
+      `# ALOBD Ltd National ISP — Self-Hosted NOC Edge Collector`,
       `# Streams real MikroTik RouterOS API, Huawei/ZTE/VSOL OLT SNMP, FreeRADIUS SQL & BTRC Syslog`,
       `services:`,
-      `  fibercore-edge-collector:`,
-      `    image: ghcr.io/fibercore-isp/noc-edge-collector:latest`,
+      `  alobd-edge-collector:`,
+      `    image: ghcr.io/alobd-ltd/noc-edge-collector:latest`,
       `    container_name: ${collectorId}`,
       `    restart: unless-stopped`,
       `    network_mode: host`,
@@ -1007,7 +1007,7 @@ const NationalIspCommercialSuiteInner: React.FC<NationalIspCommercialSuiteProps>
         <div className="p-4">
           <div className="text-xs text-slate-400">Active White-Label Brand</div>
           <div className="mt-1.5 truncate text-base font-bold text-slate-100">
-            {activeTenant?.brandName || 'Alo Communications'}
+            {activeTenant?.brandName || 'ALOBD Ltd'}
           </div>
           <div className="mt-1 font-mono text-[11px] text-cyan-300 tabular-nums">
             {overview?.tenants.length ?? 0} Licensed ISP Tenants · {activeTenant?.licenseTier || 'Carrier NISP'}

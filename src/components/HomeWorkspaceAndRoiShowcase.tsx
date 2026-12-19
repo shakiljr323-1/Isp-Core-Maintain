@@ -4,6 +4,8 @@ import { ArrowRight, Calculator } from 'lucide-react';
 import corporateB2bCommandImg from '../assets/images/corporate_b2b_command_1797410584086.jpg';
 import fiberSpliceLabImg from '../assets/images/fiber_splice_lab_1797410584472.jpg';
 import heroTelecomNocImg from '../assets/images/hero_telecom_noc_1796573650491.jpg';
+import abxBiometricOfficeImg from '../assets/images/abx_biometric_office_1797594849518.jpg';
+import resellerPopDistributionImg from '../assets/images/reseller_pop_distribution_1797594849491.jpg';
 import type { DemoServiceInterest, SaasPlan } from '../types';
 
 type WorkspaceTabId = 'noc' | 'b2b' | 'fttx' | 'erp' | 'vendor';
@@ -135,10 +137,10 @@ const WORKSPACE_TABS: WorkspaceShowcaseTab[] = [
     kicker: '04. Internal HR, Installation & Expense Control',
     title: 'ZKTeco/Hikvision Biometric Push & 3-Stage Serial Approval Lock',
     summary:
-      'Eliminate paper vouchers and unverified field expenses with GPS-stamped WebAttendance, Physical/Logical Installation sign-offs, and a strict System Admin → Accounts → DGM sequential ledger.',
-    image: heroTelecomNocImg,
-    imageAlt: 'Internal ISP operations and accounting workflow center',
-    imageCaption: 'ZKTeco/Hikvision ADMS · Live Staff GPS · System Admin → Accounts → DGM',
+      'Eliminate paper vouchers and unverified field expenses with GPS-stamped WebAttendance, Physical/Logical Installation sign-offs, and a strict System → Admin → Account → Head sequential ledger.',
+    image: abxBiometricOfficeImg,
+    imageAlt: 'Enterprise telecom office entrance with biometric fingerprint check-in terminal',
+    imageCaption: 'ZKTeco/Hikvision ADMS · Live Staff GPS · System → Admin → Account → Head',
     metrics: [
       { label: 'Approval Lock', value: '3-Stage Serial' },
       { label: 'Biometric Sync', value: 'ZKTeco & Hikvision' },
@@ -155,7 +157,7 @@ const WORKSPACE_TABS: WorkspaceShowcaseTab[] = [
       },
       {
         step: 'CBAS Sequential Lock',
-        detail: 'Every conveyance, requisition, and advance passes System Admin, Accounts audit, and DGM sign-off.',
+        detail: 'Every conveyance, requisition, and advance passes System, Admin, Account audit, and Head sign-off.',
       },
     ],
     ctaLabel: 'Request ABX ERP Demo',
@@ -171,8 +173,8 @@ const WORKSPACE_TABS: WorkspaceShowcaseTab[] = [
     title: 'Multi-Tenant SaaS Governance with RFC 6238 Authenticator 2FA',
     summary:
       'Manage white-label ISP tenants, approve bKash/Nagad storefront orders, and issue scoped User ID/Password credentials for your Vendor Accounts, Marketing, Installer, and Helpdesk staff—protected by TOTP 2FA.',
-    image: corporateB2bCommandImg,
-    imageAlt: 'Software vendor multi-tenant administration suite',
+    image: resellerPopDistributionImg,
+    imageAlt: 'Regional ISP core POP fiber patch distribution and MikroTik router rack',
     imageCaption: '4 Vendor Staff Roles · RFC 6238 TOTP 2FA · In-Demo License Checkout',
     metrics: [
       { label: 'Vendor Team Roles', value: '4 Scoped Roles' },
@@ -263,7 +265,7 @@ export const HomeWorkspaceAndRoiShowcase: React.FC<HomeWorkspaceAndRoiShowcasePr
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl space-y-2">
             <p className="text-xs font-medium text-amber-300">
-              Interactive Workspace Preview · {cleanSubdomain}.skilcoreoss.com
+              Interactive Workspace Preview · {cleanSubdomain}.alobd.com
             </p>
             <h2
               className="text-2xl sm:text-3xl font-bold tracking-tight text-white"

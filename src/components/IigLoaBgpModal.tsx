@@ -126,7 +126,7 @@ export const IigLoaBgpModal: React.FC<IigLoaBgpModalProps> = ({
       aria-modal="true"
       aria-label="Automated LOA and Multi-Vendor BGP Config Generator"
     >
-      <div className="theme-preserve-dark w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-2xl border border-amber-400/40 bg-[#0b1120] p-6 text-slate-100 shadow-2xl space-y-5 print:max-h-none print:border-none print:bg-white print:text-black">
+      <div className="iig-neu-modal w-full max-w-4xl max-h-[92vh] overflow-y-auto rounded-2xl border border-amber-400/40 bg-[#0b1120] p-6 text-slate-100 shadow-2xl space-y-5 print:max-h-none print:border-none print:bg-white print:text-black">
         {/* Header */}
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4 print:hidden">
           <div className="space-y-1">
@@ -245,7 +245,7 @@ export const IigLoaBgpModal: React.FC<IigLoaBgpModalProps> = ({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-800 pb-3 print:border-slate-300">
               <div>
                 <div className="text-xs font-bold uppercase tracking-wider text-amber-300 print:text-amber-700">
-                  {carrierEntity || 'SkilCore International Gateway Ltd.'}
+                  {carrierEntity || 'ALOBD Ltd (IIG Division)'}
                 </div>
                 <div className="text-[11px] font-mono text-slate-400 print:text-slate-600">
                   Authorized Carrier Cross-Connect Demarcation Letter · BTRC IIG License Compliant
@@ -284,7 +284,7 @@ export const IigLoaBgpModal: React.FC<IigLoaBgpModalProps> = ({
                 </button>
               ))}
             </div>
-            <pre className="overflow-x-auto rounded-xl border border-slate-800 bg-[#060912] p-4 font-mono text-xs leading-relaxed text-emerald-300">
+            <pre className="iig-keep-dark overflow-x-auto rounded-xl border border-slate-700 bg-[#0f172a] p-4 font-mono text-xs leading-relaxed text-emerald-300 shadow-inner">
               {bgpConfig}
             </pre>
           </div>

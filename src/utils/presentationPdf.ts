@@ -109,7 +109,7 @@ export function buildPresentationSlides(config: PresentationConfig): Presentatio
           ['24/7 NOC & Field Engr', '/noc & /engr', '22+ OLT Auto-Sync, Keyless Esri GIS Map, OTDR Faults, Offline Sync Queue'],
           ['MAC & Corporate B2B (x4)', '/marketing & /engr', 'Dedicated MAC Sales/Engr & Corporate Sales/Engr: Feasibility, VLAN/BGP & UAT'],
           ['Reseller & Call Center', '/reseller /callcenter', 'Prepaid Wallet Guard, White-Label PDF, Optical Lookup, Grace Unlock, Push Dispatch'],
-          ['ABX Biometric Staff ERP', '/staff-erp', 'ZKTeco/Hikvision ADMS Attendance, Mobile GPS & Serial CBAS (Admin->Accts->DGM)'],
+          ['ABX Biometric Staff ERP', '/staff-erp', 'ZKTeco/Hikvision ADMS Attendance, Mobile GPS & Serial CBAS (System->Admin->Account->Head)'],
           ['Home & Corporate Self-Care', '/client /corporate-client', 'Home Pay/Wi-Fi; Enterprise 99.95% SLA Telemetry & Mushak 6.3 VAT Auto-Email'],
         ],
       },
@@ -198,7 +198,7 @@ export function buildPresentationSlides(config: PresentationConfig): Presentatio
         { label: 'Retention Engine', value: 'Churn Radar', detail: 'Risk scoring + 1-click win-back' },
       ],
       bullets: [
-        'ABX Biometric & CBAS ERP (/staff-erp): ZKTeco/Hikvision ADMS check-in, Mobile GPS alerts, and System Admin->Accounts->DGM voucher lock.',
+        'ABX Biometric & CBAS ERP (/staff-erp): ZKTeco/Hikvision ADMS check-in, Mobile GPS alerts, and System->Admin->Account->Head voucher lock.',
         'Reseller Credit Limit Guard: real-time wallet headroom indicator with white-label PDF statements and overdraft protection.',
         'Head Ops Churn Risk Radar: flags subscribers with optical faults, repeat tickets, or recurring late payments.',
         'Office CCTV Archive, BDIX Movie/FTP Server link & TR-069 CPE Warranty RMA tracker unified inside one platform.',

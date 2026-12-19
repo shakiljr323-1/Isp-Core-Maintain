@@ -250,7 +250,7 @@ export function createDefaultConnectors(): IigCmsConnectorConfigRecord {
     lookingGlassProxyUrl: '',
     peeringDbLiveEnabled: true,
     autoEmailEnabled: true,
-    nocNotifyEmail: 'noc@skilcoreoss.com',
+    nocNotifyEmail: 'noc@alobd.com',
     updatedAt: new Date().toISOString(),
     updatedBy: 'SYSTEM-SEED',
   };

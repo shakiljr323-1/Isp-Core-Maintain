@@ -867,7 +867,7 @@ export const PortalSecretsVaultPanel: React.FC<PortalSecretsVaultPanelProps> = (
                       type="text"
                       value={demoFromEmail}
                       onChange={(e) => setDemoFromEmail(e.target.value)}
-                      placeholder="FiberCore OS <demo@yourdomain.com>"
+                      placeholder="ALOBD Ltd Portal <demo@yourdomain.com>"
                       className="w-full rounded-lg border border-slate-700 bg-[#060912] px-3 py-2 font-mono text-xs text-slate-100 placeholder:text-slate-600"
                     />
                   </div>

@@ -11,10 +11,10 @@ export interface DeploymentGuideConfig {
 }
 
 export function downloadCompleteSetupGuidePdf(config: DeploymentGuideConfig = {}): string {
-  const company = (config.companyName || 'SkilCoreOSS / FiberCore').trim();
-  const domain = (config.portalDomain || 'skilcoreoss.com').trim().replace(/^https?:\/\//, '');
-  const hotline = (config.supportHotline || '+880 1700-000000').trim();
-  const email = (config.supportEmail || 'noc@skilcoreoss.com').trim();
+  const company = (config.companyName || 'ALOBD Ltd').trim();
+  const domain = (config.portalDomain || 'portal.alobd.com').trim().replace(/^https?:\/\//, '');
+  const hotline = (config.supportHotline || '16715 / 09699 666 999').trim();
+  const email = (config.supportEmail || 'noc@alobd.com').trim();
   const dateStr = config.generatedDate || new Date().toISOString().slice(0, 10);
 
   // A4 Portrait Technical Handbook (210 x 297 mm)
@@ -185,7 +185,7 @@ export function downloadCompleteSetupGuidePdf(config: DeploymentGuideConfig = {}
       ['Field Engineer / Splicer', '/engr', 'POP-Locked Jobs, Offline Sync Queue, Splitter Calculator, Optical Power & Stock Deduct'],
       ['MAC & Corporate B2B (x4)', '/marketing & /engr', 'MAC Marketing, MAC Engineer, Corporate Marketing, Corporate Engineer (Feasibility -> UAT -> BGP)'],
       ['Reseller / Call Center', '/reseller /callcenter', 'Prepaid Wallet + Credit Freeze; Caller Optical Lookup, 24h/48h Grace Unlock, Push Dispatch'],
-      ['ABX Staff Biometric ERP', '/staff-erp', 'ZKTeco/Hikvision ADMS Attendance, Mobile GPS, HR Payroll, Serial CBAS (Admin->Accounts->DGM)'],
+      ['ABX Staff Biometric ERP', '/staff-erp', 'ZKTeco/Hikvision ADMS Attendance, Mobile GPS, HR Payroll, Serial CBAS (System->Admin->Account->Head)'],
       ['Client & Corporate Self-Care', '/client /corporate-client', 'Home Subscriber Pay/Wi-Fi; Corporate DIA SLA Uptime, Bandwidth & Bilingual Mushak 6.3 PDF'],
     ],
     theme: 'grid',
@@ -248,13 +248,13 @@ export function downloadCompleteSetupGuidePdf(config: DeploymentGuideConfig = {}
     'sudo apt install -y nodejs nginx certbot python3-certbot-nginx ufw',
     'sudo npm install -g pm2',
     '',
-    '# 2. Upload or clone your project folder into /var/www/skilcore-oss',
-    'cd /var/www/skilcore-oss',
+    '# 2. Upload or clone your project folder into /var/www/alobd-portal',
+    'cd /var/www/alobd-portal',
     'npm install --include=dev',
     'npm run build          # Compiles the production React bundle into /dist',
     '',
     '# 3. Start backend & built frontend on Port 3000 with PM2 auto-restart',
-    'NODE_ENV=production PORT=3000 pm2 start "npx tsx server.ts" --name skilcore-oss',
+    'NODE_ENV=production PORT=3000 pm2 start "npx tsx server.ts" --name alobd-portal',
     'pm2 save && pm2 startup',
   ]);
 
@@ -329,9 +329,9 @@ export function downloadCompleteSetupGuidePdf(config: DeploymentGuideConfig = {}
   });
 
   y = (doc as unknown as { lastAutoTable: { finalY: number } }).lastAutoTable.finalY + 7;
-  y = drawSectionHeading(y, '2.2', 'Nginx Reverse Proxy + SSL Configuration (/etc/nginx/sites-available/skilcore)');
+  y = drawSectionHeading(y, '2.2', 'Nginx Reverse Proxy + SSL Configuration (/etc/nginx/sites-available/alobd)');
 
-  y = drawCodeBlock(y, 'NGINX CONFIGURATION (COPY & SAVE AS /etc/nginx/sites-available/skilcore)', [
+  y = drawCodeBlock(y, 'NGINX CONFIGURATION (COPY & SAVE AS /etc/nginx/sites-available/alobd)', [
     'server {',
     '    listen 80;',
     `    server_name ${domain} *.${domain} portal.clientisp.com;`,
@@ -351,7 +351,7 @@ export function downloadCompleteSetupGuidePdf(config: DeploymentGuideConfig = {}
     '}',
     '',
     '# Enable site & install free Auto-Renewing HTTPS SSL:',
-    'sudo ln -s /etc/nginx/sites-available/skilcore /etc/nginx/sites-enabled/',
+    'sudo ln -s /etc/nginx/sites-available/alobd /etc/nginx/sites-enabled/',
     'sudo nginx -t && sudo systemctl reload nginx',
     `sudo certbot --nginx -d ${domain} -d www.${domain}`,
   ]);
@@ -397,7 +397,7 @@ export function downloadCompleteSetupGuidePdf(config: DeploymentGuideConfig = {}
   y = drawCodeBlock(y, 'WINBOX -> NEW TERMINAL (SAFE IDEMPOTENT SETUP)', [
     '# A. Create scoped API permission group & automation user',
     '/user group add name=oss-api policy=read,write,api,test,sensitive,!ftp,!reboot',
-    '/user add name=oss_sync group=oss-api password="CHANGE_STRONG_API_PASS" comment="SkilCoreOSS API"',
+    '/user add name=oss_sync group=oss-api password="CHANGE_STRONG_API_PASS" comment="ALOBD Ltd API"',
     '',
     '# B. Enable RouterOS API & restrict exclusively to your VPS / WireGuard IP',
     '/ip service set api disabled=no port=8728 address=YOUR_VPS_PUBLIC_IP/32',
@@ -591,7 +591,7 @@ export function downloadCompleteSetupGuidePdf(config: DeploymentGuideConfig = {}
   drawCallout(
     y,
     'Zero-Leakage Cash & Holiday-Protected Billing',
-    'In /head -> Billing Scheduler: enable Friday & Govt Holiday Auto-Cutoff Skip, schedule T-3 / T-1 / Due-Day SMS/Push reminders, and print custom 80mm/58mm POS slips. In /staff-erp: every CBAS cash voucher or conveyance bill passes a strict serial chain: System Admin -> Accounts -> DGM Final Sign-Off.',
+    'In /head -> Billing Scheduler: enable Friday & Govt Holiday Auto-Cutoff Skip, schedule T-3 / T-1 / Due-Day SMS/Push reminders, and print custom 80mm/58mm POS slips. In /staff-erp: every CBAS cash voucher or conveyance bill passes a strict serial chain: System -> Admin -> Account -> Head Final Sign-Off.',
     'amber'
   );
 
@@ -633,7 +633,7 @@ export function downloadCompleteSetupGuidePdf(config: DeploymentGuideConfig = {}
     margin: { left: M, right: M },
     head: [['Time', 'What to Show Live', 'Client Impact / Closing Hook']],
     body: [
-      ['00–03 Min', 'Homepage Subdomain Previewer & ROI Calculator', 'Type client ISP name -> show live https://theirisp.skilcoreoss.com & Taka saved/mo'],
+      ['00–03 Min', 'Homepage Subdomain Previewer & ROI Calculator', 'Type client ISP name -> show live https://theirisp.alobd.com & Taka saved/mo'],
       ['03–06 Min', '/head POP Matrix, Billing Cron & POS Thermal Slip', 'Show Friday/Eid cutoff protection, bKash auto-sync & 80mm receipt with their logo'],
       ['06–09 Min', '/noc 22+ Brand OLT EMS + Keyless Esri GIS Fiber Map', 'Run 1-Click Auto-Sync ONU labels & trace optical path from OLT -> Splitter -> ONU'],
       ['09–12 Min', '/system Idempotent MikroTik Script & MAC/Corp Hub', 'Prove zero active PPPoE drops + show how dedicated MAC/Corporate B2B teams work'],
@@ -659,7 +659,7 @@ export function downloadCompleteSetupGuidePdf(config: DeploymentGuideConfig = {}
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '')
     .slice(0, 32);
-  const fileName = `${safeSlug || 'skilcore-oss'}-hosting-domain-mikrotik-guide-${dateStr}.pdf`;
+  const fileName = `${safeSlug || 'alobd-ltd'}-hosting-domain-mikrotik-guide-${dateStr}.pdf`;
   doc.save(fileName);
   return fileName;
 }

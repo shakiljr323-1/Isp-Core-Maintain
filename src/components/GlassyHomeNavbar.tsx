@@ -42,6 +42,8 @@ interface GlassyHomeNavbarProps {
   onOpenPortalLogin: () => void;
   onOpenPublicStatus: () => void;
   locale?: PublicLocale;
+  onSelectSection?: (sectionId: string) => void;
+  activeNavOverride?: HomeNavId | null;
 }
 
 export const GlassyHomeNavbar: React.FC<GlassyHomeNavbarProps> = ({
@@ -49,6 +51,8 @@ export const GlassyHomeNavbar: React.FC<GlassyHomeNavbarProps> = ({
   onOpenPortalLogin,
   onOpenPublicStatus,
   locale = 'en',
+  onSelectSection,
+  activeNavOverride = null,
 }) => {
   const t = PUBLIC_I18N[locale];
   const { theme } = useTheme();
@@ -57,8 +61,8 @@ export const GlassyHomeNavbar: React.FC<GlassyHomeNavbarProps> = ({
   const [hoveredId, setHoveredId] = useState<HomeNavId | null>(null);
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
-  const visualActiveId: HomeNavId = hoveredId ?? activeId;
-  const activeItem = HOME_NAV_ITEMS.find((item) => item.id === activeId) ?? HOME_NAV_ITEMS[0];
+  const visualActiveId: HomeNavId = hoveredId ?? activeNavOverride ?? activeId;
+  const activeItem = HOME_NAV_ITEMS.find((item) => item.id === (activeNavOverride ?? activeId)) ?? HOME_NAV_ITEMS[0];
 
   useEffect(() => {
     let rafId = 0;
@@ -108,6 +112,10 @@ export const GlassyHomeNavbar: React.FC<GlassyHomeNavbarProps> = ({
     setMobileMenuOpen(false);
     if (item.id === 'home') {
       window.scrollTo({ top: 0, behavior: 'smooth' });
+      return;
+    }
+    if (onSelectSection) {
+      onSelectSection(item.sectionId);
       return;
     }
     const target = document.getElementById(item.sectionId);

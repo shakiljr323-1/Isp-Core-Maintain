@@ -357,7 +357,7 @@ export const ExecutivePnlAnalyticsModule: React.FC<ExecutivePnlAnalyticsModulePr
   companyName,
   onNotify,
 }) => {
-  const brandName = companyName || ispProfile?.companyName || 'Alo Communications';
+  const brandName = companyName || ispProfile?.companyName || 'ALOBD Ltd';
   const [state, setState] = useState<ExecutivePersistedState>(() => loadState());
   const [activeTab, setActiveTab] = useState<ExecutiveTab>('pnl');
   const [snapshot, setSnapshot] = useState<LiveCarrierSnapshot>(() => readLiveCarrierSnapshot());

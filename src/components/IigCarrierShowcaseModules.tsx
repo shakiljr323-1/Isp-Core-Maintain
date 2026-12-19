@@ -314,19 +314,19 @@ const NOC_ESCALATION_TIERS = [
     level: 'Tier 01 · Primary NOC Desk',
     window: 'Immediate (< 5 mins response)',
     scope: 'BGP Flap Checks, Optical RX/TX Monitoring & Ticket Dispatch',
-    contact: '+880 1700-009901 · noc@skilcoreoss.com',
+    contact: '+880 1700-009901 · noc@alobd.com',
   },
   {
     level: 'Tier 02 · Core BGP & DWDM Lead',
     window: 'Escalation after 30 mins',
     scope: 'AS-Path Re-Routing, RPKI Validation, SMW-4/5 & ITC Failover',
-    contact: '+880 1700-009911 · bgp-lead@skilcoreoss.com',
+    contact: '+880 1700-009911 · bgp-lead@alobd.com',
   },
   {
     level: 'Tier 03 · Head of NOC & CTO',
     window: 'Escalation after 2 hrs',
     scope: 'Major Subsea Cut Executive Bridge, SLA Credit & RFO Sign-Off',
-    contact: '+880 1700-009900 · cto-desk@skilcoreoss.com',
+    contact: '+880 1700-009900 · cto-desk@alobd.com',
   },
 ] as const;
 

@@ -2042,7 +2042,7 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
             type="button"
             onClick={() => {
               const kml = buildNetworkKml({ olts, splitters, subscribers, fieldAssets, backboneRoutes });
-              downloadTextFile('FiberCore_FTTx_GIS.kml', kml, 'application/vnd.google-earth.kml+xml');
+              downloadTextFile('ALOBD_FTTx_GIS.kml', kml, 'application/vnd.google-earth.kml+xml');
             }}
             className="inline-flex items-center gap-1 rounded-lg border border-slate-700 bg-slate-800/70 px-2.5 py-1.5 text-[11px] font-semibold text-amber-200 hover:border-amber-400/50 whitespace-nowrap cursor-pointer"
           >

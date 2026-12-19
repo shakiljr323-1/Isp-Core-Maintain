@@ -50,7 +50,7 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
   const [mrtg24h, setMrtg24h] = useState<CorporateClientMrtgPoint[]>([]);
   const [tickets, setTickets] = useState<CorporateClientTicketView[]>([]);
   const [ispBrand, setIspBrand] = useState({
-    companyName: 'FiberCore Enterprise ISP',
+    companyName: 'ALOBD Ltd',
     supportPhone: '+880 1700-009900',
     binNumber: '000918273-0102',
   });
@@ -182,16 +182,16 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
   // LOGIN SCREEN
   if (!token || !account) {
     return (
-      <div className="min-h-screen bg-[#060912] text-slate-100 flex flex-col">
-        <header className="theme-black-topbar border-b border-slate-800/80 bg-[#080d19] px-4 py-4 sm:px-6">
+      <div className="iig-glass-white-3d min-h-screen text-slate-900 flex flex-col">
+        <header className="iig-neu-topbar px-4 py-4 sm:px-6">
           <div className="mx-auto flex max-w-6xl items-center justify-between gap-4">
             <div className="flex items-center gap-3">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-cyan-500/30 bg-cyan-500/10 text-cyan-300">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl border border-sky-500/30 bg-sky-500/10 text-sky-600">
                 <Building2 className="h-5 w-5" />
               </div>
               <div>
-                <div className="text-sm font-bold text-white">Corporate / B2B Client Portal</div>
-                <div className="font-mono text-[11px] text-slate-400">
+                <div className="text-sm font-bold text-slate-900">Corporate / B2B Client Portal</div>
+                <div className="font-mono text-[11px] text-slate-500">
                   Dedicated DIA · Dual-Path BGP · MRTG &amp; Mushak 6.3 VAT
                 </div>
               </div>
@@ -199,7 +199,7 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
             <button
               type="button"
               onClick={onBackHome}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 bg-[#0c111e] px-3.5 py-2 text-xs font-semibold text-slate-200 hover:border-amber-400/50 transition"
+              className="iig-neu-btn inline-flex items-center gap-1.5 rounded-xl px-3.5 py-2 text-xs font-semibold text-slate-700"
             >
               <ArrowLeft className="h-3.5 w-3.5" />
               <span>Back to Home</span>
@@ -221,8 +221,8 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
               </div>
 
               {demoOptions.length > 0 && (
-                <div className="rounded-2xl border border-slate-800 bg-[#0c111e] p-5 space-y-3">
-                  <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                <div className="iig-neu-card rounded-2xl border p-5 space-y-3">
+                  <div className="text-xs font-bold uppercase tracking-wider text-amber-700">
                     Evaluation Demo Circuits (1-Click Fill)
                   </div>
                   <div className="space-y-2">
@@ -234,7 +234,7 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
                           setCircuitId(opt.circuitId);
                           if (opt.demoPin) setAccessPin(opt.demoPin);
                         }}
-                        className="flex w-full items-center justify-between gap-3 rounded-xl border border-slate-800 bg-[#070b14] px-3.5 py-2.5 text-left hover:border-cyan-500/50 transition"
+                        className="iig-neu-tile flex w-full items-center justify-between gap-3 rounded-xl border px-3.5 py-2.5 text-left transition"
                       >
                         <div className="min-w-0">
                           <div className="text-xs font-bold text-white truncate">{opt.companyName}</div>
@@ -255,11 +255,11 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
             <div className="lg:col-span-6">
               <form
                 onSubmit={handleLogin}
-                className="rounded-2xl border border-slate-800 bg-[#0c111e] p-6 sm:p-7 space-y-5"
+                className="iig-neu-card rounded-2xl border p-6 sm:p-7 space-y-5"
               >
-                <div className="flex items-center gap-2.5 border-b border-slate-800 pb-4">
-                  <Lock className="h-4 w-4 text-cyan-400" />
-                  <h2 className="text-base font-bold text-white">Corporate Circuit Sign In</h2>
+                <div className="flex items-center gap-2.5 border-b border-slate-200/80 pb-4">
+                  <Lock className="h-4 w-4 text-sky-600" />
+                  <h2 className="text-base font-bold text-slate-900">Corporate Circuit Sign In</h2>
                 </div>
 
                 {loginError && (
@@ -300,7 +300,7 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
                 <button
                   type="submit"
                   disabled={loginBusy}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-cyan-500 px-5 py-3 text-xs font-bold text-slate-950 hover:bg-cyan-400 transition disabled:opacity-50"
+                  className="iig-neu-btn-primary inline-flex w-full items-center justify-center gap-2 rounded-xl px-5 py-3 text-xs font-bold transition disabled:opacity-50"
                 >
                   <ShieldCheck className="h-4 w-4" />
                   <span>{loginBusy ? 'Verifying Circuit...' : 'Open Corporate B2B Dashboard'}</span>
@@ -342,16 +342,16 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
   const p95Y = toY(account.p95Mbps);
 
   return (
-    <div className="min-h-screen bg-[#060912] text-slate-100 pb-14">
-      <header className="theme-black-topbar sticky top-0 z-30 border-b border-slate-800/90 bg-[#080d19]/95 backdrop-blur px-4 py-3.5 sm:px-6">
+    <div className="iig-glass-white-3d min-h-screen text-slate-900 pb-14">
+      <header className="iig-neu-topbar sticky top-0 z-30 px-4 py-3.5 sm:px-6">
         <div className="mx-auto flex max-w-7xl flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-cyan-500/35 bg-cyan-500/10 text-cyan-300">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl border border-sky-500/35 bg-sky-500/10 text-sky-600">
               <Building2 className="h-5 w-5" />
             </div>
             <div className="min-w-0">
-              <div className="truncate text-sm font-bold text-white">{account.companyName}</div>
-              <div className="font-mono text-[11px] text-cyan-300">
+              <div className="truncate text-sm font-bold text-slate-900">{account.companyName}</div>
+              <div className="font-mono text-[11px] text-sky-700">
                 {account.circuitId} · {account.serviceType} · VLAN {account.vlanId} · {account.publicIpBlock}
               </div>
             </div>
@@ -361,7 +361,7 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
             <button
               type="button"
               onClick={onBackHome}
-              className="rounded-lg border border-slate-700 bg-[#0c111e] px-3 py-1.5 text-xs font-semibold text-slate-300 hover:text-white"
+              className="iig-neu-btn rounded-xl px-3 py-1.5 text-xs font-semibold text-slate-700"
             >
               Home
             </button>
@@ -371,7 +371,7 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
                 setToken('');
                 setAccount(null);
               }}
-              className="inline-flex items-center gap-1.5 rounded-lg border border-rose-500/35 bg-rose-950/30 px-3 py-1.5 text-xs font-semibold text-rose-200 hover:bg-rose-950/60"
+              className="inline-flex items-center gap-1.5 rounded-xl border border-rose-500/35 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span>Sign Out</span>
@@ -395,50 +395,50 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
 
         {/* Top 4-Column SLA & Bandwidth KPI Strip */}
         <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <div className="rounded-2xl border border-slate-800 bg-[#0c111e] p-5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="iig-neu-tile rounded-2xl border p-5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               Committed / Burstable
             </div>
-            <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-white">
-              {account.committedMbps} / {account.burstableMbps} <span className="text-xs text-slate-400">Mbps</span>
+            <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-slate-900">
+              {account.committedMbps} / {account.burstableMbps} <span className="text-xs text-slate-500">Mbps</span>
             </div>
-            <div className="mt-1 font-mono text-[11px] text-cyan-300">
+            <div className="mt-1 font-mono text-[11px] text-sky-700">
               95th Percentile: {account.p95Mbps} Mbps
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-800 bg-[#0c111e] p-5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="iig-neu-tile rounded-2xl border p-5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               Verified SLA Uptime
             </div>
-            <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-emerald-400">
+            <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-emerald-700">
               {account.currentUptimePct}%
             </div>
-            <div className="mt-1 font-mono text-[11px] text-slate-400">
+            <div className="mt-1 font-mono text-[11px] text-slate-500">
               Contract SLA Target: {account.slaTargetPct}%
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-800 bg-[#0c111e] p-5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="iig-neu-tile rounded-2xl border p-5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               Core Latency / Loss
             </div>
-            <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-white">
+            <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-slate-900">
               {account.avgLatencyMs} ms
             </div>
-            <div className="mt-1 font-mono text-[11px] text-emerald-300">
+            <div className="mt-1 font-mono text-[11px] text-emerald-700">
               Packet Loss: {account.packetLossPct}% · {account.asnNumber}
             </div>
           </div>
 
-          <div className="rounded-2xl border border-slate-800 bg-[#0c111e] p-5">
-            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+          <div className="iig-neu-tile rounded-2xl border p-5">
+            <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
               Monthly MRC (Excl. VAT)
             </div>
-            <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-amber-300">
+            <div className="mt-1.5 font-mono text-2xl font-bold tabular-nums text-amber-700">
               {formatBdt(account.monthlyMrcBdt)}
             </div>
-            <div className="mt-1 font-mono text-[11px] text-slate-400">
+            <div className="mt-1 font-mono text-[11px] text-slate-500">
               Client BIN: {account.binNumber}
             </div>
           </div>
@@ -446,21 +446,21 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
 
         {/* Live 24-Hour MRTG Bandwidth Graph + Dual-Path Routing Info */}
         <div className="grid gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-8 rounded-2xl border border-slate-800 bg-[#0c111e] p-6 space-y-4">
+          <div className="iig-neu-card lg:col-span-8 rounded-2xl border p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div>
-                <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-                  <Activity className="h-4 w-4 text-cyan-400" />
+                <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                  <Activity className="h-4 w-4 text-sky-600" />
                   <span>24-Hour Live MRTG Throughput Graph</span>
                 </h2>
                 <p className="text-xs text-slate-400">
                   Inbound vs Outbound Mbps plotted against Committed CIR ({account.committedMbps} Mbps) &amp; 95th Percentile ({account.p95Mbps} Mbps).
                 </p>
               </div>
-              <div className="flex items-center gap-4 font-mono text-[11px]">
-                <span className="text-cyan-300">— Inbound</span>
-                <span className="text-emerald-400">— Outbound</span>
-                <span className="text-amber-300">--- CIR / P95</span>
+              <div className="flex items-center gap-4 font-mono text-[11px] font-semibold">
+                <span className="text-sky-700">— Inbound</span>
+                <span className="text-emerald-700">— Outbound</span>
+                <span className="text-amber-700">--- CIR / P95</span>
               </div>
             </div>
 
@@ -476,8 +476,8 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
                   const val = Math.round(maxChartMbps * frac);
                   return (
                     <g key={frac}>
-                      <line x1={padL} y1={y} x2={chartW - padR} y2={y} stroke="#1e293b" strokeWidth="1" />
-                      <text x={padL - 6} y={y + 3} textAnchor="end" fontSize="9" fill="#64748b">
+                      <line x1={padL} y1={y} x2={chartW - padR} y2={y} stroke="#cbd5e1" strokeWidth="1" />
+                      <text x={padL - 6} y={y + 3} textAnchor="end" fontSize="9" fill="#475569">
                         {val}
                       </text>
                     </g>
@@ -489,9 +489,9 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
                   y1={cirY}
                   x2={chartW - padR}
                   y2={cirY}
-                  stroke="#f59e0b"
+                  stroke="#d97706"
                   strokeDasharray="5 4"
-                  strokeWidth="1.2"
+                  strokeWidth="1.4"
                 />
                 {/* 95th percentile line */}
                 <line
@@ -499,12 +499,12 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
                   y1={p95Y}
                   x2={chartW - padR}
                   y2={p95Y}
-                  stroke="#a855f7"
+                  stroke="#7c3aed"
                   strokeDasharray="3 3"
-                  strokeWidth="1"
+                  strokeWidth="1.2"
                 />
-                <path d={inboundPath} fill="none" stroke="#22d3ee" strokeWidth="2.2" />
-                <path d={outboundPath} fill="none" stroke="#34d399" strokeWidth="1.8" />
+                <path d={inboundPath} fill="none" stroke="#0284c7" strokeWidth="2.4" />
+                <path d={outboundPath} fill="none" stroke="#059669" strokeWidth="2" />
                 {mrtg24h.map((pt, i) =>
                   i % 4 === 0 ? (
                     <text
@@ -513,7 +513,7 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
                       y={chartH - 6}
                       textAnchor="middle"
                       fontSize="9"
-                      fill="#64748b"
+                      fill="#475569"
                     >
                       {pt.hourLabel}
                     </text>
@@ -523,37 +523,37 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
             </div>
           </div>
 
-          <div className="lg:col-span-4 rounded-2xl border border-slate-800 bg-[#0c111e] p-6 space-y-4">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-              <Network className="h-4 w-4 text-emerald-400" />
+          <div className="iig-neu-card lg:col-span-4 rounded-2xl border p-6 space-y-4">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <Network className="h-4 w-4 text-emerald-600" />
               <span>Dual-Path Circuit &amp; BGP Topology</span>
             </h2>
             <div className="space-y-3 text-xs">
-              <div className="rounded-xl border border-slate-800 bg-[#070b14] p-3.5">
-                <div className="text-[11px] text-slate-400">Primary Active Path</div>
-                <div className="mt-0.5 font-semibold text-emerald-300">{account.primaryPop}</div>
+              <div className="iig-neu-inset rounded-xl p-3.5">
+                <div className="text-[11px] text-slate-500">Primary Active Path</div>
+                <div className="mt-0.5 font-semibold text-emerald-700">{account.primaryPop}</div>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-[#070b14] p-3.5">
-                <div className="text-[11px] text-slate-400">Redundant Failover Path</div>
-                <div className="mt-0.5 font-semibold text-cyan-300">{account.backupPop}</div>
+              <div className="iig-neu-inset rounded-xl p-3.5">
+                <div className="text-[11px] text-slate-500">Redundant Failover Path</div>
+                <div className="mt-0.5 font-semibold text-sky-700">{account.backupPop}</div>
               </div>
-              <div className="rounded-xl border border-slate-800 bg-[#070b14] p-3.5 space-y-1 font-mono text-[11px]">
+              <div className="iig-neu-inset rounded-xl p-3.5 space-y-1 font-mono text-[11px]">
                 <div className="flex justify-between">
-                  <span className="text-slate-400">Public IPv4 Block</span>
-                  <span className="text-white">{account.publicIpBlock}</span>
+                  <span className="text-slate-500">Public IPv4 Block</span>
+                  <span className="text-slate-900 font-semibold">{account.publicIpBlock}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-400">VLAN Tag</span>
-                  <span className="text-white">{account.vlanId}</span>
+                  <span className="text-slate-500">VLAN Tag</span>
+                  <span className="text-slate-900 font-semibold">{account.vlanId}</span>
                 </div>
                 <div className="flex justify-between">
-                  <span className="text-slate-400">BGP ASN</span>
-                  <span className="text-amber-300">{account.asnNumber}</span>
+                  <span className="text-slate-500">BGP ASN</span>
+                  <span className="text-amber-700 font-semibold">{account.asnNumber}</span>
                 </div>
               </div>
-              <div className="text-[11px] text-slate-400">
+              <div className="text-[11px] text-slate-500">
                 24/7 Corporate NOC Escalation:{' '}
-                <span className="font-mono font-semibold text-white">{ispBrand.supportPhone}</span>
+                <span className="font-mono font-semibold text-slate-900">{ispBrand.supportPhone}</span>
               </div>
             </div>
           </div>
@@ -561,10 +561,10 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
 
         {/* Mushak 6.3 VAT Invoices + Dedicated Priority SLA Ticket Desk */}
         <div className="grid gap-6 lg:grid-cols-12">
-          <div className="lg:col-span-7 rounded-2xl border border-slate-800 bg-[#0c111e] p-6 space-y-4">
+          <div className="iig-neu-card lg:col-span-7 rounded-2xl border p-6 space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-                <FileText className="h-4 w-4 text-amber-400" />
+              <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+                <FileText className="h-4 w-4 text-amber-600" />
                 <span>
                   {invoiceLang === 'bn'
                     ? 'মূসক ৬.৩ কর্পোরেট ভ্যাট চালানপত্র (Mushak 6.3)'
@@ -654,9 +654,9 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
             </div>
           </div>
 
-          <div className="lg:col-span-5 rounded-2xl border border-slate-800 bg-[#0c111e] p-6 space-y-4">
-            <h2 className="flex items-center gap-2 text-sm font-bold text-white">
-              <Ticket className="h-4 w-4 text-cyan-400" />
+          <div className="iig-neu-card lg:col-span-5 rounded-2xl border p-6 space-y-4">
+            <h2 className="flex items-center gap-2 text-sm font-bold text-slate-900">
+              <Ticket className="h-4 w-4 text-sky-600" />
               <span>Enterprise L2 NOC Priority Ticket</span>
             </h2>
             <form onSubmit={handleCreateTicket} className="space-y-3">
@@ -698,27 +698,27 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
               <button
                 type="submit"
                 disabled={ticketBusy}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-cyan-500 px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-cyan-400 transition disabled:opacity-50"
+                className="iig-neu-btn-primary inline-flex w-full items-center justify-center gap-1.5 rounded-xl px-4 py-2.5 text-xs font-bold transition disabled:opacity-50"
               >
                 <Send className="h-3.5 w-3.5" />
                 <span>{ticketBusy ? 'Submitting...' : 'Log Priority SLA Ticket'}</span>
               </button>
             </form>
 
-            <div className="space-y-2 border-t border-slate-800 pt-3">
+            <div className="space-y-2 border-t border-slate-200/80 pt-3">
               {tickets.map((t) => (
                 <div
                   key={t.id}
-                  className="rounded-xl border border-slate-800 bg-[#070b14] p-3 space-y-1 text-xs"
+                  className="iig-neu-inset rounded-xl p-3 space-y-1 text-xs"
                 >
                   <div className="flex items-center justify-between gap-2 font-mono text-[11px]">
-                    <span className="font-bold text-cyan-300">{t.ticketNo}</span>
-                    <span className={t.status === 'Resolved' ? 'text-emerald-400' : 'text-amber-300'}>
+                    <span className="font-bold text-sky-700">{t.ticketNo}</span>
+                    <span className={t.status === 'Resolved' ? 'text-emerald-700 font-semibold' : 'text-amber-700 font-semibold'}>
                       {t.status} · {t.priority}
                     </span>
                   </div>
-                  <div className="font-semibold text-white">{t.subject}</div>
-                  <div className="text-[11px] text-slate-400">{t.nocNote}</div>
+                  <div className="font-semibold text-slate-900">{t.subject}</div>
+                  <div className="text-[11px] text-slate-500">{t.nocNote}</div>
                 </div>
               ))}
             </div>
@@ -736,17 +736,17 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
           onClick={() => setPreviewInvoice(null)}
         >
           <div
-            className="w-full max-w-2xl rounded-2xl border border-slate-700 bg-white text-slate-900 shadow-2xl overflow-hidden"
+            className="iig-neu-modal w-full max-w-2xl rounded-2xl border border-slate-200/80 bg-white text-slate-900 shadow-2xl overflow-hidden"
             onClick={(e) => e.stopPropagation()}
           >
-            <div className="flex items-center justify-between bg-[#0a0f1d] px-6 py-4 text-white print:hidden">
+            <div className="flex items-center justify-between border-b border-slate-200/80 bg-slate-50/90 px-6 py-4 text-slate-900 print:hidden">
               <div>
-                <div className="text-sm font-bold">
+                <div className="text-sm font-bold text-slate-900">
                   {invoiceLang === 'bn'
                     ? 'মূসক ৬.৩ কর চালানপত্র (বাংলা ও ইংরেজি)'
                     : 'Bilingual Mushak 6.3 VAT Invoice (BN / EN)'}
                 </div>
-                <div className="font-mono text-[11px] text-amber-300">
+                <div className="font-mono text-[11px] text-amber-700 font-semibold">
                   {previewInvoice.invoiceNo} · {previewInvoice.mushakNo}
                 </div>
               </div>
@@ -754,14 +754,14 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
                 <button
                   type="button"
                   onClick={() => setInvoiceLang((p) => (p === 'en' ? 'bn' : 'en'))}
-                  className="rounded-lg border border-slate-700 px-2.5 py-1.5 text-xs font-semibold text-cyan-300 hover:bg-slate-800"
+                  className="iig-neu-btn rounded-xl px-2.5 py-1.5 text-xs font-semibold text-sky-700"
                 >
                   {invoiceLang === 'bn' ? 'EN Label' : 'বাংলা'}
                 </button>
                 <button
                   type="button"
                   onClick={() => window.print()}
-                  className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-500 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-cyan-400"
+                  className="iig-neu-btn-primary inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold"
                 >
                   <Printer className="h-3.5 w-3.5" />
                   <span>{invoiceLang === 'bn' ? 'প্রিন্ট / PDF' : 'Print / Save PDF'}</span>
@@ -770,7 +770,7 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
                   type="button"
                   onClick={() => setPreviewInvoice(null)}
                   aria-label="Close invoice preview"
-                  className="rounded-lg p-1.5 text-slate-400 hover:bg-slate-800 hover:text-white"
+                  className="rounded-xl p-1.5 text-slate-500 hover:bg-slate-200/70 hover:text-slate-900"
                 >
                   <X className="h-4 w-4" />
                 </button>
@@ -816,7 +816,7 @@ export const CorporateClientSelfPortal: React.FC<CorporateClientSelfPortalProps>
 
               <table className="w-full border-collapse border border-slate-300 text-left">
                 <thead>
-                  <tr className="bg-slate-900 text-white text-[11px]">
+                  <tr className="bg-slate-100 text-slate-900 text-[11px]">
                     <th className="border border-slate-300 px-3 py-2">
                       সেবার বিবরণ / Service Description
                     </th>

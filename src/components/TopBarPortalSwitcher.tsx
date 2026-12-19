@@ -58,6 +58,7 @@ interface TopBarPortalSwitcherProps {
 const SWITCH_ROLES: { role: PortalRole; label: string; route: string }[] = [
   { role: 'system', label: 'Head Ops', route: '/head' },
   { role: 'admin', label: 'System Engr', route: '/system-engr' },
+  { role: 'accounts', label: 'Accounts', route: '/accounts' },
   { role: 'noc', label: 'NOC', route: '/noc' },
   { role: 'engineer', label: 'Engineer', route: '/engineer' },
   { role: 'callcenter', label: 'Call Center', route: '/call-center' },

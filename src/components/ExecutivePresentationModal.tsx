@@ -64,7 +64,7 @@ export const ExecutivePresentationModal: React.FC<ExecutivePresentationModalProp
 
   const config = useMemo<PresentationConfig>(
     () => ({
-      companyName: companyName.trim() || defaultCompanyName || 'Alo Communications Limited',
+      companyName: companyName.trim() || defaultCompanyName || 'ALOBD Ltd',
       tagline: tagline.trim() || 'Unified National ISP & FTTx Management Platform',
       presenterName: presenterName.trim() || 'Head of Operations',
       audienceName: audienceName.trim() || 'Management & Partners',

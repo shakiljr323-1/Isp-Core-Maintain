@@ -52,6 +52,7 @@ import { SoftGoldSplitCard } from './SoftGoldSplitCard';
 import { IigCmsManagerPanel } from './IigCmsManagerPanel';
 import { MasterOwnerIigControlPanel } from './MasterOwnerIigControlPanel';
 import { EdgeCacheAndSecurityPanel } from './EdgeCacheAndSecurityPanel';
+import { MasterOwnerSecurityGovernanceHub } from './MasterOwnerSecurityGovernanceHub';
 import { MultinationalEnterprisePanel } from './MultinationalEnterprisePanel';
 import {
   MasterOwnerTeamAccessManager,
@@ -98,6 +99,7 @@ type OwnerTab =
   | 'growth-control'
   | 'iig-control'
   | 'edge-shield'
+  | 'security-governance'
   | 'secrets-vault'
   | 'tutorial';
 
@@ -120,6 +122,7 @@ const ALLOWED_TABS_BY_ROLE: Record<VendorTeamRole, OwnerTab[]> = {
     'growth-control',
     'iig-control',
     'edge-shield',
+    'security-governance',
     'secrets-vault',
     'tutorial',
   ],
@@ -198,7 +201,7 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
     loaded: false,
     needsOwnerSetup: false,
     envConfigured: false,
-    vendorCompany: 'FiberCore Enterprise Technologies Ltd.',
+    vendorCompany: 'ALOBD Ltd',
   });
 
   // Auth gate state
@@ -213,7 +216,10 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
   const [authBusy, setAuthBusy] = useState(false);
 
   const currentTeamRole: VendorTeamRole = session?.ownerTeamRole || 'super-owner';
-  const allowedTabs = ALLOWED_TABS_BY_ROLE[currentTeamRole] || ALLOWED_TABS_BY_ROLE['super-owner'];
+  const allowedTabs: OwnerTab[] =
+    session?.allowedMasterTabs && session.allowedMasterTabs.length > 0 && currentTeamRole !== 'super-owner'
+      ? (session.allowedMasterTabs as OwnerTab[])
+      : ALLOWED_TABS_BY_ROLE[currentTeamRole] || ALLOWED_TABS_BY_ROLE['super-owner'];
 
   // Dashboard state
   const [activeTab, setActiveTab] = useState<OwnerTab>('tenants');
@@ -367,13 +373,16 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
   useEffect(() => {
     if (session?.token) {
       const role: VendorTeamRole = session.ownerTeamRole || 'super-owner';
-      const permitted = ALLOWED_TABS_BY_ROLE[role];
+      const permitted =
+        session.allowedMasterTabs && session.allowedMasterTabs.length > 0 && role !== 'super-owner'
+          ? (session.allowedMasterTabs as OwnerTab[])
+          : ALLOWED_TABS_BY_ROLE[role];
       if (!permitted.includes(activeTab)) {
         setActiveTab(permitted[0]);
       }
       void loadOverview(session.token, role);
     }
-  }, [session?.token, session?.ownerTeamRole, loadOverview]);
+  }, [session?.token, session?.ownerTeamRole, session?.allowedMasterTabs, loadOverview]);
 
   const notifyWorkspace = useCallback(
     (msg: string, isError?: boolean) => {
@@ -988,7 +997,7 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
                     ROLE_HEADER_BADGE[currentTeamRole].style
                   }`}
                 >
-                  {ROLE_HEADER_BADGE[currentTeamRole].label}
+                  {session.customRoleTitle || ROLE_HEADER_BADGE[currentTeamRole].label}
                 </span>
                 {session.username && (
                   <span className="font-mono text-[11px] text-slate-300">
@@ -1083,6 +1092,7 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
               { id: 'growth-control', label: 'Feature Switches & POP ROI', icon: Sliders },
               { id: 'iig-control', label: 'IIG Access, Packages & Quotes', icon: Globe },
               { id: 'edge-shield', label: 'Edge Cache & Anti-Bot WAF', icon: ShieldCheck },
+              { id: 'security-governance', label: 'Security Governance & Roles', icon: Shield },
               { id: 'secrets-vault', label: 'Secrets & Gateways', icon: KeyRound },
               { id: 'tutorial', label: 'Owner Guide & Tutorial', icon: BookOpen },
             ] as const
@@ -1644,7 +1654,7 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
                       required
                       value={verifyDomainInput}
                       onChange={(e) => setVerifyDomainInput(e.target.value)}
-                      placeholder="noc.bdhub.net.bd"
+                      placeholder="portal.alobd.com"
                       className="w-full rounded-lg border border-slate-700 bg-[#070b14] px-3 py-2 font-mono text-xs text-white focus:border-cyan-400 focus:outline-none"
                     />
                   </div>
@@ -2641,9 +2651,16 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
         )}
 
         {/* TAB 16: EDGE CACHE SERVER & ANTI-BOT WAF SHIELD */}
-        {activeTab === 'edge-shield' && currentTeamRole === 'super-owner' && session?.token && (
+        {activeTab === 'edge-shield' && allowedTabs.includes('edge-shield') && session?.token && (
           <EdgeCacheAndSecurityPanel token={session.token} onNotify={notifyWorkspace} />
         )}
+
+        {/* TAB 17: SECURITY GOVERNANCE & CROSS-PANEL CUSTOM ROLE STUDIO */}
+        {activeTab === 'security-governance' &&
+          allowedTabs.includes('security-governance') &&
+          session?.token && (
+            <MasterOwnerSecurityGovernanceHub token={session.token} onNotify={notifyWorkspace} />
+          )}
       </main>
 
       {/* ADD / EDIT TENANT ORGANIZATION MODAL */}

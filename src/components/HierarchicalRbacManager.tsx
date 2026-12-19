@@ -8,15 +8,19 @@ import {
   Lock,
   PauseCircle,
   PlayCircle,
+  Plus,
   RefreshCw,
   Search,
   Shield,
   ShieldCheck,
+  Sparkles,
+  Trash2,
   UserPlus,
   Users,
   X,
 } from 'lucide-react';
-import { ispApi } from '../api/client';
+import { ispApi, type CustomPanelRole } from '../api/client';
+import { HeadRoleFeatureStudio } from './HeadRoleFeatureStudio';
 import {
   AuditLogEntry,
   PortalRole,
@@ -166,7 +170,7 @@ const TIER_META: Record<StaffTier, { label: string; route: string; prefix: strin
   'corporate-marketing': { label: 'Corporate Marketing (KAM)', route: '/marketing', prefix: 'CORP-KAM' },
   'corporate-engineer': { label: 'Corporate Engineer', route: '/engineer', prefix: 'CORP-ENG' },
   'bill-collector': { label: 'Field Bill Collector', route: '/engineer', prefix: 'COL' },
-  'accounts-officer': { label: 'Accounts & Billing Officer', route: '/system-engr', prefix: 'ACC' },
+  'accounts-officer': { label: 'Account Team Officer', route: '/accounts', prefix: 'ACC' },
   'store-keeper': { label: 'Store & Inventory Keeper', route: '/engineer', prefix: 'STR' },
   'media-operator': { label: 'Media & IPTV Operator', route: '/noc', prefix: 'MED' },
   'compliance-auditor': { label: 'BTRC & Security Auditor', route: '/noc', prefix: 'AUD' },
@@ -235,7 +239,7 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
   onPreviewMutate,
 }) => {
   const canSeeAudit = activeRole === 'system' || activeRole === 'admin';
-  const [activeTab, setActiveTab] = useState<'manager' | 'audit'>(
+  const [activeTab, setActiveTab] = useState<'manager' | 'audit' | 'role-features'>(
     mode === 'audit-logs' && canSeeAudit ? 'audit' : 'manager'
   );
 
@@ -243,15 +247,17 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
   React.useEffect(() => {
     if (mode === 'audit-logs' && canSeeAudit) {
       setActiveTab('audit');
-    } else {
+    } else if (activeTab === 'audit') {
       setActiveTab('manager');
     }
   }, [mode, canSeeAudit]);
 
-  // Super Admins (Head Ops & System Engr) manage all 8 roles; Marketing Team Leader manages Field Marketing Executives
+  const isHeadRole = activeRole === 'system';
+
+  // Head Ops manages all roles including Head; System Engr manages non-Head roles only; Marketing Team Leader manages Field Marketing Executives
   const allowedTiers: StaffTier[] = useMemo(() => {
     if (activeRole === 'system' || activeRole === 'admin') {
-      return [
+      const tiers: StaffTier[] = [
         'head-ops',
         'system-engineer',
         'noc-operator',
@@ -272,6 +278,7 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
         'hr-payroll-admin',
         'client',
       ];
+      return activeRole === 'system' ? tiers : tiers.filter((t) => t !== 'head-ops');
     }
     if (activeRole === 'marketing' && marketingLevel === 'leader') {
       return ['marketing-executive', 'mac-marketing', 'corporate-marketing'];
@@ -282,16 +289,18 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
   const isSuperAdminView = activeRole === 'system' || activeRole === 'admin';
 
   const managerTitle =
-    activeRole === 'system'
-      ? 'User Credential & 18-Role RBAC Manager'
+    isHeadRole
+      ? 'User Credential & 18-Role RBAC Manager (Head Master)'
       : activeRole === 'admin'
-        ? 'User Credential & 18-Role RBAC Manager'
+        ? 'Technical & Operations Staff Manager (Non-Head Scope)'
         : 'Marketing Team Member Manager';
 
   const managerSubtitle =
-    isSuperAdminView
-      ? 'Super Admin Authority — Create User IDs, set or reset passwords, assign any portal role including MAC & Corporate Marketing/Engineers, and activate or lock accounts.'
-      : 'Team Leader Authority — Create individual User IDs, assign Target POP zones, and control marketing permissions for Field, MAC & Corporate Marketing KAMs.';
+    isHeadRole
+      ? 'Head of Operations Authority — View and manage all 18 roles including Head, create User IDs, reset passwords, and control portal access across ALOBD Ltd.'
+      : activeRole === 'admin'
+        ? 'System Engineer Scope — Manage operational staff below Head level. Head accounts (/head) and cross-portal switching are strictly restricted to Head of Operations.'
+        : 'Team Leader Authority — Create individual User IDs, assign Target POP zones, and control marketing permissions for Field, MAC & Corporate Marketing KAMs.';
 
   const getPermissionDefsForTier = (tier: StaffTier): PermissionDef[] => {
     if (tier === 'client') return [];
@@ -338,17 +347,52 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
   const [busy, setBusy] = useState(false);
   const [staffSearch, setStaffSearch] = useState('');
 
+  // Custom Panel Roles (Head / ISP Portal)
+  const [customRoles, setCustomRoles] = useState<CustomPanelRole[]>([]);
+  const [allowCustomCreation, setAllowCustomCreation] = useState(true);
+  const [showCustomRoleModal, setShowCustomRoleModal] = useState(false);
+  const [customRoleBusy, setCustomRoleBusy] = useState(false);
+  const [newRoleTitle, setNewRoleTitle] = useState('');
+  const [newRoleCode, setNewRoleCode] = useState('');
+  const [newRoleDept, setNewRoleDept] = useState('Operations');
+  const [newRoleBase, setNewRoleBase] = useState<PortalRole>('admin');
+  const [newRoleDesc, setNewRoleDesc] = useState('');
+  const [newRolePerms, setNewRolePerms] = useState<StaffPermission[]>([
+    'view_olt_dbm',
+    'reboot_onu',
+    'manage_tickets',
+  ]);
+  const [selectedCustomRoleId, setSelectedCustomRoleId] = useState('');
+
+  React.useEffect(() => {
+    if (!token || !isSuperAdminView) return;
+    void ispApi
+      .getHeadCustomRoles(token)
+      .then((res) => {
+        setCustomRoles(res.roles || []);
+        setAllowCustomCreation(res.allowCreation);
+      })
+      .catch(() => {
+        // non-fatal
+      });
+  }, [token, isSuperAdminView]);
+
   // Edit drawer / modal state
   const [editingStaff, setEditingStaff] = useState<StaffAccount | null>(null);
   const [editTier, setEditTier] = useState<StaffTier>('noc-operator');
+  const [editCustomRoleId, setEditCustomRoleId] = useState('');
   const [editFullName, setEditFullName] = useState('');
   const [editPhone, setEditPhone] = useState('');
   const [editPopId, setEditPopId] = useState('');
   const [editZone, setEditZone] = useState('');
   const [editPerms, setEditPerms] = useState<StaffPermission[]>([]);
 
-  const permissionDefsForCreate = getPermissionDefsForTier(newTier);
-  const permissionDefsForEdit = getPermissionDefsForTier(editTier);
+  const permissionDefsForCreate = selectedCustomRoleId
+    ? [...TECH_PERMISSION_DEFS, ...MARKETING_PERMISSION_DEFS]
+    : getPermissionDefsForTier(newTier);
+  const permissionDefsForEdit = editCustomRoleId
+    ? [...TECH_PERMISSION_DEFS, ...MARKETING_PERMISSION_DEFS]
+    : getPermissionDefsForTier(editTier);
 
   // Password reset modal state
   const [resetTarget, setResetTarget] = useState<StaffAccount | null>(null);
@@ -364,9 +408,85 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
   const effectiveAuditLogs = auditLogsLive ?? data.auditLogs ?? [];
 
   function handleTierChange(next: StaffTier) {
+    setSelectedCustomRoleId('');
     setNewTier(next);
     setEmployeeCode(nextCodeForTier(staffList, next));
     setSelectedPerms(DEFAULT_PERMS_BY_TIER[next]);
+  }
+
+  function handleSelectCustomRole(roleId: string) {
+    setSelectedCustomRoleId(roleId);
+    const cr = customRoles.find((r) => r.id === roleId);
+    if (!cr) {
+      setEmployeeCode(nextCodeForTier(staffList, newTier));
+      setSelectedPerms(DEFAULT_PERMS_BY_TIER[newTier]);
+      return;
+    }
+    const base = cr.basePortalRole || 'admin';
+    const mappedTier: StaffTier =
+      base === 'system'
+        ? 'head-ops'
+        : base === 'admin'
+          ? 'system-engineer'
+          : base === 'noc'
+            ? 'noc-operator'
+            : base === 'engineer'
+              ? 'field-engineer'
+              : base === 'callcenter'
+                ? 'call-center'
+                : base === 'marketing'
+                  ? 'marketing-executive'
+                  : 'reseller';
+    setNewTier(mappedTier);
+    const prefix = cr.roleCode || 'CUSTOM';
+    let maxNum = 0;
+    for (const s of staffList) {
+      const code = (s.employeeCode || '').toUpperCase();
+      if (code.startsWith(`${prefix}-`)) {
+        const n = Number(code.slice(prefix.length + 1));
+        if (Number.isFinite(n) && n > maxNum) maxNum = n;
+      }
+    }
+    setEmployeeCode(`${prefix}-${String(maxNum + 1).padStart(2, '0')}`);
+    setSelectedPerms((cr.permissions || []) as StaffPermission[]);
+  }
+
+  async function handleCreateCustomRole(e: React.FormEvent) {
+    e.preventDefault();
+    if (!token || !newRoleTitle.trim()) return;
+    setCustomRoleBusy(true);
+    try {
+      const res = await ispApi.createHeadCustomRole(token, {
+        title: newRoleTitle.trim(),
+        roleCode: (newRoleCode.trim() || newRoleTitle.trim().slice(0, 8)).toUpperCase(),
+        department: newRoleDept.trim() || 'ISP Operations',
+        description: newRoleDesc.trim() || undefined,
+        basePortalRole: newRoleBase,
+        permissions: newRolePerms,
+      });
+      setCustomRoles(res.roles || []);
+      setShowCustomRoleModal(false);
+      setNewRoleTitle('');
+      setNewRoleCode('');
+      setNewRoleDesc('');
+      onNotify(res.message);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to create custom role.');
+    } finally {
+      setCustomRoleBusy(false);
+    }
+  }
+
+  async function handleDeleteCustomRole(id: string) {
+    if (!token) return;
+    try {
+      const res = await ispApi.deleteHeadCustomRole(token, id);
+      setCustomRoles(res.roles || []);
+      if (selectedCustomRoleId === id) setSelectedCustomRoleId('');
+      onNotify(res.message);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Failed to delete custom role.');
+    }
   }
 
   function handlePopChange(nextPopId: string) {
@@ -405,7 +525,7 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
       'corporate-marketing': 'marketing',
       'corporate-engineer': 'engineer',
       'bill-collector': 'engineer',
-      'accounts-officer': 'admin',
+      'accounts-officer': 'accounts',
       'store-keeper': 'engineer',
       'media-operator': 'noc',
       'compliance-auditor': 'noc',
@@ -466,14 +586,20 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
       return;
     }
 
+    const activeCustomRole = selectedCustomRoleId
+      ? customRoles.find((r) => r.id === selectedCustomRoleId)
+      : undefined;
+
     setBusy(true);
     try {
       const created = await ispApi.createStaff(token, {
         employeeCode: cleanCode,
         username: cleanUser,
         fullName: fullName.trim(),
-        role: tierRoleMap[newTier],
+        role: activeCustomRole?.basePortalRole || tierRoleMap[newTier],
         staffTier: newTier,
+        customRoleId: activeCustomRole?.id,
+        customRoleTitle: activeCustomRole?.title,
         marketingLevel: resolvedMarketingLevel,
         permissions: finalPerms,
         password,
@@ -484,8 +610,11 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
       });
       setFullName('');
       setUsername('');
+      setSelectedCustomRoleId('');
       setEmployeeCode(nextCodeForTier([...staffList, created], newTier));
-      onNotify(`Created ${TIER_META[newTier].label} ${created.fullName} (ID: ${created.employeeCode || created.username}).`);
+      onNotify(
+        `Created ${activeCustomRole?.title || TIER_META[newTier].label} ${created.fullName} (ID: ${created.employeeCode || created.username}).`
+      );
       onRefresh();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to create staff account');
@@ -498,6 +627,7 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
     const inferred = inferStaffTier(account);
     setEditingStaff(account);
     setEditTier(inferred);
+    setEditCustomRoleId(account.customRoleId || '');
     setEditFullName(account.fullName);
     setEditPhone(account.phone);
     setEditPopId(account.popId || popList[0]?.id || 'POP-DHAKA-CORE');
@@ -530,10 +660,17 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
       return;
     }
 
+    const editCustom = editCustomRoleId
+      ? customRoles.find((r) => r.id === editCustomRoleId)
+      : undefined;
+
     setBusy(true);
     try {
       await ispApi.updateStaff(token, editingStaff.id, {
+        role: editCustom?.basePortalRole,
         staffTier: isSuperAdminView ? editTier : undefined,
+        customRoleId: editCustom ? editCustom.id : '',
+        customRoleTitle: editCustom ? editCustom.title : '',
         fullName: editFullName.trim(),
         phone: editPhone.trim(),
         popId: editPopId,
@@ -667,16 +804,32 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
             <span>3-Tier Hierarchical RBAC & Access Control</span>
           </div>
           <h1 className="mt-1 font-display text-xl font-bold text-slate-100">
-            {activeTab === 'audit' ? 'Live User Activity & Audit Trail' : managerTitle}
+            {activeTab === 'audit'
+              ? 'Live User Activity & Audit Trail'
+              : activeTab === 'role-features'
+                ? 'Dynamic Role Feature Studio'
+                : managerTitle}
           </h1>
           <p className="mt-1 max-w-3xl text-xs text-slate-400">
             {activeTab === 'audit'
               ? 'Immutable per-employee action ledger tracking exact Employee IDs across OLT/ONU commands, customer provisioning, PPPoE disconnects, tickets, and RBAC edits.'
-              : managerSubtitle}
+              : activeTab === 'role-features'
+                ? 'Add extra modules or hide default sidebar tabs for any role across ALOBD Ltd at any time.'
+                : managerSubtitle}
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
+          {isSuperAdminView && token && allowCustomCreation && (
+            <button
+              type="button"
+              onClick={() => setShowCustomRoleModal(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-amber-500/15 px-3 py-2 text-xs font-bold text-amber-200 hover:bg-amber-500/25 whitespace-nowrap"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              <span>+ Create Custom Role</span>
+            </button>
+          )}
           {allowedTiers.length > 0 && (
             <div className="flex rounded-lg border border-slate-800 bg-[#080d18] p-1">
               <button
@@ -705,10 +858,77 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
                   <span>Audit Log ({effectiveAuditLogs.length})</span>
                 </button>
               )}
+              {isHeadRole && (
+                <button
+                  type="button"
+                  onClick={() => setActiveTab('role-features')}
+                  className={`inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold whitespace-nowrap ${
+                    activeTab === 'role-features'
+                      ? 'bg-emerald-500/20 text-emerald-300'
+                      : 'text-slate-400 hover:text-slate-200'
+                  }`}
+                >
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Role Features</span>
+                </button>
+              )}
             </div>
           )}
         </div>
       </div>
+
+      {/* Custom Roles Registry Bar (when custom roles exist) */}
+      {isSuperAdminView && activeTab === 'manager' && customRoles.length > 0 && (
+        <div className="rounded-xl border border-amber-500/25 bg-[#0d1526] p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5">
+            <div className="text-xs font-bold uppercase tracking-wider text-amber-300">
+              Active Custom Portal Roles ({customRoles.length})
+            </div>
+            <span className="text-[11px] text-slate-400">
+              Select a custom role below or in the creation form to stamp its permissions &amp; prefix
+            </span>
+          </div>
+          <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {customRoles
+              .filter((cr) => isHeadRole || cr.basePortalRole !== 'system')
+              .map((cr) => (
+              <div
+                key={cr.id}
+                className={`flex items-center justify-between gap-2 rounded-lg border px-3 py-2 text-xs ${
+                  selectedCustomRoleId === cr.id
+                    ? 'border-amber-400 bg-amber-500/15'
+                    : 'border-slate-800 bg-[#080d18]'
+                }`}
+              >
+                <button
+                  type="button"
+                  onClick={() => handleSelectCustomRole(selectedCustomRoleId === cr.id ? '' : cr.id)}
+                  className="min-w-0 flex-1 text-left"
+                >
+                  <div className="flex items-center gap-1.5">
+                    <span className="font-mono text-[10px] font-bold text-cyan-300">{cr.roleCode}</span>
+                    <span className="truncate font-bold text-white">{cr.title}</span>
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    /{cr.basePortalRole || 'admin'} · {cr.permissions.length} perms
+                    {cr.lockedByMasterOwner ? ' · Locked by Owner' : ''}
+                  </div>
+                </button>
+                {!cr.lockedByMasterOwner && (isHeadRole || cr.basePortalRole !== 'system') && (
+                  <button
+                    type="button"
+                    onClick={() => void handleDeleteCustomRole(cr.id)}
+                    className="rounded border border-rose-500/30 bg-rose-500/10 p-1 text-rose-300 hover:bg-rose-500/20"
+                    title="Delete Custom Role"
+                  >
+                    <Trash2 className="h-3 w-3" />
+                  </button>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
@@ -770,7 +990,7 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
               <div className={`mt-1.5 grid gap-2 ${allowedTiers.length >= 4 ? 'grid-cols-3' : allowedTiers.length === 2 ? 'grid-cols-2' : 'grid-cols-1'}`}>
                 {allowedTiers.map((tier) => {
                   const meta = TIER_META[tier];
-                  const selected = newTier === tier;
+                  const selected = !selectedCustomRoleId && newTier === tier;
                   return (
                     <button
                       key={tier}
@@ -788,6 +1008,28 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
                   );
                 })}
               </div>
+
+              {customRoles.length > 0 && isSuperAdminView && (
+                <div className="mt-2.5">
+                  <label className="block text-[10px] font-semibold uppercase tracking-wider text-amber-300">
+                    Or Assign a Custom Role Template
+                  </label>
+                  <select
+                    value={selectedCustomRoleId}
+                    onChange={(e) => handleSelectCustomRole(e.target.value)}
+                    className="mt-1 w-full rounded-lg border border-amber-500/40 bg-[#080d18] px-3 py-1.5 text-xs text-amber-200"
+                  >
+                    <option value="">-- Built-In Role Tier Selected Above --</option>
+                    {customRoles
+                      .filter((cr) => isHeadRole || cr.basePortalRole !== 'system')
+                      .map((cr) => (
+                      <option key={cr.id} value={cr.id}>
+                        {cr.roleCode}: {cr.title} (/{cr.basePortalRole || 'admin'})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              )}
             </div>
 
             {/* Unique User ID & Username */}
@@ -1013,7 +1255,12 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
                             </span>
                           </div>
                           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px] text-slate-400">
-                            <span>Role: {meta.label}</span>
+                            <span>Role: {s.customRoleTitle || meta.label}</span>
+                            {s.customRoleTitle && (
+                              <span className="rounded border border-amber-500/35 bg-amber-500/10 px-1.5 py-0.5 text-[10px] text-amber-300">
+                                Custom
+                              </span>
+                            )}
                             <span>Route: {meta.route}</span>
                             <span>Login: {s.username}</span>
                             <span>POP: {s.zone}</span>
@@ -1099,6 +1346,18 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
             </div>
           </div>
         </div>
+      )}
+
+      {/* TAB 3: HEAD-ONLY DYNAMIC ROLE FEATURES STUDIO */}
+      {activeTab === 'role-features' && isHeadRole && (
+        <HeadRoleFeatureStudio
+          token={token}
+          initialOverrides={data.roleFeatureOverrides}
+          onUpdated={() => {
+            void onRefresh();
+          }}
+          onNotify={onNotify}
+        />
       )}
 
       {/* TAB 2: LIVE USER ACTIVITY & AUDIT LOG */}
@@ -1286,25 +1545,56 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
             </div>
 
             {isSuperAdminView && (
-              <div>
-                <label className="block text-[11px] font-semibold text-slate-300">
-                  Assigned Portal Role (8 Roles)
-                </label>
-                <select
-                  value={editTier}
-                  onChange={(e) => {
-                    const next = e.target.value as StaffTier;
-                    setEditTier(next);
-                    setEditPerms(DEFAULT_PERMS_BY_TIER[next]);
-                  }}
-                  className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d18] px-3 py-2 text-xs text-slate-100"
-                >
-                  {allowedTiers.map((tier) => (
-                    <option key={tier} value={tier}>
-                      {TIER_META[tier].label} ({TIER_META[tier].route})
-                    </option>
-                  ))}
-                </select>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-[11px] font-semibold text-slate-300">
+                    Assigned Portal Role
+                  </label>
+                  <select
+                    value={editTier}
+                    onChange={(e) => {
+                      const next = e.target.value as StaffTier;
+                      setEditTier(next);
+                      setEditCustomRoleId('');
+                      setEditPerms(DEFAULT_PERMS_BY_TIER[next]);
+                    }}
+                    className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d18] px-3 py-2 text-xs text-slate-100"
+                  >
+                    {allowedTiers.map((tier) => (
+                      <option key={tier} value={tier}>
+                        {TIER_META[tier].label} ({TIER_META[tier].route})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {customRoles.length > 0 && (
+                  <div>
+                    <label className="block text-[11px] font-semibold text-amber-300">
+                      Or Custom Role Override
+                    </label>
+                    <select
+                      value={editCustomRoleId}
+                      onChange={(e) => {
+                        const cid = e.target.value;
+                        setEditCustomRoleId(cid);
+                        const cr = customRoles.find((r) => r.id === cid);
+                        if (cr) {
+                          setEditPerms((cr.permissions || []) as StaffPermission[]);
+                        }
+                      }}
+                      className="mt-1 w-full rounded-lg border border-amber-500/40 bg-[#080d18] px-3 py-2 text-xs text-amber-200"
+                    >
+                      <option value="">None (Use Built-In Tier)</option>
+                      {customRoles
+                        .filter((cr) => isHeadRole || cr.basePortalRole !== 'system')
+                        .map((cr) => (
+                        <option key={cr.id} value={cr.id}>
+                          {cr.roleCode}: {cr.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                )}
               </div>
             )}
 
@@ -1408,6 +1698,137 @@ export const HierarchicalRbacManager: React.FC<HierarchicalRbacManagerProps> = (
                 className="rounded-lg bg-amber-600 px-4 py-2 text-xs font-bold text-white hover:bg-amber-500 disabled:opacity-60"
               >
                 {busy ? 'Updating...' : 'Update Password'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+      {/* CREATE CUSTOM PORTAL ROLE MODAL */}
+      {showCustomRoleModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/80 p-4 backdrop-blur-sm">
+          <form
+            onSubmit={handleCreateCustomRole}
+            className="max-h-[90vh] w-full max-w-xl overflow-y-auto space-y-4 rounded-xl border border-amber-500/40 bg-[#0d1526] p-5 text-slate-100 shadow-2xl"
+          >
+            <div className="flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <ShieldCheck className="h-4 w-4 text-amber-400" />
+                <h3 className="text-sm font-bold text-white">Create Custom Head / ISP Portal Role</h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowCustomRoleModal(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+              <label className="block text-xs text-slate-300">
+                Custom Role Title *
+                <input
+                  type="text"
+                  required
+                  value={newRoleTitle}
+                  onChange={(e) => setNewRoleTitle(e.target.value)}
+                  placeholder="e.g. Core BGP Architect"
+                  className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d18] px-3 py-2 text-xs text-white"
+                />
+              </label>
+              <label className="block text-xs text-slate-300">
+                Employee ID Prefix *
+                <input
+                  type="text"
+                  required
+                  value={newRoleCode}
+                  onChange={(e) => setNewRoleCode(e.target.value.toUpperCase())}
+                  placeholder="e.g. BGP-ARCH"
+                  className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d18] px-3 py-2 font-mono text-xs text-cyan-300"
+                />
+              </label>
+              <label className="block text-xs text-slate-300">
+                Department
+                <input
+                  type="text"
+                  value={newRoleDept}
+                  onChange={(e) => setNewRoleDept(e.target.value)}
+                  className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d18] px-3 py-2 text-xs text-white"
+                />
+              </label>
+              <label className="block text-xs text-slate-300">
+                Target Portal Route
+                <select
+                  value={newRoleBase}
+                  onChange={(e) => setNewRoleBase(e.target.value as PortalRole)}
+                  className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d18] px-3 py-2 text-xs text-white"
+                >
+                  <option value="admin">/system-engr (System Admin)</option>
+                  {isHeadRole && <option value="system">/head (Head of Ops)</option>}
+                  <option value="noc">/noc (NOC Operations)</option>
+                  <option value="engineer">/engineer (Field Engineer)</option>
+                  <option value="callcenter">/call-center (Support Desk)</option>
+                  <option value="marketing">/marketing (Marketing &amp; KAM)</option>
+                  <option value="reseller">/reseller (MAC Reseller)</option>
+                </select>
+              </label>
+            </div>
+
+            <label className="block text-xs text-slate-300">
+              Mandate / Description
+              <input
+                type="text"
+                value={newRoleDesc}
+                onChange={(e) => setNewRoleDesc(e.target.value)}
+                placeholder="Describe what responsibilities this role holds"
+                className="mt-1 w-full rounded-lg border border-slate-700 bg-[#080d18] px-3 py-2 text-xs text-white"
+              />
+            </label>
+
+            <div className="rounded-lg border border-slate-800 bg-[#080d18] p-3">
+              <div className="mb-2 text-[11px] font-bold uppercase text-cyan-300">
+                Default Granted Permissions ({newRolePerms.length})
+              </div>
+              <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                {[...TECH_PERMISSION_DEFS, ...MARKETING_PERMISSION_DEFS].map((p) => {
+                  const checked = newRolePerms.includes(p.key);
+                  return (
+                    <label
+                      key={p.key}
+                      className={`flex cursor-pointer items-center gap-2 rounded border px-2.5 py-1.5 text-xs ${
+                        checked
+                          ? 'border-cyan-500/40 bg-cyan-500/10 text-white'
+                          : 'border-slate-800 text-slate-400'
+                      }`}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() => setNewRolePerms((prev) => togglePerm(prev, p.key))}
+                        className="accent-cyan-400"
+                      />
+                      <span>{p.label}</span>
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setShowCustomRoleModal(false)}
+                className="rounded-lg border border-slate-700 px-4 py-2 text-xs font-semibold text-slate-300"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                disabled={customRoleBusy}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-500 px-4 py-2 text-xs font-bold text-slate-950 hover:bg-amber-400 disabled:opacity-50"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>{customRoleBusy ? 'Saving...' : 'Create Custom Role'}</span>
               </button>
             </div>
           </form>

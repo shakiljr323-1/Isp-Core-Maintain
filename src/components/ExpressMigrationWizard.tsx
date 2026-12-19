@@ -1427,7 +1427,7 @@ export const ExpressMigrationWizard: React.FC<ExpressMigrationWizardProps> = ({
                   1. Parallel Run & Dual-Portal Verification Mode
                 </div>
                 <h3 className="mt-1 text-base font-semibold text-white">
-                  Side-by-Side Reconciliation Dashboard (Legacy vs. SkilCoreOSS Portal)
+                  Side-by-Side Reconciliation Dashboard (Legacy vs. ALOBD Ltd Portal)
                 </h3>
                 <p className="mt-0.5 text-xs text-slate-400">
                   Run both systems in parallel for 3–7 days to verify active PPPoE counts, daily MFS collections, and package/expiry parity before decommissioning the legacy portal.

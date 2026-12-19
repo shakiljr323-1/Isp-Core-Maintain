@@ -23,6 +23,7 @@ interface PortalLoginGateProps {
   onClientLogin: (subscriberId: string, pin: string) => Promise<void>;
   onSetupMaster: (passcode: string) => Promise<void>;
   onEnterPreview: (portal: PortalRole) => void;
+  canOpenPreview?: boolean;
   onClose?: () => void;
   error: string;
   requires2fa?: boolean;
@@ -47,11 +48,11 @@ const QUICK_STAFF_ACCOUNTS: QuickStaffSeed[] = [
   { code: 'MKT-01', label: 'Mkt Exec', route: '/marketing', pass: 'isp2026', portal: 'marketing' },
   { code: 'RES-01', label: 'MAC Reseller', route: '/reseller', pass: 'isp2026', portal: 'reseller' },
   { code: 'COL-01', label: 'Bill Collector', route: '/engineer', pass: 'isp2026', portal: 'engineer' },
-  { code: 'ACC-01', label: 'Accounts Officer', route: '/system-engr', pass: 'isp2026', portal: 'admin' },
+  { code: 'ACC-01', label: 'Account Team', route: '/accounts', pass: 'isp2026', portal: 'accounts' },
   { code: 'STR-01', label: 'Store Keeper', route: '/engineer', pass: 'isp2026', portal: 'engineer' },
   { code: 'MED-01', label: 'Media / IPTV', route: '/noc', pass: 'isp2026', portal: 'noc' },
   { code: 'AUD-01', label: 'BTRC Auditor', route: '/noc', pass: 'isp2026', portal: 'noc' },
-  { code: 'HR-01', label: 'HR & Payroll', route: '/system-engr', pass: 'isp2026', portal: 'admin' },
+  { code: 'HR-01', label: 'Admin / HR Ops', route: '/system-engr', pass: 'isp2026', portal: 'admin' },
 ];
 
 export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
@@ -65,6 +66,7 @@ export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
   onClientLogin,
   onSetupMaster,
   onEnterPreview,
+  canOpenPreview = true,
   onClose,
   error,
   requires2fa = false,
@@ -123,19 +125,25 @@ export const PortalLoginGate: React.FC<PortalLoginGateProps> = ({
             },
           ]}
           asideFooter={
-            <div className="space-y-2.5">
-              <button
-                type="button"
-                onClick={() => onEnterPreview(portal)}
-                className="neu-gold-btn-secondary inline-flex w-full items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-bold"
-              >
-                <Eye className="h-3.5 w-3.5 text-[#9c6e11]" />
-                <span>Open Preview ({meta.path})</span>
-              </button>
+            canOpenPreview ? (
+              <div className="space-y-2.5">
+                <button
+                  type="button"
+                  onClick={() => onEnterPreview(portal)}
+                  className="neu-gold-btn-secondary inline-flex w-full items-center justify-center gap-2 px-3.5 py-2.5 text-xs font-bold"
+                >
+                  <Eye className="h-3.5 w-3.5 text-[#9c6e11]" />
+                  <span>Open Preview ({meta.path})</span>
+                </button>
+                <p className="text-[11px] text-[#6d6250]">
+                  Individual employee RBAC enforced live across all tenant routes.
+                </p>
+              </div>
+            ) : (
               <p className="text-[11px] text-[#6d6250]">
-                Individual employee RBAC enforced live across all tenant routes.
+                Strict role isolation active: only Head of Operations (/head) can preview other portals.
               </p>
-            </div>
+            )
           }
         >
           <div className="space-y-4">

@@ -1871,6 +1871,487 @@ html[data-theme="dark"] :where(button, a, input, select, textarea, [tabindex]):f
     0 0 3px rgba(5, 8, 16, 0.96) !important;
 }
 
+/* ============================================================================
+   IIG PORTAL — 3D Visual Neumorphism Glassy White Design System
+   Self-contained: immune to global Dark NOC & White-Gold theme overrides
+   ============================================================================ */
+html .iig-glass-white-3d {
+  color-scheme: light;
+  position: relative;
+  background-color: #eaf0f8 !important;
+  background-image:
+    radial-gradient(880px circle at 6% -6%, rgba(186, 230, 253, 0.62), transparent 58%),
+    radial-gradient(760px circle at 94% 4%, rgba(224, 231, 255, 0.66), transparent 56%),
+    radial-gradient(840px circle at 48% 102%, rgba(204, 251, 241, 0.44), transparent 60%),
+    radial-gradient(620px circle at 72% 46%, rgba(255, 255, 255, 0.72), transparent 62%),
+    linear-gradient(150deg, #f3f7fc 0%, #e7eef7 50%, #eef4fb 100%) !important;
+  color: #0f172a !important;
+}
+
+/* Frosted Pearl Glass Topbar */
+html .iig-glass-white-3d .iig-neu-topbar {
+  background: linear-gradient(
+    180deg,
+    rgba(255, 255, 255, 0.8) 0%,
+    rgba(244, 248, 254, 0.68) 100%
+  ) !important;
+  backdrop-filter: blur(22px) saturate(175%) !important;
+  -webkit-backdrop-filter: blur(22px) saturate(175%) !important;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.92) !important;
+  box-shadow:
+    0 12px 30px -14px rgba(100, 116, 139, 0.32),
+    0 1px 0 rgba(148, 163, 184, 0.2),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98) !important;
+  color: #0f172a !important;
+}
+
+/* Frosted Pearl Glass Left Sidebar Slab */
+html .iig-glass-white-3d .iig-neu-sidebar {
+  background: linear-gradient(
+    168deg,
+    rgba(255, 255, 255, 0.78) 0%,
+    rgba(243, 248, 255, 0.66) 55%,
+    rgba(235, 243, 252, 0.76) 100%
+  ) !important;
+  backdrop-filter: blur(24px) saturate(175%) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(175%) !important;
+  border-right: 1px solid rgba(255, 255, 255, 0.94) !important;
+  box-shadow:
+    12px 0 32px -12px rgba(100, 116, 139, 0.26),
+    1px 0 0 rgba(148, 163, 184, 0.22),
+    inset -1px 0 0 rgba(255, 255, 255, 0.92),
+    inset 0 1px 0 rgba(255, 255, 255, 0.98) !important;
+  color: #0f172a !important;
+}
+
+/* Elevated 3D Convex Glassy White Card / Section / Modal Surface */
+html .iig-glass-white-3d :is(
+  .iig-neu-card,
+  .iig-neu-tile,
+  .iig-neu-modal,
+  [class*="bg-[#11192C]" i],
+  [class*="bg-[#0c111e]" i],
+  [class*="bg-[#0d1424]" i],
+  [class*="bg-[#0d1526]" i],
+  [class*="bg-[#0f172a]" i],
+  [class*="bg-[#0F172A]" i],
+  [class*="bg-[#0b1220]" i],
+  [class*="bg-slate-900"],
+  [class*="bg-slate-950"]
+):not(.fixed[class*="inset-0"]):not(header):not(aside):not(button):not(select):not(option):not(input):not(textarea):not(.iig-keep-dark):not(.iig-keep-dark *):not(pre) {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.88) 0%,
+    rgba(246, 250, 255, 0.74) 58%,
+    rgba(236, 243, 252, 0.82) 100%
+  ) !important;
+  backdrop-filter: blur(18px) saturate(165%) !important;
+  -webkit-backdrop-filter: blur(18px) saturate(165%) !important;
+  border-color: rgba(255, 255, 255, 0.92) !important;
+  box-shadow:
+    12px 14px 28px -10px rgba(100, 116, 139, 0.34),
+    -8px -8px 20px rgba(255, 255, 255, 0.96),
+    0 1px 3px rgba(15, 23, 42, 0.05),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.98),
+    inset 1px 0 0 rgba(255, 255, 255, 0.82),
+    inset 0 -1px 0 rgba(148, 163, 184, 0.22) !important;
+  color: #0f172a !important;
+}
+
+/* Smooth 3D Hover Lift for Glassy White KPI Tiles & Interactive Cards */
+html .iig-glass-white-3d .iig-neu-tile {
+  transition: transform 180ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 180ms ease !important;
+}
+
+html .iig-glass-white-3d .iig-neu-tile:hover {
+  transform: translateY(-2px);
+  box-shadow:
+    14px 18px 34px -10px rgba(56, 102, 168, 0.24),
+    -10px -10px 24px rgba(255, 255, 255, 1),
+    0 0 0 1px rgba(14, 165, 233, 0.22),
+    inset 0 1.5px 0 rgba(255, 255, 255, 1) !important;
+}
+
+/* Concave Inset Neumorphic Wells (Nested Metrics, Sub-Panels, Inactive Role Cards) */
+html .iig-glass-white-3d :is(
+  .iig-neu-inset,
+  [class*="bg-[#0B1120]" i],
+  [class*="bg-[#0b1120]" i],
+  [class*="bg-[#070c17]" i],
+  [class*="bg-[#080d18]" i],
+  [class*="bg-[#090e1a]" i]
+):not(.fixed[class*="inset-0"]):not(button):not(input):not(select):not(textarea):not(option):not(.iig-neu-card):not(.iig-neu-modal):not(.iig-keep-dark):not(.iig-keep-dark *):not(pre) {
+  background: linear-gradient(145deg, rgba(226, 234, 245, 0.65) 0%, rgba(242, 247, 253, 0.8) 100%) !important;
+  backdrop-filter: blur(10px) !important;
+  -webkit-backdrop-filter: blur(10px) !important;
+  border-color: rgba(203, 213, 225, 0.55) !important;
+  box-shadow:
+    inset 3px 3px 7px rgba(148, 163, 184, 0.28),
+    inset -3px -3px 7px rgba(255, 255, 255, 0.94),
+    0 1px 0 rgba(255, 255, 255, 0.9) !important;
+  color: #0f172a !important;
+}
+
+/* Secondary Slate Buttons & Chips -> Raised 3D Glassy White Tactile Keycaps */
+html .iig-glass-white-3d button:is(
+  .iig-neu-btn,
+  [class*="bg-[#0B1120]" i],
+  [class*="bg-slate-900"],
+  [class*="bg-slate-800"],
+  [class*="bg-slate-700"]
+):not(.iig-neu-btn-primary):not(.iig-neu-nav-active):not([class*="bg-cyan-6"]):not([class*="bg-rose-6"]):not([class*="bg-emerald-6"]):not([class*="bg-amber-5"]) {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(235, 242, 251, 0.88) 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.94) !important;
+  box-shadow:
+    5px 6px 14px -3px rgba(100, 116, 139, 0.28),
+    -4px -4px 10px rgba(255, 255, 255, 0.96),
+    inset 0 1px 0 rgba(255, 255, 255, 1),
+    inset 0 -1px 0 rgba(148, 163, 184, 0.18) !important;
+  color: #0f172a !important;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), box-shadow 140ms ease, color 140ms ease !important;
+}
+
+html .iig-glass-white-3d button:is(
+  .iig-neu-btn,
+  [class*="bg-[#0B1120]" i],
+  [class*="bg-slate-900"],
+  [class*="bg-slate-800"],
+  [class*="bg-slate-700"]
+):not(.iig-neu-btn-primary):not(.iig-neu-nav-active):not([class*="bg-cyan-6"]):not([class*="bg-rose-6"]):not([class*="bg-emerald-6"]):not([class*="bg-amber-5"]):hover:not(:disabled) {
+  transform: translateY(-1px);
+  color: #0369a1 !important;
+  box-shadow:
+    7px 9px 18px -4px rgba(56, 102, 168, 0.26),
+    -5px -5px 12px rgba(255, 255, 255, 1),
+    0 0 0 1px rgba(14, 165, 233, 0.32),
+    inset 0 1px 0 rgba(255, 255, 255, 1) !important;
+}
+
+html .iig-glass-white-3d button:is(
+  .iig-neu-btn,
+  [class*="bg-[#0B1120]" i],
+  [class*="bg-slate-900"],
+  [class*="bg-slate-800"],
+  [class*="bg-slate-700"]
+):not(.iig-neu-btn-primary):not(.iig-neu-nav-active):not([class*="bg-cyan-6"]):not([class*="bg-rose-6"]):not([class*="bg-emerald-6"]):not([class*="bg-amber-5"]):active:not(:disabled) {
+  transform: translateY(1px);
+  box-shadow:
+    inset 3px 3px 7px rgba(148, 163, 184, 0.36),
+    inset -3px -3px 7px rgba(255, 255, 255, 0.94) !important;
+}
+
+/* Active Sidebar & Tab Extruded Glassy White Keycap */
+html .iig-glass-white-3d .iig-neu-nav-active,
+html .iig-glass-white-3d button[class*="bg-cyan-600/20"],
+html .iig-glass-white-3d button[class*="bg-cyan-950/30"] {
+  background: linear-gradient(145deg, rgba(255, 255, 255, 0.98) 0%, rgba(224, 242, 254, 0.9) 100%) !important;
+  border: 1px solid rgba(14, 165, 233, 0.42) !important;
+  box-shadow:
+    6px 8px 18px -4px rgba(14, 116, 144, 0.22),
+    -4px -4px 12px rgba(255, 255, 255, 0.98),
+    inset 0 1.5px 0 rgba(255, 255, 255, 1) !important;
+  color: #0369a1 !important;
+}
+
+html .iig-glass-white-3d .iig-neu-nav-active *,
+html .iig-glass-white-3d button[class*="bg-cyan-600/20"] * {
+  color: #0369a1 !important;
+}
+
+/* Glossy 3D Primary Action Buttons (Sapphire Cyan, Crimson, Emerald, Amber) */
+html .iig-glass-white-3d button[class*="bg-cyan-600"]:not([class*="bg-cyan-600/"]),
+html .iig-glass-white-3d .iig-neu-btn-primary {
+  background: linear-gradient(145deg, #0ea5e9 0%, #0284c7 55%, #0369a1 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.36) !important;
+  color: #ffffff !important;
+  box-shadow:
+    6px 10px 22px -6px rgba(2, 132, 199, 0.46),
+    -3px -3px 10px rgba(255, 255, 255, 0.92),
+    inset 0 1.5px 0 rgba(255, 255, 255, 0.45) !important;
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease !important;
+}
+
+html .iig-glass-white-3d button[class*="bg-cyan-600"]:not([class*="bg-cyan-600/"]):hover:not(:disabled),
+html .iig-glass-white-3d .iig-neu-btn-primary:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(1.06);
+}
+
+html .iig-glass-white-3d button[class*="bg-cyan-600"]:not([class*="bg-cyan-600/"]) *,
+html .iig-glass-white-3d .iig-neu-btn-primary * {
+  color: #ffffff !important;
+}
+
+html .iig-glass-white-3d button[class*="bg-rose-600"]:not([class*="bg-rose-600/"]) {
+  background: linear-gradient(145deg, #f43f5e 0%, #e11d48 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  color: #ffffff !important;
+  box-shadow:
+    5px 8px 18px -5px rgba(225, 29, 72, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
+}
+
+html .iig-glass-white-3d button[class*="bg-emerald-600"]:not([class*="bg-emerald-600/"]) {
+  background: linear-gradient(145deg, #10b981 0%, #059669 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.35) !important;
+  color: #ffffff !important;
+  box-shadow:
+    5px 8px 18px -5px rgba(5, 150, 105, 0.42),
+    inset 0 1px 0 rgba(255, 255, 255, 0.38) !important;
+}
+
+html .iig-glass-white-3d button[class*="bg-amber-500"]:not([class*="bg-amber-500/"]) {
+  background: linear-gradient(145deg, #fbbf24 0%, #d97706 100%) !important;
+  border: 1px solid rgba(255, 255, 255, 0.42) !important;
+  color: #0f172a !important;
+  box-shadow:
+    5px 8px 18px -5px rgba(217, 119, 6, 0.38),
+    inset 0 1px 0 rgba(255, 255, 255, 0.52) !important;
+}
+
+/* Soft Translucent Glass Status Pills & Alert Surfaces */
+html .iig-glass-white-3d :is([class*="bg-cyan-500/1"], [class*="bg-cyan-950/"]) {
+  background: linear-gradient(145deg, rgba(224, 242, 254, 0.92) 0%, rgba(240, 249, 255, 0.85) 100%) !important;
+  border-color: rgba(14, 165, 233, 0.35) !important;
+  color: #0369a1 !important;
+  box-shadow: 3px 4px 10px -4px rgba(14, 116, 144, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+}
+
+html .iig-glass-white-3d :is([class*="bg-emerald-500/1"], [class*="bg-emerald-950/"]) {
+  background: linear-gradient(145deg, rgba(209, 250, 229, 0.92) 0%, rgba(236, 253, 245, 0.88) 100%) !important;
+  border-color: rgba(16, 185, 129, 0.36) !important;
+  color: #047857 !important;
+  box-shadow: 3px 4px 10px -4px rgba(5, 150, 105, 0.18), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+}
+
+html .iig-glass-white-3d :is([class*="bg-amber-500/1"], [class*="bg-amber-950/"]) {
+  background: linear-gradient(145deg, rgba(254, 243, 199, 0.94) 0%, rgba(255, 251, 235, 0.9) 100%) !important;
+  border-color: rgba(217, 119, 6, 0.36) !important;
+  color: #b45309 !important;
+  box-shadow: 3px 4px 10px -4px rgba(180, 83, 9, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+}
+
+html .iig-glass-white-3d :is([class*="bg-rose-500/1"], [class*="bg-rose-500/2"], [class*="bg-rose-950/"]) {
+  background: linear-gradient(145deg, rgba(255, 228, 230, 0.94) 0%, rgba(255, 241, 242, 0.9) 100%) !important;
+  border-color: rgba(225, 29, 72, 0.34) !important;
+  color: #be123c !important;
+  box-shadow: 3px 4px 10px -4px rgba(190, 18, 60, 0.16), inset 0 1px 0 rgba(255, 255, 255, 0.92) !important;
+}
+
+/* Concave Carved Glass Inputs, Selects & Textareas */
+html .iig-glass-white-3d input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html .iig-glass-white-3d select:not(.iig-bare-select),
+html .iig-glass-white-3d textarea {
+  background: #edf2f8 !important;
+  border: 1px solid rgba(203, 213, 225, 0.72) !important;
+  color: #0f172a !important;
+  box-shadow:
+    inset 3px 3px 7px rgba(148, 163, 184, 0.34),
+    inset -3px -3px 7px rgba(255, 255, 255, 0.96) !important;
+}
+
+html .iig-glass-white-3d input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):focus,
+html .iig-glass-white-3d select:not(.iig-bare-select):focus,
+html .iig-glass-white-3d textarea:focus {
+  outline: none !important;
+  background: #ffffff !important;
+  border-color: #0284c7 !important;
+  box-shadow:
+    inset 2px 2px 5px rgba(148, 163, 184, 0.25),
+    0 0 0 3px rgba(14, 165, 233, 0.22) !important;
+}
+
+html .iig-glass-white-3d input::placeholder,
+html .iig-glass-white-3d textarea::placeholder {
+  color: #64748b !important;
+}
+
+html .iig-glass-white-3d select option {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+/* Translucent Blurred Backdrop for Modals */
+html .iig-glass-white-3d .fixed[class*="inset-0"] {
+  background: rgba(15, 23, 42, 0.24) !important;
+  backdrop-filter: blur(10px) saturate(135%) !important;
+  -webkit-backdrop-filter: blur(10px) saturate(135%) !important;
+}
+
+/* Modal Surface Glow Upgrade */
+html .iig-glass-white-3d .fixed[class*="inset-0"] > div {
+  background: linear-gradient(
+    145deg,
+    rgba(255, 255, 255, 0.94) 0%,
+    rgba(244, 248, 254, 0.88) 100%
+  ) !important;
+  backdrop-filter: blur(26px) saturate(175%) !important;
+  -webkit-backdrop-filter: blur(26px) saturate(175%) !important;
+  border: 1.5px solid rgba(255, 255, 255, 0.96) !important;
+  box-shadow:
+    0 32px 72px -18px rgba(15, 23, 42, 0.26),
+    -8px -8px 24px rgba(255, 255, 255, 0.7),
+    inset 0 2px 0 rgba(255, 255, 255, 1) !important;
+  color: #0f172a !important;
+}
+
+/* Crisp High-Contrast Ink & Sapphire Accents (overrides both dark & gold themes cleanly) */
+html .iig-glass-white-3d :is(.text-white, .text-slate-100, .text-slate-200):not([class*="bg-cyan-600"]):not([class*="bg-cyan-600"] *):not([class*="bg-rose-600"]):not([class*="bg-rose-600"] *):not([class*="bg-emerald-600"]):not([class*="bg-emerald-600"] *):not(.iig-neu-btn-primary):not(.iig-neu-btn-primary *):not(.iig-keep-dark):not(.iig-keep-dark *) {
+  color: #0f172a !important;
+}
+
+html .iig-glass-white-3d .text-slate-300:not(.iig-keep-dark):not(.iig-keep-dark *) {
+  color: #334155 !important;
+}
+
+html .iig-glass-white-3d .text-slate-400:not(.iig-keep-dark):not(.iig-keep-dark *) {
+  color: #475569 !important;
+}
+
+html .iig-glass-white-3d .text-slate-500:not(.iig-keep-dark):not(.iig-keep-dark *) {
+  color: #64748b !important;
+}
+
+html .iig-glass-white-3d :is(.text-cyan-100, .text-cyan-200, .text-cyan-300, .text-cyan-400):not(.iig-keep-dark *):not(.iig-neu-btn-primary *) {
+  color: #0369a1 !important;
+}
+
+html .iig-glass-white-3d :is(.text-emerald-100, .text-emerald-200, .text-emerald-300, .text-emerald-400):not(.iig-keep-dark *) {
+  color: #047857 !important;
+}
+
+html .iig-glass-white-3d :is(.text-amber-100, .text-amber-200, .text-amber-300, .text-amber-400, .text-yellow-300):not(.iig-keep-dark *) {
+  color: #b45309 !important;
+}
+
+html .iig-glass-white-3d :is(.text-rose-100, .text-rose-200, .text-rose-300, .text-rose-400):not(.iig-keep-dark *) {
+  color: #be123c !important;
+}
+
+html .iig-glass-white-3d :is(.text-sky-200, .text-sky-300, .text-sky-400, .text-blue-300, .text-indigo-300):not(.iig-keep-dark *) {
+  color: #0284c7 !important;
+}
+
+/* Borders & Dividers -> Soft Silver Pearl Hairlines */
+html .iig-glass-white-3d :is([class*="border-slate-800"], [class*="border-slate-700"], [class*="border-slate-600"], [class*="border-slate-500"]):not(.iig-keep-dark):not(.iig-keep-dark *) {
+  border-color: rgba(148, 163, 184, 0.28) !important;
+}
+
+html .iig-glass-white-3d :is([class*="divide-slate-800"], [class*="divide-slate-700"]) > * + * {
+  border-color: rgba(148, 163, 184, 0.22) !important;
+}
+
+/* Crisp Glassy White Tables */
+html .iig-glass-white-3d table thead {
+  background: linear-gradient(180deg, rgba(232, 241, 252, 0.88) 0%, rgba(220, 232, 247, 0.72) 100%) !important;
+}
+
+html .iig-glass-white-3d table thead th {
+  color: #1e293b !important;
+  border-bottom: 1px solid rgba(148, 163, 184, 0.28) !important;
+}
+
+html .iig-glass-white-3d table tbody tr:hover {
+  background-color: rgba(224, 242, 254, 0.48) !important;
+}
+
+/* Currency / Toolbar Concave Well */
+html .iig-glass-white-3d .iig-neu-dock {
+  background: #eaf0f8 !important;
+  border: 1px solid rgba(255, 255, 255, 0.88) !important;
+  box-shadow:
+    inset 3px 3px 6px rgba(148, 163, 184, 0.34),
+    inset -3px -3px 6px rgba(255, 255, 255, 0.96) !important;
+  color: #334155 !important;
+}
+
+/* Hover fixes for ghost nav buttons on glassy white */
+html .iig-glass-white-3d button:is([class*="hover:bg-slate-800"], [class*="hover:bg-slate-900"]):hover:not(.iig-neu-nav-active):not(.iig-neu-btn-primary) {
+  background: rgba(255, 255, 255, 0.78) !important;
+  color: #0369a1 !important;
+  box-shadow:
+    4px 5px 12px -4px rgba(100, 116, 139, 0.22),
+    -3px -3px 8px rgba(255, 255, 255, 0.95) !important;
+}
+
+/* Soft Cool-Silver Architectural Leaflet Subsea Map inside IIG Glassy White Portal */
+html .iig-glass-white-3d .leaflet-container {
+  background: #e6eef7 !important;
+  border-radius: 14px;
+}
+
+.iig-osm-glass-tiles {
+  filter: grayscale(18%) brightness(104%) contrast(94%) saturate(82%);
+}
+
+html .iig-glass-white-3d .leaflet-control-zoom a {
+  background: rgba(255, 255, 255, 0.9) !important;
+  color: #0f172a !important;
+  border-color: rgba(148, 163, 184, 0.32) !important;
+  box-shadow: 2px 3px 8px rgba(100, 116, 139, 0.2) !important;
+}
+
+html .iig-glass-white-3d .leaflet-control-zoom a:hover {
+  background: #ffffff !important;
+  color: #0284c7 !important;
+}
+
+.iig-leaflet-tooltip {
+  background: rgba(255, 255, 255, 0.94) !important;
+  border: 1px solid rgba(14, 165, 233, 0.36) !important;
+  color: #0f172a !important;
+  border-radius: 10px !important;
+  padding: 7px 11px !important;
+  box-shadow:
+    0 12px 26px -8px rgba(15, 23, 42, 0.22),
+    inset 0 1px 0 rgba(255, 255, 255, 1) !important;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Preserve crisp dark code view inside router config blocks when intentionally dark */
+html .iig-glass-white-3d .iig-keep-dark {
+  background: linear-gradient(155deg, #0f172a 0%, #162033 100%) !important;
+  color: #e2e8f0 !important;
+  border-color: rgba(51, 65, 85, 0.55) !important;
+  box-shadow: inset 0 2px 10px rgba(2, 6, 23, 0.55) !important;
+}
+
+html .iig-glass-white-3d pre.iig-keep-dark {
+  color: #6ee7b7 !important;
+}
+
+/* Soften rounded-xl cards inside IIG portal into crisp sculpted 3D pearl tiles */
+html .iig-glass-white-3d .iig-neu-card,
+html .iig-glass-white-3d [class*="bg-[#11192C]" i]:is(.rounded-xl, .rounded-2xl):not(input):not(select):not(textarea) {
+  border-radius: 18px;
+}
+
+/* Ensure secondary cyan/amber/rose action buttons keep crisp translucent 3D glass look */
+html .iig-glass-white-3d button[class*="bg-cyan-500/1"],
+html .iig-glass-white-3d button[class*="bg-amber-500/1"],
+html .iig-glass-white-3d button[class*="bg-emerald-500/1"],
+html .iig-glass-white-3d button[class*="bg-rose-500/1"] {
+  transition: transform 140ms cubic-bezier(0.16, 1, 0.3, 1), filter 140ms ease !important;
+}
+
+html .iig-glass-white-3d button[class*="bg-cyan-500/1"]:hover:not(:disabled),
+html .iig-glass-white-3d button[class*="bg-amber-500/1"]:hover:not(:disabled),
+html .iig-glass-white-3d button[class*="bg-emerald-500/1"]:hover:not(:disabled),
+html .iig-glass-white-3d button[class*="bg-rose-500/1"]:hover:not(:disabled) {
+  transform: translateY(-1px);
+  filter: brightness(0.97);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html .iig-glass-white-3d .iig-neu-tile,
+  html .iig-glass-white-3d button {
+    transition: none !important;
+    transform: none !important;
+  }
+}
+
 @media print {
   body {
     background: #ffffff !important;

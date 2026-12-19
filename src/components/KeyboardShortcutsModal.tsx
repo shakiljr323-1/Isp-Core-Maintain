@@ -18,6 +18,7 @@ const PORTAL_SHORTCUTS = [
   { key: 'Alt + 6', label: 'Zone Reseller (/reseller)' },
   { key: 'Alt + 7', label: 'Marketing (/marketing)' },
   { key: 'Alt + 8', label: 'Client Portal (/client)' },
+  { key: 'Alt + 9', label: 'Account Team (/accounts)' },
 ];
 
 export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
@@ -122,7 +123,7 @@ export const KeyboardShortcutsModal: React.FC<KeyboardShortcutsModalProps> = ({
           {isSuperAdmin && (
             <section>
               <h3 className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-                Super Admin Instant Portal Switch
+                Head Ops Instant Portal Switch
               </h3>
               <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
                 {PORTAL_SHORTCUTS.map((p) => (

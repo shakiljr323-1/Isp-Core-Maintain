@@ -238,7 +238,7 @@
     "lookingGlassProxyUrl": "",
     "peeringDbLiveEnabled": true,
     "autoEmailEnabled": true,
-    "nocNotifyEmail": "noc@skilcoreoss.com",
+    "nocNotifyEmail": "noc@alobd.com",
     "updatedAt": "2026-12-18T07:44:18.030Z",
     "updatedBy": "SYSTEM-SEED"
   },
@@ -308,9 +308,9 @@
     "updatedBy": "MASTER-OWNER"
   },
   "tenantGrants": {
-    "tnt-bdhub-01": {
-      "tenantId": "tnt-bdhub-01",
-      "tenantName": "BDHUB Communications",
+    "tnt-alobd-01": {
+      "tenantId": "tnt-alobd-01",
+      "tenantName": "ALOBD Ltd",
       "iigPackageStatus": "Disabled",
       "headAccessFromIig": "Disabled",
       "packageTier": "IIG Section & NTTN Suite",

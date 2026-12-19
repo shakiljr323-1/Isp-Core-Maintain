@@ -53,6 +53,7 @@ import {
   BtrcSubmissionReport,
   BtrcTariffRow,
   ClientReferralRecord,
+  CctvCameraDevice,
   ConnectionOrder,
   FeatureFlagsConfig,
   FranchisePartnerAccount,
@@ -142,6 +143,8 @@ import {
   SpeedCheckResult,
   StaffAccount,
   StaffAttendancePayroll,
+  RoleFeatureOverride,
+  RoleFeatureOverridesMap,
   StaffPermission,
   StaffTier,
   StockLedgerEntry,
@@ -176,9 +179,12 @@ import {
   ApprovalChainStepConfig,
   ErpApprovalRequest,
   ErpAttendanceRecord,
+  ErpCashBookEntry,
   ErpDailyWorkLog,
+  ErpDepartmentBudget,
   ErpDisbursementChannel,
   ErpEmployeeLedgerEntry,
+  ErpEmployeeProfile,
   ErpInstallationTask,
   ErpLeaveRequest,
   ErpVoucherType,
@@ -219,6 +225,8 @@ export interface AuthSession {
   userId?: string;
   employeeCode?: string;
   staffTier?: StaffTier;
+  customRoleId?: string;
+  customRoleTitle?: string;
   marketingLevel?: 'officer' | 'leader';
   permissions?: StaffPermission[];
   redirectPath?: string;
@@ -233,6 +241,9 @@ export interface MasterOwnerSession {
   actorName: string;
   ownerTeamRole?: VendorTeamRole;
   username?: string;
+  allowedMasterTabs?: string[];
+  customRoleId?: string;
+  customRoleTitle?: string;
 }
 
 export interface VendorStaffMember {
@@ -242,12 +253,112 @@ export interface VendorStaffMember {
   phone: string;
   email: string;
   teamRole: VendorStaffRole;
+  customRoleId?: string;
+  customRoleTitle?: string;
+  allowedTabs?: string[];
   hasPassword: boolean;
   active: boolean;
   lastLoginAt?: string;
   createdBy: string;
   createdAt: string;
   updatedAt: string;
+}
+
+export type RolePanelScope = 'head' | 'iig' | 'mac-reseller' | 'master-owner';
+
+export interface CustomPanelRole {
+  id: string;
+  panelScope: RolePanelScope;
+  ownerScopeId: string;
+  roleCode: string;
+  title: string;
+  department: string;
+  clearanceLevel: string;
+  description: string;
+  basePortalRole?: PortalRole;
+  allowedTabs?: string[];
+  permissions: string[];
+  lockedByMasterOwner: boolean;
+  createdBy: string;
+  createdAt: string;
+  updatedAt: string;
+}
+
+export interface SecurityGovernancePolicy {
+  sessionTtlHours: number;
+  enforceStrongPasswords: boolean;
+  minPasswordLength: number;
+  require2faForAdmins: boolean;
+  accountLockoutThreshold: number;
+  accountLockoutMinutes: number;
+  maintenanceReadOnlyLockdown: boolean;
+  cspStrictEnabled: boolean;
+  allowPanelCustomRoles: {
+    head: boolean;
+    iig: boolean;
+    macReseller: boolean;
+  };
+  globalSessionEpoch: number;
+  updatedAt: string;
+  updatedBy: string;
+}
+
+export interface TrackedSessionRecord {
+  jti: string;
+  actorId: string;
+  actorName: string;
+  employeeCode: string;
+  panelScope: RolePanelScope;
+  roleLabel: string;
+  ip: string;
+  userAgent: string;
+  sessionEpoch: number;
+  issuedAt: string;
+  lastSeenAt: string;
+  expiresAt: string;
+  revoked: boolean;
+  revokedReason?: string;
+}
+
+export interface PlatformApiKeyRecord {
+  id: string;
+  name: string;
+  prefix: string;
+  scope: 'read-only' | 'noc-automation' | 'billing-webhook' | 'full-admin';
+  createdBy: string;
+  createdAt: string;
+  expiresAt: string;
+  lastUsedAt?: string;
+  revoked: boolean;
+}
+
+export interface AccountLockoutRecord {
+  accountKey: string;
+  panelScope: RolePanelScope;
+  identifier: string;
+  failures: number;
+  lockedUntil: number;
+  lastAttemptIp: string;
+  lastAttemptAt: string;
+}
+
+export interface MasterSecurityGovernancePayload {
+  policy: SecurityGovernancePolicy;
+  securityScore: {
+    score: number;
+    grade: 'A+' | 'A' | 'B' | 'C';
+    checks: Array<{ label: string; passed: boolean; points: number }>;
+  };
+  activeSessions: TrackedSessionRecord[];
+  lockedAccounts: AccountLockoutRecord[];
+  apiKeys: PlatformApiKeyRecord[];
+  customRoles: CustomPanelRole[];
+  catalogs: {
+    headPermissions: StaffPermission[];
+    iigPermissions: Array<{ key: string; label: string; description: string }>;
+    resellerPermissions: Array<{ key: string; label: string; description: string }>;
+    masterOwnerPermissions: Array<{ key: string; label: string; tab: string; description: string }>;
+  };
 }
 
 export interface VendorTeamActivityRecord {
@@ -806,6 +917,8 @@ export const ispApi = {
       fullName: string;
       role?: PortalRole;
       staffTier?: StaffTier;
+      customRoleId?: string;
+      customRoleTitle?: string;
       marketingLevel?: 'officer' | 'leader';
       subscriberUserId?: string;
       permissions?: StaffPermission[];
@@ -841,6 +954,8 @@ export const ispApi = {
       employeeCode?: string;
       role?: PortalRole;
       staffTier?: StaffTier;
+      customRoleId?: string;
+      customRoleTitle?: string;
       marketingLevel?: 'officer' | 'leader';
       subscriberUserId?: string;
       permissions?: StaffPermission[];
@@ -1074,10 +1189,119 @@ export const ispApi = {
       message: string;
     }>('/api/reseller/bulk-renew', { method: 'POST', body: JSON.stringify(payload) }, token),
 
+  getHeadCustomRoles: (token: string) =>
+    apiFetch<{ roles: CustomPanelRole[]; allowCreation: boolean }>('/api/rbac/custom-roles', {}, token),
+
+  createHeadCustomRole: (
+    token: string,
+    payload: {
+      title: string;
+      roleCode: string;
+      department?: string;
+      description?: string;
+      basePortalRole: PortalRole;
+      permissions: StaffPermission[];
+    }
+  ) =>
+    apiFetch<{ role: CustomPanelRole; roles: CustomPanelRole[]; message: string }>(
+      '/api/rbac/custom-roles',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteHeadCustomRole: (token: string, id: string) =>
+    apiFetch<{ deleted: boolean; roles: CustomPanelRole[]; message: string }>(
+      `/api/rbac/custom-roles/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  getRoleFeatures: (token: string) =>
+    apiFetch<{
+      roleFeatureOverrides: RoleFeatureOverridesMap;
+      allPermissions: StaffPermission[];
+    }>('/api/rbac/role-features', {}, token),
+
+  saveRoleFeatures: (
+    token: string,
+    role: PortalRole,
+    payload: {
+      addedNavKeys: string[];
+      removedNavKeys: string[];
+      addedPermissions: StaffPermission[];
+    }
+  ) =>
+    apiFetch<{
+      role: PortalRole;
+      override: RoleFeatureOverride;
+      roleFeatureOverrides: RoleFeatureOverridesMap;
+      message: string;
+    }>(
+      `/api/rbac/role-features/${encodeURIComponent(role)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  resetRoleFeatures: (token: string, role: PortalRole) =>
+    apiFetch<{
+      role: PortalRole;
+      reset: boolean;
+      roleFeatureOverrides: RoleFeatureOverridesMap;
+      message: string;
+    }>(
+      `/api/rbac/role-features/${encodeURIComponent(role)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  getResellerCustomRoles: (token: string) =>
+    apiFetch<{
+      roles: CustomPanelRole[];
+      permissionCatalog: Array<{ key: string; label: string; description: string }>;
+      allowCreation: boolean;
+    }>('/api/reseller/custom-roles', {}, token),
+
+  createResellerCustomRole: (
+    token: string,
+    payload: { title: string; roleCode?: string; description?: string; permissions: string[] }
+  ) =>
+    apiFetch<{ role: CustomPanelRole; roles: CustomPanelRole[]; message: string }>(
+      '/api/reseller/custom-roles',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteResellerCustomRole: (token: string, id: string) =>
+    apiFetch<{ deleted: boolean; roles: CustomPanelRole[]; message: string }>(
+      `/api/reseller/custom-roles/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
   resellerCreateLineman: (
     token: string,
-    payload: { fullName: string; username: string; phone: string; area: string; password: string }
+    payload: {
+      fullName: string;
+      username: string;
+      phone: string;
+      area: string;
+      password: string;
+      customRoleId?: string;
+      customRoleTitle?: string;
+      permissions?: string[];
+    }
   ) => apiFetch<ResellerLinemanAccount>('/api/reseller/linemen', { method: 'POST', body: JSON.stringify(payload) }, token),
+
+  resellerUpdateLinemanRole: (
+    token: string,
+    id: string,
+    payload: { customRoleId?: string; customRoleTitle?: string; permissions?: string[] }
+  ) =>
+    apiFetch<ResellerLinemanAccount>(
+      `/api/reseller/linemen/${encodeURIComponent(id)}/role`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
 
   resellerToggleLineman: (token: string, id: string) =>
     apiFetch<ResellerLinemanAccount>(`/api/reseller/linemen/${id}/toggle`, { method: 'PATCH' }, token),
@@ -1246,7 +1470,7 @@ export const ispApi = {
       token
     ),
 
-  decideResellerTopUp: (token: string, id: string, decision: 'approve' | 'reject') =>
+  decideResellerTopUp: (token: string, id: string, decision: 'verify' | 'approve' | 'reject') =>
     apiFetch<{ request: ResellerTopUpRequest }>(
       `/api/reseller/topup-requests/${id}/decision`,
       { method: 'POST', body: JSON.stringify({ decision }) },
@@ -1515,7 +1739,12 @@ export const ispApi = {
   disburseStaffPayroll: (
     token: string,
     id: string,
-    payload?: { fieldAllowanceBdt?: number; overtimeBdt?: number; deductionsBdt?: number }
+    payload?: {
+      fieldAllowanceBdt?: number;
+      overtimeBdt?: number;
+      deductionsBdt?: number;
+      channel?: 'Cash' | 'bKash' | 'Nagad' | 'Bank';
+    }
   ) =>
     apiFetch<StaffAttendancePayroll>(
       `/api/finance-erp/payroll/${id}/disburse`,
@@ -3554,6 +3783,112 @@ export interface EdgeSecurityOverviewPayload {
 
 // --- SOFTWARE COMPANY OWNER PORTAL (/master-owner) API ---
 export const masterOwnerApi = {
+  getSecurityGovernance: (token: string) =>
+    apiFetch<MasterSecurityGovernancePayload>('/api/master-owner/security-governance', {}, token),
+
+  updateSecurityGovernancePolicy: (token: string, patch: Partial<SecurityGovernancePolicy>) =>
+    apiFetch<{ policy: SecurityGovernancePolicy; governance: MasterSecurityGovernancePayload; message: string }>(
+      '/api/master-owner/security-governance/policy',
+      { method: 'PUT', body: JSON.stringify(patch) },
+      token
+    ),
+
+  revokeSecuritySession: (token: string, payload: { jti?: string; panicRevokeAll?: boolean }) =>
+    apiFetch<{
+      revoked?: boolean;
+      revokedCount?: number;
+      governance: MasterSecurityGovernancePayload;
+      message: string;
+    }>(
+      '/api/master-owner/security-governance/sessions/revoke',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  unlockLockedAccount: (token: string, accountKey: string) =>
+    apiFetch<{ unlocked: boolean; governance: MasterSecurityGovernancePayload; message: string }>(
+      '/api/master-owner/security-governance/unlock-account',
+      { method: 'POST', body: JSON.stringify({ accountKey }) },
+      token
+    ),
+
+  createPlatformApiKey: (
+    token: string,
+    payload: {
+      name: string;
+      scope: 'read-only' | 'noc-automation' | 'billing-webhook' | 'full-admin';
+      validDays: number;
+    }
+  ) =>
+    apiFetch<{
+      apiKey: PlatformApiKeyRecord;
+      plainKey: string;
+      governance: MasterSecurityGovernancePayload;
+      message: string;
+    }>(
+      '/api/master-owner/security-governance/api-keys',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  revokePlatformApiKey: (token: string, id: string) =>
+    apiFetch<{ revoked: boolean; governance: MasterSecurityGovernancePayload; message: string }>(
+      `/api/master-owner/security-governance/api-keys/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  getCustomRoles: (token: string) =>
+    apiFetch<{ customRoles: CustomPanelRole[] }>('/api/master-owner/custom-roles', {}, token),
+
+  createCustomRole: (
+    token: string,
+    payload: {
+      panelScope: RolePanelScope;
+      ownerScopeId?: string;
+      title: string;
+      roleCode?: string;
+      department?: string;
+      clearanceLevel?: string;
+      description?: string;
+      basePortalRole?: PortalRole;
+      allowedTabs?: string[];
+      permissions: string[];
+      lockedByMasterOwner?: boolean;
+    }
+  ) =>
+    apiFetch<{ role?: CustomPanelRole; governance: MasterSecurityGovernancePayload; message: string }>(
+      '/api/master-owner/custom-roles',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateCustomRole: (
+    token: string,
+    id: string,
+    payload: {
+      panelScope?: RolePanelScope;
+      title?: string;
+      department?: string;
+      description?: string;
+      lockedByMasterOwner?: boolean;
+      permissions?: string[];
+      allowedTabs?: string[];
+    }
+  ) =>
+    apiFetch<{ role?: CustomPanelRole; governance: MasterSecurityGovernancePayload; message: string }>(
+      `/api/master-owner/custom-roles/${encodeURIComponent(id)}`,
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteCustomRole: (token: string, id: string) =>
+    apiFetch<{ deleted: boolean; governance: MasterSecurityGovernancePayload; message: string }>(
+      `/api/master-owner/custom-roles/${encodeURIComponent(id)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
   getEdgeSecurityOverview: (token: string) =>
     apiFetch<EdgeSecurityOverviewPayload>('/api/master-owner/edge-security', {}, token),
 
@@ -3659,6 +3994,7 @@ export const masterOwnerApi = {
     token: string,
     payload: {
       teamRole: VendorStaffRole;
+      customRoleId?: string;
       username: string;
       fullName: string;
       phone?: string;
@@ -4433,6 +4769,47 @@ export const staffErpApi = {
     apiFetch<{ request: ErpApprovalRequest; ledgerEntry: ErpEmployeeLedgerEntry; message: string }>(
       `/api/staff-erp/requests/${encodeURIComponent(id)}/disburse`,
       { method: 'POST', body: JSON.stringify({ channel, disbursedBy }) },
+      token
+    ),
+};
+
+export interface AccountsOverviewPayload {
+  approvalChain: ApprovalChainStepConfig[];
+  kpis: {
+    cashBalanceBdt: number;
+    todayCashInBdt: number;
+    todayCashOutBdt: number;
+    awaitingAccountApproval: number;
+    readyToDisburse: number;
+    totalUnpaidDueBdt: number;
+    totalPayrollPendingBdt: number;
+    totalUpstreamPendingBdt: number;
+  };
+  approvalRequests: ErpApprovalRequest[];
+  employees: ErpEmployeeProfile[];
+  ledgerEntries: ErpEmployeeLedgerEntry[];
+  departmentBudgets: ErpDepartmentBudget[];
+  cashBook: ErpCashBookEntry[];
+}
+
+export const accountsApi = {
+  getOverview: (token: string) =>
+    apiFetch<AccountsOverviewPayload>('/api/accounts/overview', {}, token),
+
+  addCashEntry: (
+    token: string,
+    payload: {
+      type: 'Cash In' | 'Cash Out';
+      category: ErpCashBookEntry['category'];
+      channel: ErpCashBookEntry['channel'];
+      amountBdt: number;
+      refNo?: string;
+      particulars: string;
+    }
+  ) =>
+    apiFetch<{ entry: ErpCashBookEntry; cashBalanceBdt: number }>(
+      '/api/accounts/cash-entries',
+      { method: 'POST', body: JSON.stringify(payload) },
       token
     ),
 };
@@ -7444,6 +7821,38 @@ export const iigPortalApi = {
       token
     ),
 
+  createCustomRole: (
+    token: string,
+    payload: {
+      title: string;
+      key?: string;
+      department?: string;
+      clearanceLevel?: 'L4 Executive' | 'L3 Management' | 'L2 Operations' | 'L1 Partner';
+      summary?: string;
+      defaultPermissions: import('../types').IigPermissionKey[];
+    }
+  ) =>
+    apiFetch<{
+      role: import('../types').IigRoleDefinition;
+      roles: import('../types').IigRoleDefinition[];
+      message: string;
+    }>(
+      '/api/iig-portal/roles',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteCustomRole: (token: string, roleKey: import('../types').IigRoleKey) =>
+    apiFetch<{
+      deleted: boolean;
+      roles: import('../types').IigRoleDefinition[];
+      message: string;
+    }>(
+      `/api/iig-portal/roles/${encodeURIComponent(roleKey)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
   createStaffMember: (
     token: string,
     payload: {
@@ -8283,6 +8692,179 @@ export const iigEnterpriseApi = {
       message: string;
     }>('/api/iig-enterprise/audit/verify', {}, token),
 };
+
+export interface Pop360StaffMember {
+  id: string;
+  employeeCode: string;
+  fullName: string;
+  role: string;
+  staffTier?: string;
+  phone: string;
+  zone: string;
+  openTickets: number;
+  liveGps: {
+    lat: number;
+    lng: number;
+    speedKmh: number;
+    batteryPct: number;
+    currentTask: string;
+    nearestPop: string;
+    geofenceStatus: string;
+    lastPingAt: string;
+    trail: Array<{ lat: number; lng: number; at: string }>;
+  } | null;
+  recentAttendance: ErpAttendanceRecord[];
+  recentWorkLogs: ErpDailyWorkLog[];
+}
+
+export interface Pop360SummaryPayload {
+  pop: PopStation;
+  router: {
+    id: string;
+    name: string;
+    host: string;
+    status: string;
+    cpuLoad: number;
+    activeSessions: number;
+  } | null;
+  olts: Array<{
+    id: string;
+    name: string;
+    vendor: string;
+    status: string;
+    activeOnus: number;
+    losCount: number;
+  }>;
+  powerStatus: PopPowerTelemetry | null;
+  subscriberKpis: {
+    total: number;
+    online: number;
+    offline: number;
+    unpaid: number;
+    suspended: number;
+    losAlerts: number;
+    totalDueBdt: number;
+  };
+  cameras: CctvCameraDevice[];
+  availableCamerasToLink: Array<{
+    id: string;
+    name: string;
+    location: string;
+    protocol: 'RTSP' | 'HLS';
+    status: string;
+    popId?: string;
+  }>;
+  stockItems: Array<InventoryItem & { remainingQty: number; lowStock: boolean }>;
+  stockSummary: {
+    skuCount: number;
+    totalUnits: number;
+    remainingUnits: number;
+    lowStockCount: number;
+    stockValueBdt: number;
+  };
+  assignedStaff: Pop360StaffMember[];
+  hasMarketingAssigned: boolean;
+  salesQueries: MarketingLead[];
+  connectionOrders: ConnectionOrder[];
+  splitters: OpticalSplitter[];
+  packages: PackagePlan[];
+}
+
+export const pop360Api = {
+  getSummary: (token: string, popId: string) =>
+    apiFetch<Pop360SummaryPayload>(`/api/pops/${encodeURIComponent(popId)}/summary-360`, {}, token),
+
+  autoConnectCamera: (
+    token: string,
+    popId: string,
+    payload: {
+      existingCameraId?: string;
+      name?: string;
+      protocol?: 'RTSP' | 'HLS';
+      streamUrl?: string;
+    }
+  ) =>
+    apiFetch<{ camera: CctvCameraDevice; message: string }>(
+      `/api/pops/${encodeURIComponent(popId)}/cameras/auto-connect`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  getFiberMap: (token: string, popId: string, date?: string) =>
+    apiFetch<import('../types').PopFiberMapPayload>(
+      `/api/pops/${encodeURIComponent(popId)}/fiber-map${date ? `?date=${encodeURIComponent(date)}` : ''}`,
+      {},
+      token
+    ),
+
+  addFiberNode: (
+    token: string,
+    popId: string,
+    payload: {
+      kind: import('../types').PopFiberNodeKind;
+      label: string;
+      code?: string;
+      lat: number;
+      lng: number;
+      capacity?: string;
+      coreColor?: string;
+      notes?: string;
+    }
+  ) =>
+    apiFetch<{ node: import('../types').PopFiberNode; message: string }>(
+      `/api/pops/${encodeURIComponent(popId)}/fiber-map/nodes`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteFiberNode: (token: string, popId: string, nodeId: string) =>
+    apiFetch<{ deleted: boolean; message: string }>(
+      `/api/pops/${encodeURIComponent(popId)}/fiber-map/nodes/${encodeURIComponent(nodeId)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  addFiberRoute: (
+    token: string,
+    popId: string,
+    payload: {
+      kind: import('../types').PopFiberRouteKind;
+      label: string;
+      coreCount: '2C Drop' | '4C' | '12C' | '24C' | '48C' | '96C';
+      points: Array<{ lat: number; lng: number }>;
+      notes?: string;
+    }
+  ) =>
+    apiFetch<{ route: import('../types').PopFiberRoute; message: string }>(
+      `/api/pops/${encodeURIComponent(popId)}/fiber-map/routes`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  deleteFiberRoute: (token: string, popId: string, routeId: string) =>
+    apiFetch<{ deleted: boolean; message: string }>(
+      `/api/pops/${encodeURIComponent(popId)}/fiber-map/routes/${encodeURIComponent(routeId)}`,
+      { method: 'DELETE' },
+      token
+    ),
+
+  recordDailyTrackPoint: (
+    token: string,
+    popId: string,
+    payload: {
+      date?: string;
+      lat: number;
+      lng: number;
+      stopLabel: string;
+    }
+  ) =>
+    apiFetch<{ point: import('../types').PopDailyTrackPoint; message: string }>(
+      `/api/pops/${encodeURIComponent(popId)}/fiber-map/daily-track`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+};
+
 
 
 

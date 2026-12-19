@@ -39,7 +39,7 @@ const DEFAULT_BILLING_RULES: BillingAutomationRulesRecord = {
 };
 
 const DEFAULT_RECEIPT_BRANDING: ThermalReceiptBrandingRecord = {
-  headerTitle: 'ALO COMMUNICATIONS LTD.',
+  headerTitle: 'ALOBD LTD',
   subtitle: 'Nationwide FTTx Broadband & Enterprise Fiber',
   hotline: '16715 / 09612-316715',
   addressLine: 'House 24, Road 11, Banani, Dhaka-1213',

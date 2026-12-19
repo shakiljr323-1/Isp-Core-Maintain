@@ -291,7 +291,7 @@ export const IigHeadAccessBridgeModal: React.FC<IigHeadAccessBridgeModalProps> =
                   type="text"
                   value={companyName}
                   onChange={(e) => setCompanyName(e.target.value)}
-                  placeholder="e.g. Apex Global IIG / Alo Communications"
+                  placeholder="e.g. ALOBD Ltd IIG / National ISP"
                   className="mt-1 w-full rounded-lg border border-slate-700 bg-[#060a14] px-3 py-2 text-xs text-white focus:border-cyan-500 focus:outline-none"
                 />
               </div>

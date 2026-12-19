@@ -627,7 +627,7 @@ export const FttxEngineeringSuite: React.FC<FttxEngineeringSuiteProps> = ({
         ? sp.longitude
         : DHAKA_DEFAULT_CENTER.lng + idx * 0.004;
       const payload = [
-        `FIBERCORE-FTTX|SPLITTER|${sp.code}`,
+        `ALOBD-FTTX|SPLITTER|${sp.code}`,
         `AREA:${sp.locationAddress}|RATIO:${sp.ratio}|TRUNK:${sp.trunkDistanceKm}km`,
         `PORTS:${stats.used}/${stats.total} (FREE:${stats.free})`,
         `GPS:${lat.toFixed(6)},${lng.toFixed(6)}`,
@@ -651,7 +651,7 @@ export const FttxEngineeringSuite: React.FC<FttxEngineeringSuiteProps> = ({
 
     fieldAssets.forEach((asset) => {
       const payload = [
-        `FIBERCORE-FTTX|${asset.kind.toUpperCase()}|${asset.code}`,
+        `ALOBD-FTTX|${asset.kind.toUpperCase()}|${asset.code}`,
         `NAME:${asset.name}|CORES:${asset.coreCount}C|STATUS:${asset.status}`,
         `GPS:${asset.latitude.toFixed(6)},${asset.longitude.toFixed(6)}`,
       ].join('\n');
@@ -742,13 +742,13 @@ export const FttxEngineeringSuite: React.FC<FttxEngineeringSuiteProps> = ({
 
   const handleExportKml = () => {
     const kml = buildNetworkKml({ olts, splitters, subscribers, fieldAssets, backboneRoutes });
-    downloadTextFile('FiberCore_FTTx_Network.kml', kml, 'application/vnd.google-earth.kml+xml');
+    downloadTextFile('ALOBD_FTTx_Network.kml', kml, 'application/vnd.google-earth.kml+xml');
     onNotify?.(`Exported Google Earth KML (${olts.length} OLTs, ${splitters.length} Splitters, ${subscribers.length} Drop Spans).`);
   };
 
   const handleExportGeoJson = () => {
     const geojson = buildNetworkGeoJson({ olts, splitters, subscribers, fieldAssets, backboneRoutes });
-    downloadTextFile('FiberCore_FTTx_Network.geojson', geojson, 'application/geo+json');
+    downloadTextFile('ALOBD_FTTx_Network.geojson', geojson, 'application/geo+json');
     onNotify?.('Exported RFC 7946 GeoJSON fiber inventory for QGIS / GIS tools.');
   };
 
@@ -2105,7 +2105,7 @@ export const FttxEngineeringSuite: React.FC<FttxEngineeringSuiteProps> = ({
                   )}
                   <div className="min-w-0 space-y-1">
                     <div className="font-mono text-[10px] font-bold uppercase tracking-wider text-cyan-700">
-                      FiberCore FTTx Asset Tag
+                      ALOBD Ltd FTTx Asset Tag
                     </div>
                     <div className="font-display text-sm font-extrabold text-slate-950 truncate">
                       {item.code}

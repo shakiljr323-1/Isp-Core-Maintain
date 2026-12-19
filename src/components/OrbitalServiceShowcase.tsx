@@ -173,9 +173,9 @@ const ORBITAL_SERVICES: OrbitalServiceItem[] = [
     category: 'Enterprise Finance & Approvals',
     headline: 'ABX / CBAS ERP & Sequential Approval',
     description:
-      'Lock every expense, stock draw, and conveyance claim inside a tamper-proof System Admin → Accounts → DGM sequential approval ledger.',
+      'Lock every expense, stock draw, and conveyance claim inside a tamper-proof System → Admin → Account → Head sequential approval ledger.',
     deliverables: [
-      'System Admin → Accounts → DGM serial lock',
+      'System → Admin → Account → Head serial lock',
       'Field conveyance & fiber drum warehouse ledger',
       'Automated Mushak 6.3 VAT & POP P&L reports',
       'Physical & Logical Installation sign-off flow',
@@ -189,22 +189,22 @@ const ORBITAL_SERVICES: OrbitalServiceItem[] = [
     accentText: 'text-purple-200',
     demoService: 'ISP Internal HR, Installation & CBAS Accounting ERP',
     prefillNote:
-      'Orbital Showcase Selection: ABX / CBAS ERP & Sequential Approval (System Admin -> Accounts -> DGM Ledger)',
+      'Orbital Showcase Selection: ABX / CBAS ERP & Sequential Approval (System -> Admin -> Account -> Head Ledger)',
     icon: ShieldCheck,
     previewHeader: 'CBAS Sequential Approval',
-    previewBadge: '3-Stage Tamper Lock',
+    previewBadge: '4-Stage Tamper Lock',
     heroMetricValue: '100%',
     heroMetricLabel: 'serial audit compliance',
     metrics: [
-      { label: 'DGM Queue', value: '৳84,200', delta: '6 Vouchers' },
+      { label: 'Head Queue', value: '৳84,200', delta: '6 Vouchers' },
       { label: 'Mushak 6.3', value: 'Auto-VAT', delta: 'BTRC Ready' },
       { label: 'POP Margin', value: '+34.2%', delta: 'Live P&L' },
     ],
     liveRows: [
       {
         primary: 'REQ-4092 · 12-Core Armored Fiber',
-        secondary: 'SysAdmin ✓ → Accounts ✓ → DGM',
-        state: 'Stage 3/3',
+        secondary: 'Sys ✓ → Adm ✓ → Acc ✓ → Head',
+        state: 'Stage 4/4',
         tone: 'violet',
       },
       {
@@ -501,7 +501,7 @@ export const OrbitalServiceShowcase: React.FC<OrbitalServiceShowcaseProps> = ({
     typeof window !== 'undefined' ? window.innerWidth < 540 : false
   );
 
-  const displayedCompanyName = (customBrandName.trim() || vendorCompany || 'SkilCoreOSS').trim();
+  const displayedCompanyName = (customBrandName.trim() || vendorCompany || 'ALOBD Ltd').trim();
 
   const saveCustomBrandName = useCallback(
     (nextName: string) => {

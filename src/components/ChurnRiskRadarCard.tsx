@@ -95,7 +95,7 @@ export const ChurnRiskRadarCard: React.FC<ChurnRiskRadarCardProps> = ({
   token,
   subscribers,
   tickets,
-  brandName = 'Alo Communications',
+  brandName = 'ALOBD Ltd',
   onRefresh,
   onNotify,
   onInspectSubscriber,

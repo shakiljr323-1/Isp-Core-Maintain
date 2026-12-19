@@ -3,6 +3,7 @@ import fs from 'fs';
 import path from 'path';
 import zlib from 'zlib';
 import type { NextFunction, Request, Response } from 'express';
+import { getSecurityPolicy } from './securityGovernanceStore.ts';
 
 export interface EdgeSecurityConfig {
   cacheEnabled: boolean;
@@ -81,11 +82,11 @@ const DEFAULT_CONFIG: EdgeSecurityConfig = {
   strictBotMode: false,
   injectionGuardEnabled: true,
   exploitPathShieldEnabled: true,
-  apiRateLimitPerMin: 600,
-  authRateLimitPer5Min: 60,
-  publicPostRateLimitPerMin: 60,
-  autoBanThreshold: 8,
-  autoBanMinutes: 15,
+  apiRateLimitPerMin: 1500,
+  authRateLimitPer5Min: 180,
+  publicPostRateLimitPerMin: 120,
+  autoBanThreshold: 12,
+  autoBanMinutes: 10,
   blockedIps: [],
   allowlistedIps: ['127.0.0.1', '::1'],
   updatedAt: new Date().toISOString(),
@@ -155,19 +156,19 @@ export function loadEdgeSecurityConfig(): EdgeSecurityConfig {
       // Automatically upgrade untouched system defaults to prevent NAT/proxy rate-limit lockouts
       let migrated = false;
       if (merged.updatedBy === 'SYSTEM') {
-        if (merged.apiRateLimitPerMin <= 240) {
+        if (merged.apiRateLimitPerMin <= 600) {
           merged.apiRateLimitPerMin = DEFAULT_CONFIG.apiRateLimitPerMin;
           migrated = true;
         }
-        if (merged.authRateLimitPer5Min <= 30) {
+        if (merged.authRateLimitPer5Min <= 60) {
           merged.authRateLimitPer5Min = DEFAULT_CONFIG.authRateLimitPer5Min;
           migrated = true;
         }
-        if (merged.publicPostRateLimitPerMin <= 25) {
+        if (merged.publicPostRateLimitPerMin <= 60) {
           merged.publicPostRateLimitPerMin = DEFAULT_CONFIG.publicPostRateLimitPerMin;
           migrated = true;
         }
-        if (merged.autoBanThreshold <= 6) {
+        if (merged.autoBanThreshold <= 8) {
           merged.autoBanThreshold = DEFAULT_CONFIG.autoBanThreshold;
           migrated = true;
         }
@@ -382,14 +383,43 @@ function hasMaliciousBodyTokens(value: unknown, depth = 0): string | null {
  * Security Hardening HTTP Headers Middleware (iFrame & Firebase-Popup Safe)
  */
 export function securityHeadersMiddleware(req: Request, res: Response, next: NextFunction) {
+  const secPolicy = getSecurityPolicy();
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
   res.setHeader('X-DNS-Prefetch-Control', 'off');
+  res.setHeader('X-Permitted-Cross-Domain-Policies', 'none');
   res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(self)');
   res.setHeader('Cross-Origin-Opener-Policy', 'same-origin-allow-popups');
-  res.setHeader('X-Shield-Engine', 'FiberCore-EdgeWAF/1.0');
+  res.setHeader('X-Shield-Engine', 'ALOBD-EdgeWAF/2.0');
+  if (secPolicy.cspStrictEnabled) {
+    res.setHeader(
+      'Content-Security-Policy',
+      "object-src 'none'; base-uri 'self'; frame-ancestors 'self' https://aistudio.google.com https://*.google.com;"
+    );
+  }
   if (req.secure || req.headers['x-forwarded-proto'] === 'https') {
     res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+  }
+  next();
+}
+
+export function maintenanceLockdownMiddleware(req: Request, res: Response, next: NextFunction) {
+  const secPolicy = getSecurityPolicy();
+  if (!secPolicy.maintenanceReadOnlyLockdown) {
+    next();
+    return;
+  }
+  const pathname = req.path || '/';
+  const isSafeRead = req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS';
+  const isMasterOrAuthRoute =
+    pathname.startsWith('/api/master-owner/') ||
+    pathname.startsWith('/api/auth/') ||
+    pathname.startsWith('/api/iig-portal/login');
+  if (pathname.startsWith('/api/') && !isSafeRead && !isMasterOrAuthRoute) {
+    res.status(503).json({
+      error: 'System is temporarily in Master Owner Read-Only Security Lockdown. Mutations are paused.',
+    });
+    return;
   }
   next();
 }
@@ -550,7 +580,11 @@ export function wafAndBotProtectionMiddleware(req: Request, res: Response, next:
   // 6. Sliding-Window Rate Limiting on /api/*
   if (pathname.startsWith('/api/') && !isAllowlisted) {
     // 6a. Auth brute-force limiter (IP + path; only escalates to quarantine on severe sustained brute-force 2x over limit)
-    if (req.method === 'POST' && AUTH_ROUTE_PREFIXES.some((p) => pathname.startsWith(p))) {
+    if (
+      req.method === 'POST' &&
+      !pathname.endsWith('/logout') &&
+      AUTH_ROUTE_PREFIXES.some((p) => pathname.startsWith(p))
+    ) {
       const check = consumeRateBucket(
         authRateBuckets,
         `${ip}:auth`,
@@ -660,6 +694,8 @@ const CACHEABLE_PUBLIC_GET_PATHS = new Set([
   '/api/public/tenant-brand',
   '/api/public/portal-meta',
   '/api/public/portal-status',
+  '/api/public/network-status',
+  '/api/public/noc-preview',
   '/api/public/packages',
   '/api/iig/access-policy',
   '/api/iig-portal/directory',
@@ -861,7 +897,7 @@ export async function warmPublicEdgeCache(port: number): Promise<{ warmed: numbe
       try {
         const resp = await fetch(`http://127.0.0.1:${port}${route}`, {
           headers: {
-            'User-Agent': 'FiberCore-CacheWarmer/1.0',
+            'User-Agent': 'ALOBD-CacheWarmer/1.0',
             'Accept-Encoding': 'gzip',
           },
         });

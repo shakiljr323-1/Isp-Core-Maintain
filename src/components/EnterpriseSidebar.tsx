@@ -16,6 +16,7 @@ import {
   ChevronDown,
   ChevronLeft,
   ChevronRight,
+  ClipboardCheck,
   ClipboardPlus,
   Cpu,
   CreditCard,
@@ -74,7 +75,7 @@ import {
   Zap,
 } from 'lucide-react';
 import { useTheme } from '../contexts/ThemeContext';
-import { PortalRole, StaffPermission, StaffTier } from '../types';
+import { PortalRole, RoleFeatureOverride, StaffPermission, StaffTier } from '../types';
 
 export type EnterpriseNavKey =
   | 'dashboard'
@@ -100,6 +101,8 @@ export type EnterpriseNavKey =
   | 'radius-coa-manager'
   | 'capacity-forecaster'
   | 'pop-power-predictive'
+  | 'accounts-portal'
+  | 'my-requisitions'
   | 'finance-erp'
   | 'staff-erp'
   | 'optical'
@@ -311,14 +314,14 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
       { key: 'add-customer', label: 'Add Customer', icon: UserPlus, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller'], requiredPermission: 'create_customer' },
       { key: 'list-customers', label: 'List Customers', icon: Users, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller'] },
       { key: 'search-customer', label: 'Search Customer', icon: Search, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller'] },
-      { key: 'customer-payments', label: 'Customer Payments', icon: Receipt, roles: ['system', 'admin', 'noc', 'callcenter'], requiredPermission: 'view_billing' },
+      { key: 'customer-payments', label: 'Customer Payments', icon: Receipt, roles: ['system', 'admin', 'accounts', 'noc', 'callcenter'], requiredPermission: 'view_billing' },
       { key: 'packages', label: 'Packages', icon: Package, roles: ['system', 'admin'] },
       { key: 'pop', label: 'POP', icon: Server, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'box', label: 'Box', icon: Box, roles: ['system', 'admin', 'noc', 'engineer'], requiredPermission: 'edit_splitter_map' },
       { key: 'sq-location', label: 'SQ Location', icon: MapPin, roles: ['system', 'admin', 'noc', 'engineer'], requiredPermission: 'edit_splitter_map' },
       { key: 'session-log', label: 'Session Log', icon: Activity, roles: ['system', 'admin', 'noc', 'engineer'] },
-      { key: 'billing-cycle', label: 'Billing Cycle', icon: RefreshCw, roles: ['system', 'admin'] },
-      { key: 'due-report', label: 'Due Report', icon: CreditCard, roles: ['system', 'admin', 'noc', 'callcenter', 'reseller'], requiredPermission: 'view_billing' },
+      { key: 'billing-cycle', label: 'Billing Cycle', icon: RefreshCw, roles: ['system', 'admin', 'accounts'] },
+      { key: 'due-report', label: 'Due Report', icon: CreditCard, roles: ['system', 'admin', 'accounts', 'noc', 'callcenter', 'reseller'], requiredPermission: 'view_billing' },
       { key: 'reconnect-report', label: 'Reconnect Report', icon: UserCheck, roles: ['system', 'admin', 'noc'] },
       { key: 'cust-summ', label: 'Cust Summ', icon: BarChart3, roles: ['system', 'admin'] },
       { key: 'disconnect-analysis', label: 'Disconnect Analysis', icon: PowerOff, roles: ['system', 'admin', 'noc', 'engineer'] },
@@ -366,10 +369,12 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
     id: 'reports',
     title: 'REPORTS & FINANCE ERP',
     items: [
-      { key: 'staff-erp', label: 'Staff ERP & CBAS Approvals', icon: Briefcase, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'marketing'] },
-      { key: 'revenue-omnichannel', label: 'SSLCommerz, OTT, Hotspot & WA', icon: CreditCard, roles: ['system', 'admin', 'noc', 'reseller', 'callcenter'] },
-      { key: 'finance-erp', label: 'ISP Finance ERP & Mushak 6.3', icon: Calculator, roles: ['system', 'admin'] },
-      { key: 'executive-analytics', label: 'Executive P&L & Margin CFO', icon: TrendingUp, roles: ['system', 'admin'] },
+      { key: 'my-requisitions', label: 'My Requisitions & Approvals', icon: ClipboardCheck, roles: ['system', 'admin', 'accounts', 'noc', 'engineer', 'callcenter', 'marketing', 'reseller'] },
+      { key: 'staff-erp', label: 'Staff ERP & CBAS Approvals', icon: Briefcase, roles: ['system', 'admin', 'accounts', 'noc', 'engineer', 'callcenter', 'marketing', 'reseller'] },
+      { key: 'revenue-omnichannel', label: 'SSLCommerz, OTT, Hotspot & WA', icon: CreditCard, roles: ['system', 'admin', 'accounts', 'noc', 'reseller', 'callcenter'] },
+      { key: 'accounts-portal', label: 'Account Team Portal', icon: Calculator, roles: ['system', 'accounts'] },
+      { key: 'finance-erp', label: 'ISP Finance ERP & Mushak 6.3', icon: Calculator, roles: ['system', 'admin', 'accounts'] },
+      { key: 'executive-analytics', label: 'Executive P&L & Margin CFO', icon: TrendingUp, roles: ['system', 'admin', 'accounts'] },
       { key: 'collector-desk', label: 'Zone Cash Collector & Handover', icon: Wallet, roles: ['system', 'admin', 'engineer', 'reseller'] },
       { key: 'payment-search', label: 'Payment Search', icon: FileSearch, roles: ['system', 'admin', 'callcenter', 'reseller'], requiredPermission: 'view_billing' },
     ],
@@ -395,7 +400,7 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
       { key: 'hardware-settings', label: 'Server & Hardware Integration', icon: Settings, roles: ['system', 'admin'] },
       { key: 'alert-bot', label: 'Telegram / WhatsApp Alerts', icon: MessageSquare, roles: ['system', 'admin'] },
       { key: 'backup-restore', label: 'Full System DB Backup & Restore', icon: DatabaseBackup, roles: ['system'] },
-      { key: 'change-pass', label: 'Change Pass', icon: KeyRound, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller', 'marketing', 'client'] },
+      { key: 'change-pass', label: 'Change Pass', icon: KeyRound, roles: ['system', 'admin', 'accounts', 'noc', 'engineer', 'callcenter', 'reseller', 'marketing', 'client'] },
       { key: 'authenticator-app', label: 'Authenticator App', icon: QrCode, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller'] },
       { key: 'rustdesk-bdix', label: 'Download RustDesk (BDIX)', icon: Download, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller', 'marketing', 'client'] },
     ],
@@ -416,6 +421,7 @@ interface EnterpriseSidebarProps {
   staffTier?: StaffTier;
   marketingLevel?: 'officer' | 'leader';
   permissions?: StaffPermission[];
+  roleFeatureOverride?: RoleFeatureOverride;
   mobileOpen: boolean;
   onCloseMobile: () => void;
   openTicketsCount?: number;
@@ -451,6 +457,7 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
   staffTier,
   marketingLevel,
   permissions,
+  roleFeatureOverride,
   mobileOpen,
   onCloseMobile,
   openTicketsCount = 0,
@@ -481,6 +488,7 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
   const SPECIALIZED_TIER_ALLOWLIST: Partial<Record<StaffTier, Set<EnterpriseNavKey>>> = {
     'bill-collector': new Set<EnterpriseNavKey>([
       'collector-desk',
+      'my-requisitions',
       'due-report',
       'customer-payments',
       'search-customer',
@@ -488,6 +496,8 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
       'change-pass',
     ]),
     'accounts-officer': new Set<EnterpriseNavKey>([
+      'accounts-portal',
+      'my-requisitions',
       'finance-erp',
       'revenue-omnichannel',
       'billing-cycle',
@@ -501,6 +511,7 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
     ]),
     'store-keeper': new Set<EnterpriseNavKey>([
       'inventory',
+      'my-requisitions',
       'cpe-warranty',
       'box',
       'pending-installs',
@@ -509,6 +520,7 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
     ]),
     'media-operator': new Set<EnterpriseNavKey>([
       'media-server-admin',
+      'my-requisitions',
       'client-media',
       'client-livetv',
       'network-status',
@@ -517,6 +529,7 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
     ]),
     'compliance-auditor': new Set<EnterpriseNavKey>([
       'btrc-ipdr',
+      'my-requisitions',
       'nat-log-server',
       'ip-compliance',
       'audit-logs',
@@ -527,6 +540,7 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
     ]),
     'hr-payroll-admin': new Set<EnterpriseNavKey>([
       'staff-erp',
+      'my-requisitions',
       'recruitment-hub',
       'staff-roles',
       'audit-logs',
@@ -545,11 +559,30 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
     return item.label;
   };
 
+  const addedNavSet = useMemo(
+    () => new Set(roleFeatureOverride?.addedNavKeys || []),
+    [roleFeatureOverride?.addedNavKeys]
+  );
+  const removedNavSet = useMemo(
+    () => new Set(roleFeatureOverride?.removedNavKeys || []),
+    [roleFeatureOverride?.removedNavKeys]
+  );
+
   const permittedGroups = useMemo(
     () =>
       ENTERPRISE_NAV_GROUPS.map((grp) => ({
         ...grp,
         items: grp.items.filter((item) => {
+          // Never allow Head to lock itself out of core dashboard or RBAC manager
+          const isProtectedForHead =
+            activeRole === 'system' && (item.key === 'dashboard' || item.key === 'staff-roles');
+          if (!isProtectedForHead && removedNavSet.has(item.key)) {
+            return false;
+          }
+          // Head-granted features override default role lists and specialized tier allowlists
+          if (addedNavSet.has(item.key)) {
+            return true;
+          }
           if (tierAllowlist) {
             return tierAllowlist.has(item.key);
           }
@@ -563,7 +596,7 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
           return true;
         }),
       })).filter((grp) => grp.items.length > 0),
-    [activeRole, marketingLevel, permissions, shouldEnforcePerms, tierAllowlist]
+    [activeRole, addedNavSet, marketingLevel, permissions, removedNavSet, shouldEnforcePerms, tierAllowlist]
   );
 
   // Always auto-expand whichever group contains the currently active nav item
@@ -635,7 +668,9 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
                   ? 'Head of Operations'
                   : activeRole === 'admin'
                     ? 'System Engineer'
-                    : activeRole === 'noc'
+                    : activeRole === 'accounts'
+                      ? 'Account Team Portal'
+                      : activeRole === 'noc'
                       ? 'NOC Operator Desk'
                       : activeRole === 'engineer'
                         ? 'POP / Field Engineer'
@@ -695,11 +730,18 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
             />
             {!collapsed && <span className="truncate">{displayLabel}</span>}
           </span>
-          {!collapsed && dynamicCount > 0 && (
+          {!collapsed && dynamicCount > 0 ? (
             <span className="font-mono text-[10px] font-bold text-amber-400 tabular-nums">
               {dynamicCount}
             </span>
-          )}
+          ) : !collapsed && addedNavSet.has(item.key) ? (
+            <span
+              title="Extra feature enabled by Head"
+              className="rounded bg-emerald-500/20 px-1 py-0.5 font-mono text-[9px] font-bold text-emerald-300"
+            >
+              +
+            </span>
+          ) : null}
         </button>
         {!collapsed && onTogglePin && (
           <button

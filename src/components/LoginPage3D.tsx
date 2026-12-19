@@ -81,7 +81,7 @@ export const LoginPage3D: React.FC<LoginPage3DProps> = ({
   );
   const showHeadRoleDirectory = headDirectoryUnlocked || isHeadTyped;
 
-  const companyName = activeTenant?.companyName || 'Alo Communications';
+  const companyName = activeTenant?.companyName || 'ALOBD Ltd';
   const brandColor = activeTenant?.primaryColor || '#06b6d4';
   const monogram =
     activeTenant?.logoMonogram ||

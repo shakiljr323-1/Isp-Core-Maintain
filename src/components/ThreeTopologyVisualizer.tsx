@@ -334,7 +334,7 @@ export const ThreeTopologyVisualizer: React.FC<ThreeTopologyVisualizerProps> = (
     let active = true;
 
     const run = async () => {
-      if (!active || packetsPausedRef.current) return;
+      if (!active || packetsPausedRef.current || document.hidden) return;
       try {
         const snap = await ispApi.getMikrotikThroughput(authToken);
         if (!active) return;
@@ -348,7 +348,7 @@ export const ThreeTopologyVisualizer: React.FC<ThreeTopologyVisualizerProps> = (
     void run();
     const intervalId = window.setInterval(() => {
       void run();
-    }, 2500);
+    }, 12000);
 
     return () => {
       active = false;

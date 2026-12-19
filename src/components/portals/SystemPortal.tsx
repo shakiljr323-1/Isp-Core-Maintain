@@ -52,6 +52,7 @@ interface SystemPortalProps {
   onOpenTransfer: () => void;
   onOpenPayBill: (userId?: string) => void;
   onSwitchPortal: (role: PortalRole, userId?: string) => void;
+  canSwitchPortals?: boolean;
   onOpenAuth?: () => void;
   onSecretPathChange?: (newPath: string, enforceSecretPath: boolean) => void;
 }
@@ -68,6 +69,7 @@ export const SystemPortal: React.FC<SystemPortalProps> = ({
   onOpenTransfer,
   onOpenPayBill,
   onSwitchPortal,
+  canSwitchPortals = false,
   onOpenAuth,
   onSecretPathChange,
 }) => {
@@ -87,7 +89,7 @@ export const SystemPortal: React.FC<SystemPortalProps> = ({
   const [pollingOltId, setPollingOltId] = useState<string | null>(null);
   const [checkingAlobd, setCheckingAlobd] = useState(false);
   const [editingProfile, setEditingProfile] = useState(false);
-  const [profCompany, setProfCompany] = useState(ispProfile?.companyName || 'Alo Communications Limited');
+  const [profCompany, setProfCompany] = useState(ispProfile?.companyName || 'ALOBD Ltd');
   const [profPortalUrl, setProfPortalUrl] = useState(ispProfile?.portalUrl || 'https://portal.alobd.com');
   const [profSelfcareUrl, setProfSelfcareUrl] = useState(ispProfile?.selfcareUrl || 'https://selfcare.alobd.com');
   const [profHotline, setProfHotline] = useState(ispProfile?.hotline || '16715 / 09699 666 999');
@@ -481,11 +483,16 @@ export const SystemPortal: React.FC<SystemPortalProps> = ({
           </div>
 
           <div className="noc-card rounded-xl p-6 lg:col-span-5">
-            <h3 className="text-base font-semibold text-slate-100">Direct Portal Links & Master Control</h3>
+            <h3 className="text-base font-semibold text-slate-100">
+              {canSwitchPortals ? 'Direct Portal Links & Master Control' : 'Role Isolation Active'}
+            </h3>
             <p className="mt-0.5 text-xs text-slate-400">
-              Click any portal link to open it directly, open in a new tab, or copy its URL for staff/clients
+              {canSwitchPortals
+                ? 'Click any portal link to open it directly, open in a new tab, or copy its URL for staff/clients'
+                : 'Cross-portal switching is locked strictly to Head of Operations (/head). Your account stays scoped to its assigned portal.'}
             </p>
 
+            {canSwitchPortals && (
             <div className="mt-4 grid grid-cols-1 gap-2.5">
               {(
                 [
@@ -574,6 +581,7 @@ export const SystemPortal: React.FC<SystemPortalProps> = ({
                 );
               })}
             </div>
+            )}
 
             <div className="mt-4 grid grid-cols-2 gap-2.5 border-t border-slate-800 pt-4">
               <button
@@ -1306,13 +1314,15 @@ export const SystemPortal: React.FC<SystemPortalProps> = ({
                     >
                       Adjust
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => onSwitchPortal('client', s.userId)}
-                      className="text-xs font-semibold text-emerald-400 hover:underline"
-                    >
-                      Portal
-                    </button>
+                    {canSwitchPortals && (
+                      <button
+                        type="button"
+                        onClick={() => onSwitchPortal('client', s.userId)}
+                        className="text-xs font-semibold text-emerald-400 hover:underline"
+                      >
+                        Portal
+                      </button>
+                    )}
                   </div>
                 </td>
               </tr>

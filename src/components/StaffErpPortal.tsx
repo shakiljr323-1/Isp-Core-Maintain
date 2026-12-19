@@ -49,6 +49,7 @@ import {
 import { MiniGpsMapPicker } from './MiniGpsMapPicker';
 import {
   AccountsExtraDashboard,
+  AdminExtraDashboard,
   DgmExecutiveExtraDashboard,
   SystemAdminExtraDashboard,
 } from './StaffErpExtraDashboards';
@@ -81,6 +82,7 @@ export type ErpNavKey =
   | 'my-summary-sheet'
   | 'employee-ledger'
   | 'extra-system-admin'
+  | 'extra-admin'
   | 'extra-accounts'
   | 'extra-dgm';
 
@@ -136,11 +138,12 @@ const ERP_SIDEBAR_GROUPS: Array<{
     ],
   },
   {
-    title: 'EXTRA-FACILITY DASHBOARDS',
+    title: 'ROLE APPROVAL QUEUES',
     items: [
-      { key: 'extra-system-admin', label: 'System Admin Extra (Step 1)', icon: ShieldCheck },
-      { key: 'extra-accounts', label: 'Accounts Extra (Step 2)', icon: DollarSign },
-      { key: 'extra-dgm', label: 'DGM Executive Extra (Step 3)', icon: UserCheck },
+      { key: 'extra-system-admin', label: 'System Queue (Step 1)', icon: ShieldCheck },
+      { key: 'extra-admin', label: 'Admin Queue (Step 2)', icon: UserCheck },
+      { key: 'extra-accounts', label: 'Account Audit (Step 3)', icon: DollarSign },
+      { key: 'extra-dgm', label: 'Head Final (Step 4)', icon: ShieldCheck },
     ],
   },
 ];
@@ -272,10 +275,80 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
     };
   }, [activeToken, loadErpWorkspace]);
 
+  const viewerTier: 'employee' | 'system' | 'admin' | 'accounts' | 'head' =
+    workspace?.myApprovalContext?.submitterTier || 'employee';
+  const isHead = viewerTier === 'head';
+  const isSystem = viewerTier === 'system';
+  const isAdmin = viewerTier === 'admin';
+  const isAccounts = viewerTier === 'accounts';
+
+  const allowedExtraTabs = useMemo<ErpNavKey[]>(() => {
+    if (isHead) return ['extra-system-admin', 'extra-admin', 'extra-accounts', 'extra-dgm'];
+    if (isSystem) return ['extra-system-admin'];
+    if (isAdmin) return ['extra-admin'];
+    if (isAccounts) return ['extra-accounts'];
+    return [];
+  }, [isHead, isSystem, isAdmin, isAccounts]);
+
+  const viewerRole = workspace?.myApprovalContext?.role || '';
+  const visibleSidebarGroups = useMemo(() => {
+    return ERP_SIDEBAR_GROUPS.map((grp) => {
+      if (grp.title === 'ROLE APPROVAL QUEUES') {
+        return {
+          ...grp,
+          items: grp.items.filter((item) => allowedExtraTabs.includes(item.key)),
+        };
+      }
+      if (grp.title === 'INSTALLATION MANAGEMENT') {
+        const items = grp.items.filter((item) => {
+          if (isHead || isSystem || isAdmin) return true;
+          if (item.key === 'physical-installation') return viewerRole === 'engineer';
+          if (item.key === 'logical-installation') return viewerRole === 'noc';
+          return false;
+        });
+        return { ...grp, items };
+      }
+      if (grp.title === 'HR ADMIN & WEBATTENDANCE') {
+        const items = grp.items.filter((item) => {
+          if (item.key === 'abx-biometric' || item.key === 'employee-gps-map') {
+            return isHead || isAdmin || isSystem;
+          }
+          return true;
+        });
+        return { ...grp, items };
+      }
+      return grp;
+    }).filter((grp) => grp.items.length > 0);
+  }, [allowedExtraTabs, isHead, isSystem, isAdmin, viewerRole]);
+
+  // Redirect away from any extra role dashboard the signed-in user cannot access
+  useEffect(() => {
+    const isExtraTab =
+      activeNav === 'extra-system-admin' ||
+      activeNav === 'extra-admin' ||
+      activeNav === 'extra-accounts' ||
+      activeNav === 'extra-dgm';
+    if (isExtraTab && !allowedExtraTabs.includes(activeNav)) {
+      setActiveNav('my-dashboard');
+    }
+  }, [activeNav, allowedExtraTabs]);
+
+  // Lock non-Head users to their own matching employee profile
   const activeEmployee: ErpEmployeeProfile | null = useMemo(() => {
     if (!workspace?.employees?.length) return null;
-    return workspace.employees.find((e) => e.id === selectedEmployeeId) || workspace.employees[0];
-  }, [workspace, selectedEmployeeId]);
+    if (isHead) {
+      return workspace.employees.find((e) => e.id === selectedEmployeeId) || workspace.employees[0];
+    }
+    const ctxCode = workspace.myApprovalContext?.employeeCode?.toUpperCase();
+    const ctxName = workspace.myApprovalContext?.actorName?.trim().toLowerCase();
+    return (
+      workspace.employees.find(
+        (e) =>
+          (ctxCode && e.employeeCode.toUpperCase() === ctxCode) ||
+          (ctxName && e.fullName.trim().toLowerCase() === ctxName)
+      ) || workspace.employees[0]
+    );
+  }, [workspace, selectedEmployeeId, isHead]);
 
   const markedAttendanceDates = useMemo(() => {
     if (!workspace || !activeEmployee) return [];
@@ -610,7 +683,7 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
     if (!activeToken) return;
     setBusyId(leaveId);
     try {
-      const res = await staffErpApi.decideLeave(activeToken, leaveId, status, 'Mahfuzur Rahman (DGM)');
+      const res = await staffErpApi.decideLeave(activeToken, leaveId, status, 'Head of Operations');
       notify(res.message);
       await refresh();
     } catch (err) {
@@ -739,7 +812,7 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
               <div className="font-mono text-[11px] text-slate-400">
                 Active Serial Chain:{' '}
                 <span className="text-amber-300">
-                  {workspace.approvalChain.map((s) => s.label).join(' → ')}
+                  {workspace.myApprovalContext?.chainLabel || workspace.approvalChain.map((s) => s.label).join(' → ')}
                 </span>
               </div>
               <button
@@ -822,7 +895,7 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
       <div className="portal-glass-3d-canvas min-h-screen flex items-center justify-center p-6 text-slate-300">
         <div className="text-center space-y-3">
           <div className="mx-auto h-8 w-8 rounded-full border-2 border-amber-400/30 border-t-amber-400 animate-spin" />
-          <p className="text-xs text-slate-400">Loading SkilCoreOSS Internal ERP &amp; Sequential Approval Engine...</p>
+          <p className="text-xs text-slate-400">Loading ALOBD Ltd Internal ERP &amp; Sequential Approval Engine...</p>
         </div>
       </div>
     );
@@ -856,9 +929,12 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
     );
   });
 
-  const filteredLedger = workspace.ledgerEntries.filter(
-    (entry) => ledgerEmpFilter === 'ALL' || entry.employeeId === ledgerEmpFilter
-  );
+  const filteredLedger = workspace.ledgerEntries.filter((entry) => {
+    if (!isHead && !isAccounts) {
+      return entry.employeeId === activeEmployee.id;
+    }
+    return ledgerEmpFilter === 'ALL' || entry.employeeId === ledgerEmpFilter;
+  });
 
   const selectedDocument =
     workspace.documents.find((d) => d.id === selectedDocId) || workspace.documents[0];
@@ -889,7 +965,7 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
         <div className="flex items-center justify-between border-b border-slate-700/40 px-4 py-3.5">
           <div>
             <div className="text-sm font-bold tracking-tight text-white">
-              SkilCoreOSS <span className="text-amber-400">ERP</span>
+              ALOBD Ltd <span className="text-amber-400">ERP</span>
             </div>
             <div className="font-mono text-[10px] text-slate-400 truncate max-w-[180px]">
               {workspace.activeTenantName}
@@ -905,7 +981,7 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
         </div>
 
         <nav className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
-          {ERP_SIDEBAR_GROUPS.map((grp) => (
+          {visibleSidebarGroups.map((grp) => (
             <div key={grp.title} className="space-y-1">
               <div className="px-2.5 font-mono text-[10px] font-semibold uppercase tracking-wider text-slate-400/80">
                 {grp.title}
@@ -948,7 +1024,7 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
                 <span>Back to SaaS Home (/)</span>
               </button>
             )}
-            {onOpenMasterOwner && (
+            {onOpenMasterOwner && isHead && (
               <button
                 type="button"
                 onClick={onOpenMasterOwner}
@@ -994,30 +1070,41 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Quick Role-Specific Extra Dashboard Switcher */}
-            <div className="flex items-center rounded-lg border border-slate-800 bg-[#070c17] p-0.5 text-[11px]">
-              {(
-                [
-                  { key: 'my-dashboard', label: 'Employee ERP' },
-                  { key: 'extra-system-admin', label: 'System Admin' },
-                  { key: 'extra-accounts', label: 'Accounts' },
-                  { key: 'extra-dgm', label: 'DGM Exec' },
-                ] as Array<{ key: ErpNavKey; label: string }>
-              ).map((tab) => (
-                <button
-                  key={tab.key}
-                  type="button"
-                  onClick={() => setActiveNav(tab.key)}
-                  className={`whitespace-nowrap rounded-md px-2.5 py-1 font-semibold transition ${
-                    activeNav === tab.key
-                      ? 'bg-amber-400 text-slate-950'
-                      : 'text-slate-400 hover:text-white'
-                  }`}
-                >
-                  {tab.label}
-                </button>
-              ))}
-            </div>
+            {/* Strict Role-Scoped Switcher (Head sees all roles; other roles see only their own tab) */}
+            {allowedExtraTabs.length > 0 ? (
+              <div className="flex items-center rounded-lg border border-slate-800 bg-[#070c17] p-0.5 text-[11px]">
+                {(
+                  [
+                    { key: 'my-dashboard' as ErpNavKey, label: 'My Dashboard' },
+                    ...(
+                      [
+                        { key: 'extra-system-admin' as ErpNavKey, label: 'System' },
+                        { key: 'extra-admin' as ErpNavKey, label: 'Admin' },
+                        { key: 'extra-accounts' as ErpNavKey, label: 'Accounts' },
+                        { key: 'extra-dgm' as ErpNavKey, label: 'Head Exec' },
+                      ] as Array<{ key: ErpNavKey; label: string }>
+                    ).filter((t) => allowedExtraTabs.includes(t.key)),
+                  ]
+                ).map((tab) => (
+                  <button
+                    key={tab.key}
+                    type="button"
+                    onClick={() => setActiveNav(tab.key)}
+                    className={`whitespace-nowrap rounded-md px-2.5 py-1 font-semibold transition ${
+                      activeNav === tab.key
+                        ? 'bg-amber-400 text-slate-950'
+                        : 'text-slate-400 hover:text-white'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            ) : (
+              <span className="rounded-lg border border-slate-800 bg-[#070c17] px-2.5 py-1 font-mono text-[10px] font-semibold uppercase text-cyan-300">
+                Employee View
+              </span>
+            )}
 
             <ThemeTogglePill compact />
 
@@ -1053,96 +1140,120 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
         )}
 
         <main className="flex-1 p-4 sm:p-6 space-y-6">
-          {/* EXECUTIVE OVERVIEW HEADER: Employee Profile Card + Live Analog/Digital Clock + Interactive Calendar */}
-          <section className="grid gap-4 xl:grid-cols-12">
-            {/* Employee Profile Card */}
-            <div className="xl:col-span-5 rounded-xl border border-slate-800 bg-[#0d1424] p-4 flex flex-col justify-between gap-3">
-              <div className="flex items-start gap-3.5">
-                <div
-                  className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${activeEmployee.avatarGradient} font-display text-lg font-bold text-white shadow-lg border border-white/15`}
-                >
-                  {activeEmployee.avatarInitials}
-                </div>
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h2 className="truncate text-base font-bold text-white">{activeEmployee.fullName}</h2>
-                    <span className="rounded border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-cyan-300">
-                      {activeEmployee.employeeCode}
-                    </span>
-                  </div>
-                  <p className="text-xs font-medium text-amber-300">{activeEmployee.designation}</p>
-                  <p className="text-[11px] text-slate-400">
-                    {activeEmployee.department} · {activeEmployee.popLocation}
-                  </p>
-                </div>
-              </div>
-
-              <div className="grid gap-2 border-t border-slate-800/80 pt-3 text-[11px] text-slate-300 sm:grid-cols-2">
-                <div className="flex items-center gap-1.5 truncate">
-                  <Mail className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-                  <span className="truncate font-mono">{activeEmployee.email}</span>
-                </div>
-                <div className="flex items-center gap-1.5">
-                  <Phone className="h-3.5 w-3.5 shrink-0 text-slate-500" />
-                  <span className="font-mono tabular-nums">{activeEmployee.phone}</span>
-                </div>
-              </div>
-
-              <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2.5">
-                <label className="font-mono text-[10px] uppercase text-slate-500">Active Staff Profile</label>
-                <select
-                  value={activeEmployee.id}
-                  onChange={(e) => setSelectedEmployeeId(e.target.value)}
-                  className="rounded-lg border border-slate-700 bg-[#070c17] px-2.5 py-1 text-xs text-white focus:border-amber-400 focus:outline-none"
-                >
-                  {workspace.employees.map((emp) => (
-                    <option key={emp.id} value={emp.id}>
-                      {emp.fullName} ({emp.employeeCode})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            {/* Live Analog + Digital Clock & Quick Attendance Pulse */}
-            <div className="xl:col-span-3 flex flex-col justify-between gap-3">
-              <LiveAnalogDigitalClock />
-              <div className="rounded-xl border border-slate-800 bg-[#0d1424] px-4 py-3 flex items-center justify-between gap-2">
-                <div>
-                  <div className="text-[10px] font-mono uppercase text-slate-500">Today Attendance</div>
-                  <div className="text-xs font-bold text-white">
-                    {activeTodayAttendance
-                      ? activeTodayAttendance.checkOutTime
-                        ? `Out ${activeTodayAttendance.checkOutTime}`
-                        : `In ${activeTodayAttendance.checkInTime}`
-                      : 'Not Checked In'}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => setActiveNav('web-attendance')}
-                  className="rounded-lg bg-emerald-500/15 border border-emerald-500/40 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25"
-                >
-                  WebAttendance
-                </button>
-              </div>
-            </div>
-
-            {/* Interactive Monthly Calendar */}
-            <div className="xl:col-span-4">
-              <InteractiveMonthlyCalendar
-                selectedDate={selectedDate}
-                onSelectDate={setSelectedDate}
-                markedDates={markedAttendanceDates}
-              />
-            </div>
-          </section>
-
           {/* ==================== MODULE VIEWS ==================== */}
 
-          {/* 1. MY DASHBOARD */}
+          {/* 1. MY DASHBOARD (Profile Details + Live Clock + Calendar appear ONLY here) */}
           {activeNav === 'my-dashboard' && (
             <div className="space-y-6">
+              {/* DASHBOARD-ONLY HEADER: Employee Profile Card + Live Analog/Digital Clock + Interactive Calendar */}
+              <section className="grid gap-4 xl:grid-cols-12">
+                {/* Employee Profile Card */}
+                <div className="xl:col-span-5 rounded-xl border border-slate-800 bg-[#0d1424] p-4 flex flex-col justify-between gap-3">
+                  <div className="flex items-start gap-3.5">
+                    <div
+                      className={`flex h-14 w-14 shrink-0 items-center justify-center rounded-2xl bg-gradient-to-br ${activeEmployee.avatarGradient} font-display text-lg font-bold text-white shadow-lg border border-white/15`}
+                    >
+                      {activeEmployee.avatarInitials}
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <h2 className="truncate text-base font-bold text-white">
+                          {isHead
+                            ? activeEmployee.fullName
+                            : workspace.myApprovalContext?.actorName || activeEmployee.fullName}
+                        </h2>
+                        <span className="rounded border border-cyan-500/35 bg-cyan-500/10 px-2 py-0.5 font-mono text-[10px] font-semibold text-cyan-300">
+                          {isHead
+                            ? activeEmployee.employeeCode
+                            : workspace.myApprovalContext?.employeeCode || activeEmployee.employeeCode}
+                        </span>
+                      </div>
+                      <p className="text-xs font-medium text-amber-300">
+                        {isHead
+                          ? activeEmployee.designation
+                          : viewerTier === 'accounts'
+                            ? 'Account Team Officer'
+                            : viewerTier === 'admin'
+                              ? 'Admin & Operations'
+                              : viewerTier === 'system'
+                                ? 'System Engineer'
+                                : activeEmployee.designation}
+                      </p>
+                      <p className="text-[11px] text-slate-400">
+                        {activeEmployee.department} · {activeEmployee.popLocation}
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid gap-2 border-t border-slate-800/80 pt-3 text-[11px] text-slate-300 sm:grid-cols-2">
+                    <div className="flex items-center gap-1.5 truncate">
+                      <Mail className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                      <span className="truncate font-mono">{activeEmployee.email}</span>
+                    </div>
+                    <div className="flex items-center gap-1.5">
+                      <Phone className="h-3.5 w-3.5 shrink-0 text-slate-500" />
+                      <span className="font-mono tabular-nums">{activeEmployee.phone}</span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800/80 pt-2.5">
+                    <span className="font-mono text-[10px] uppercase text-slate-500">
+                      {isHead ? 'Active Staff Profile (Head)' : 'Signed-In Role Profile'}
+                    </span>
+                    {isHead ? (
+                      <select
+                        value={activeEmployee.id}
+                        onChange={(e) => setSelectedEmployeeId(e.target.value)}
+                        className="rounded-lg border border-slate-700 bg-[#070c17] px-2.5 py-1 text-xs text-white focus:border-amber-400 focus:outline-none"
+                      >
+                        {workspace.employees.map((emp) => (
+                          <option key={emp.id} value={emp.id}>
+                            {emp.fullName} ({emp.employeeCode})
+                          </option>
+                        ))}
+                      </select>
+                    ) : (
+                      <span className="rounded border border-slate-700 bg-[#070c17] px-2.5 py-1 font-mono text-[11px] font-semibold text-amber-300 uppercase">
+                        {viewerTier}
+                      </span>
+                    )}
+                  </div>
+                </div>
+
+                {/* Live Analog + Digital Clock & Quick Attendance Pulse */}
+                <div className="xl:col-span-3 flex flex-col justify-between gap-3">
+                  <LiveAnalogDigitalClock />
+                  <div className="rounded-xl border border-slate-800 bg-[#0d1424] px-4 py-3 flex items-center justify-between gap-2">
+                    <div>
+                      <div className="text-[10px] font-mono uppercase text-slate-500">Today Attendance</div>
+                      <div className="text-xs font-bold text-white">
+                        {activeTodayAttendance
+                          ? activeTodayAttendance.checkOutTime
+                            ? `Out ${activeTodayAttendance.checkOutTime}`
+                            : `In ${activeTodayAttendance.checkInTime}`
+                          : 'Not Checked In'}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setActiveNav('web-attendance')}
+                      className="rounded-lg bg-emerald-500/15 border border-emerald-500/40 px-2.5 py-1.5 text-[11px] font-semibold text-emerald-300 hover:bg-emerald-500/25"
+                    >
+                      WebAttendance
+                    </button>
+                  </div>
+                </div>
+
+                {/* Interactive Monthly Calendar */}
+                <div className="xl:col-span-4">
+                  <InteractiveMonthlyCalendar
+                    selectedDate={selectedDate}
+                    onSelectDate={setSelectedDate}
+                    markedDates={markedAttendanceDates}
+                  />
+                </div>
+              </section>
+
               <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-xl border border-slate-800 bg-[#0d1424] p-4">
                   <div className="text-xs text-slate-400">Active Approval Requests</div>
@@ -2290,20 +2401,22 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-800 pb-3">
                 <div>
                   <h3 className="text-sm font-bold text-white">Employee-Wise CBAS Advance &amp; Settlement Ledger</h3>
-                  <p className="text-xs text-slate-400">Auto-posted whenever Accounts disburses a DGM-approved voucher.</p>
+                  <p className="text-xs text-slate-400">Auto-posted whenever Accounts disburses a Head-approved voucher.</p>
                 </div>
-                <select
-                  value={ledgerEmpFilter}
-                  onChange={(e) => setLedgerEmpFilter(e.target.value)}
-                  className="rounded-lg border border-slate-700 bg-[#070c17] px-3 py-1.5 text-xs text-white"
-                >
-                  <option value="ALL">All Employees</option>
-                  {workspace.employees.map((e) => (
-                    <option key={e.id} value={e.id}>
-                      {e.fullName} ({e.employeeCode}) — Bal {formatBdt(e.advanceBalanceBdt)}
-                    </option>
-                  ))}
-                </select>
+                {(isHead || isAccounts) && (
+                  <select
+                    value={ledgerEmpFilter}
+                    onChange={(e) => setLedgerEmpFilter(e.target.value)}
+                    className="rounded-lg border border-slate-700 bg-[#070c17] px-3 py-1.5 text-xs text-white"
+                  >
+                    <option value="ALL">All Employees</option>
+                    {workspace.employees.map((e) => (
+                      <option key={e.id} value={e.id}>
+                        {e.fullName} ({e.employeeCode}) — Bal {formatBdt(e.advanceBalanceBdt)}
+                      </option>
+                    ))}
+                  </select>
+                )}
               </div>
 
               <div className="overflow-x-auto">
@@ -2343,8 +2456,8 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
             </div>
           )}
 
-          {/* 17-19. DEDICATED EXTRA-FACILITY ROLE DASHBOARDS */}
-          {activeNav === 'extra-system-admin' && (
+          {/* 17-20. STRICT ROLE-SCOPED APPROVAL QUEUES (Head sees all) */}
+          {activeNav === 'extra-system-admin' && (isHead || isSystem) && (
             <SystemAdminExtraDashboard
               workspace={workspace}
               busyId={busyId}
@@ -2356,7 +2469,19 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
             />
           )}
 
-          {activeNav === 'extra-accounts' && (
+          {activeNav === 'extra-admin' && (isHead || isAdmin) && (
+            <AdminExtraDashboard
+              workspace={workspace}
+              busyId={busyId}
+              onDecideRequest={handleDecideRequest}
+              onVerifyWorkLog={handleVerifyWorkLog}
+              onBulkApproveDgm={handleBulkApproveDgm}
+              onDisburseRequest={handleDisburseRequest}
+              onDecideLeave={handleDecideLeave}
+            />
+          )}
+
+          {activeNav === 'extra-accounts' && (isHead || isAccounts) && (
             <AccountsExtraDashboard
               workspace={workspace}
               busyId={busyId}
@@ -2368,7 +2493,7 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
             />
           )}
 
-          {activeNav === 'extra-dgm' && (
+          {activeNav === 'extra-dgm' && isHead && (
             <DgmExecutiveExtraDashboard
               workspace={workspace}
               busyId={busyId}

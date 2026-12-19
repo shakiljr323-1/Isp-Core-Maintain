@@ -15,10 +15,10 @@ export default defineConfig(() => {
         includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'icon.svg'],
         manifest: {
           id: '/',
-          name: 'FiberCore ISP — Customer & Operations Portal',
-          short_name: 'FiberCore',
+          name: 'ALOBD Ltd — Customer & Operations Portal',
+          short_name: 'ALOBD Ltd',
           description:
-            'Installable ISP Customer Self-Care & NOC Operations PWA with live line diagnostics, Wi-Fi management, and bKash/Nagad billing.',
+            'ALOBD Ltd Customer Self-Care, ISP, IIG & NOC Operations PWA with live line diagnostics, Wi-Fi management, and bKash/Nagad billing.',
           theme_color: '#090d16',
           background_color: '#090d16',
           display: 'standalone',

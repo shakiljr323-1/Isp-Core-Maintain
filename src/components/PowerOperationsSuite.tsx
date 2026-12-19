@@ -571,16 +571,16 @@ export const PowerOperationsSuite: React.FC<PowerOperationsSuiteProps> = ({
             const userId = sampleUser?.id || 'FC-1042';
             const subName = sampleUser?.fullName || 'Tanvir Hasan';
             const dueAmount = sampleUser?.monthlyFee || 1000;
-            const origin = typeof window !== 'undefined' ? window.location.origin : 'https://portal.fibercore.net';
+            const origin = typeof window !== 'undefined' ? window.location.origin : 'https://portal.alobd.com';
 
             const templates: Record<'due' | 'paid' | 'router' | 'olt-los', { channel: string; text: string }> = {
               due: {
                 channel: 'WhatsApp + SMS Customer Reminder',
-                text: `[FiberCore ISP] প্রিয় ${subName} (${userId}), আপনার এই মাসের ইন্টারনেট বিল ৳${dueAmount} বকেয়া রয়েছে। সংযোগ সচল রাখতে আজই অনলাইনে পেমেন্ট করুন: ${origin}/?userId=${encodeURIComponent(userId)}`,
+                text: `[ALOBD Ltd] প্রিয় ${subName} (${userId}), আপনার এই মাসের ইন্টারনেট বিল ৳${dueAmount} বকেয়া রয়েছে। সংযোগ সচল রাখতে আজই অনলাইনে পেমেন্ট করুন: ${origin}/?userId=${encodeURIComponent(userId)}`,
               },
               paid: {
                 channel: 'WhatsApp Instant Receipt',
-                text: `[FiberCore Payment Confirmed] ধন্যবাদ ${subName}! আপনার ${userId} আইডিতে ৳${dueAmount} বিল পরিশোধ সম্পন্ন হয়েছে (TrxID: BK2609FC88)। আপনার স্পিড প্রোফাইল স্বয়ংক্রিয়ভাবে রিনিউ হয়েছে।`,
+                text: `[ALOBD Ltd Payment Confirmed] ধন্যবাদ ${subName}! আপনার ${userId} আইডিতে ৳${dueAmount} বিল পরিশোধ সম্পন্ন হয়েছে (TrxID: BK2609FC88)। আপনার স্পিড প্রোফাইল স্বয়ংক্রিয়ভাবে রিনিউ হয়েছে।`,
               },
               router: {
                 channel: 'Telegram Critical NOC Group',

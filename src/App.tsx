@@ -95,6 +95,8 @@ const MultinationalIigPortal = React.lazy(() => import('./components/Multination
 const RecruitmentAdminDashboard = React.lazy(() => import('./components/RecruitmentAdminDashboard').then((m) => ({ default: m.RecruitmentAdminDashboard })));
 const ResellerStaffPortal = React.lazy(() => import('./components/ResellerStaffPortal').then((m) => ({ default: m.ResellerStaffPortal })));
 const StaffErpPortal = React.lazy(() => import('./components/StaffErpPortal').then((m) => ({ default: m.StaffErpPortal })));
+const RoleRequisitionDesk = React.lazy(() => import('./components/RoleRequisitionDesk').then((m) => ({ default: m.RoleRequisitionDesk })));
+const AccountsPortal = React.lazy(() => import('./components/portals/AccountsPortal').then((m) => ({ default: m.AccountsPortal })));
 const MikrotikRouterPoolManager = React.lazy(() => import('./components/MikrotikRouterPoolManager').then((m) => ({ default: m.MikrotikRouterPoolManager })));
 const MultiRouterHealthGrid = React.lazy(() => import('./components/MultiRouterHealthGrid').then((m) => ({ default: m.MultiRouterHealthGrid })));
 const SubscriberDirectoryModule = React.lazy(() => import('./components/SubscriberDirectoryModule').then((m) => ({ default: m.SubscriberDirectoryModule })));
@@ -167,6 +169,7 @@ import {
   PortalRole,
   PublicPortalMeta,
   StaffGpsOffAlert,
+  RoleFeatureOverride,
   StaffPermission,
   StaffTier,
   Subscriber,
@@ -214,7 +217,7 @@ function defaultNavForRole(
 ): EnterpriseNavKey {
   if (secretSettings) return 'hardware-settings';
   if (staffTier === 'bill-collector') return 'collector-desk';
-  if (staffTier === 'accounts-officer') return 'finance-erp';
+  if (staffTier === 'accounts-officer' || role === 'accounts') return 'accounts-portal';
   if (staffTier === 'store-keeper') return 'inventory';
   if (staffTier === 'media-operator') return 'media-server-admin';
   if (staffTier === 'compliance-auditor') return 'btrc-ipdr';
@@ -640,8 +643,10 @@ export default function App() {
         permissions: headSession.permissions,
       };
       setSession(authPayload);
-      if (authPayload.role === 'system' || authPayload.role === 'admin') {
+      if (authPayload.role === 'system') {
         setSuperAdminToken(authPayload.token);
+      } else {
+        setSuperAdminToken(null);
       }
       setIsPublicShowcaseRoute(false);
       setIsIigPortalRoute(false);
@@ -727,8 +732,7 @@ export default function App() {
   const isSpecializedAdminSubTier =
     session?.staffTier === 'accounts-officer' || session?.staffTier === 'hr-payroll-admin';
   const isSuperAdmin = Boolean(
-    !isSpecializedAdminSubTier &&
-      (superAdminToken || session?.role === 'system' || session?.role === 'admin')
+    !isSpecializedAdminSubTier && (superAdminToken || session?.role === 'system')
   );
 
   // Strict Route Protection (URL Guard) & Browser back/forward synchronization
@@ -902,7 +906,7 @@ export default function App() {
         return;
       }
 
-      // 3. Super Admins (Head Ops & System Engr) navigating via browser history
+      // 3. Head of Operations (/head) navigating via browser history
       if (fromPopState) {
         if (isLoginRootPath(pathname)) {
           replacePortalUrl(activeRole, session.userId);
@@ -946,7 +950,7 @@ export default function App() {
       const auth = await ispApi.staffLogin(userId, password, totpCode);
       setSession(auth);
       if (
-        (auth.role === 'system' || auth.role === 'admin') &&
+        auth.role === 'system' &&
         auth.staffTier !== 'accounts-officer' &&
         auth.staffTier !== 'hr-payroll-admin'
       ) {
@@ -1022,15 +1026,14 @@ export default function App() {
       if (session) {
         replacePortalUrl(session.role, session.userId);
         showNotice(
-          `Access restricted: Only Head of Operations and System Engineers can switch portals.`
+          `Access restricted: Only Head of Operations (/head) can view all roles and switch portals.`
         );
       }
       return;
     }
 
     const switcherToken =
-      superAdminToken ||
-      (session?.role === 'system' || session?.role === 'admin' ? session.token : null);
+      superAdminToken || (session?.role === 'system' ? session.token : null);
     if (!switcherToken) {
       return;
     }
@@ -1402,8 +1405,16 @@ export default function App() {
   const isAuthenticatedAdmin = Boolean(session && (session.role === 'system' || session.role === 'admin'));
   const isAuthenticatedSystem = Boolean(session && session.role === 'system');
   const activeMarketingLevel = session?.marketingLevel || effectiveData?.marketingLevel;
-  const activePermissions: StaffPermission[] | undefined =
+  const activeRoleFeatureOverride: RoleFeatureOverride | undefined =
+    effectiveData?.roleFeatureOverrides?.[activeRole] || effectiveData?.myRoleFeatures;
+  const baseActivePermissions: StaffPermission[] | undefined =
     session?.permissions || effectiveData?.permissions;
+  const activePermissions: StaffPermission[] | undefined = useMemo(() => {
+    const extra = activeRoleFeatureOverride?.addedPermissions || [];
+    if (extra.length === 0) return baseActivePermissions;
+    if (!Array.isArray(baseActivePermissions)) return Array.from(new Set(extra));
+    return Array.from(new Set([...baseActivePermissions, ...extra]));
+  }, [activeRoleFeatureOverride?.addedPermissions, baseActivePermissions]);
   const hasPerm = (perm: StaffPermission): boolean => {
     if (activeRole === 'system' || activeRole === 'admin') return true;
     if (activeRole === 'reseller' || activeRole === 'client') return true;
@@ -1528,6 +1539,7 @@ export default function App() {
       'reseller',
       'marketing',
       'client',
+      'accounts',
     ];
     const onKeyDown = (e: KeyboardEvent) => {
       const target = e.target as HTMLElement | null;
@@ -1554,7 +1566,7 @@ export default function App() {
         return;
       }
 
-      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key >= '1' && e.key <= '8') {
+      if (e.altKey && !e.ctrlKey && !e.metaKey && e.key >= '1' && e.key <= '9') {
         if (isSuperAdmin) {
           const targetRole = portalOrder[Number(e.key) - 1];
           if (targetRole) {
@@ -1586,6 +1598,44 @@ export default function App() {
   function renderMainContent() {
     if (!effectiveData) {
       return <PortalFastSkeleton label="Synchronizing live ISP telemetry & optical topology…" />;
+    }
+
+    // Dedicated Account Team Portal (/accounts) — Billing, Salary, Cash Book & 4-Step Approvals
+    const isHeadGrantedForAccounts = Boolean(
+      activeRole === 'accounts' && activeRoleFeatureOverride?.addedNavKeys?.includes(activeNav)
+    );
+    if (
+      activeNav === 'accounts-portal' ||
+      (activeRole === 'accounts' &&
+        !isHeadGrantedForAccounts &&
+        activeNav !== 'change-pass' &&
+        activeNav !== 'billing-cycle' &&
+        activeNav !== 'due-report' &&
+        activeNav !== 'customer-payments' &&
+        activeNav !== 'finance-erp' &&
+        activeNav !== 'revenue-omnichannel' &&
+        activeNav !== 'my-requisitions' &&
+        activeNav !== 'executive-analytics')
+    ) {
+      return (
+        <AccountsPortal
+          token={authToken}
+          actorName={session?.actorName || 'Account Team'}
+          activeRole={activeRole === 'system' ? 'system' : 'accounts'}
+          subscribers={effectiveData.subscribers || []}
+          mushakInvoices={effectiveData.mushakInvoices || []}
+          upstreamCosts={effectiveData.upstreamCosts || []}
+          staffPayroll={effectiveData.staffPayroll || []}
+          ispProfile={effectiveData.ispProfile}
+          companyName={resolvedTenantBrand?.companyName || effectiveData.ispProfile?.companyName}
+          onRefreshWorkspace={() => void handleRefresh()}
+          onOpenPayBill={(uid) => {
+            setPaymentUserId(uid || effectiveData.subscribers?.[0]?.userId || 'FC-1001');
+            setPaymentModalOpen(true);
+          }}
+          onNotify={showNotice}
+        />
+      );
     }
 
     // 0. Unified National Multi-POP Command Center
@@ -1633,7 +1683,7 @@ export default function App() {
           initialTab={activeNav === 'optical-toolkit' ? 'optical-toolkit' : 'looking-glass'}
           selectedPopId={effectiveData.assignedPopId || selectedPopId}
           assignedPopId={effectiveData.assignedPopId}
-          companyName={resolvedTenantBrand?.companyName || ispProfile?.companyName || 'Alo Communications'}
+          companyName={resolvedTenantBrand?.companyName || ispProfile?.companyName || 'ALOBD Ltd'}
           popStations={effectiveData.popStations || []}
           subscribers={subscribers}
           onRefresh={async () => {
@@ -1735,7 +1785,7 @@ export default function App() {
           companyName={
             activeTenantBrand?.companyName ||
             effectiveData.ispProfile?.companyName ||
-            'Alo Communications Limited'
+            'ALOBD Ltd'
           }
           brandDomain={activeTenantBrand?.customDomain}
           viewerRoleLabel="Head of Operations"
@@ -1939,11 +1989,11 @@ export default function App() {
           token={authToken}
           ispProfile={
             effectiveData.ispProfile || {
-              companyName: resolvedTenantBrand?.companyName || 'Alo Communications',
-              portalUrl: 'https://portal.alobd.net',
-              selfcareUrl: 'https://my.alobd.net',
-              hotline: '+880 9611-677888',
-              supportEmail: 'noc@alobd.net',
+              companyName: resolvedTenantBrand?.companyName || 'ALOBD Ltd',
+              portalUrl: 'https://portal.alobd.com',
+              selfcareUrl: 'https://selfcare.alobd.com',
+              hotline: '16715 / 09699 666 999',
+              supportEmail: 'noc@alobd.com',
               radiusServerIp: '10.10.0.10',
               autoSuspendOnDue: true,
               portalReachable: true,
@@ -2055,7 +2105,7 @@ export default function App() {
 
       return (
         <div className="space-y-4">
-          {(!session || session.role === 'system' || session.role === 'admin') && (
+          {(!session || isSuperAdmin) && (
             <div className="noc-card flex flex-wrap items-center justify-between gap-3 rounded-xl px-5 py-3 text-xs">
               <div className="text-slate-300">
                 Viewing Client Selfcare as{' '}
@@ -2321,6 +2371,19 @@ export default function App() {
       );
     }
 
+    if (activeNav === 'my-requisitions' && authToken) {
+      return (
+        <RoleRequisitionDesk
+          token={authToken}
+          activeRole={activeRole}
+          staffTier={session?.staffTier}
+          actorName={session?.actorName || 'Staff Member'}
+          employeeCode={session?.employeeCode}
+          onNotify={showNotice}
+        />
+      );
+    }
+
     if (activeNav === 'staff-erp') {
       return (
         <StaffErpPortal
@@ -2420,7 +2483,7 @@ export default function App() {
     if (activeNav === 'pop-zone-matrix') {
       return (
         <PopZoneSummaryMatrix
-          companyName={activeTenantBrand?.companyName || ispProfile?.companyName || 'FiberCore OS'}
+          companyName={activeTenantBrand?.companyName || ispProfile?.companyName || 'ALOBD Ltd'}
           subscribers={subscribers}
           popStations={popStations}
           routers={routers}
@@ -2428,6 +2491,9 @@ export default function App() {
           staff={staff}
           sessionLogs={effectiveData?.radiusSessions || []}
           billingCycle={effectiveData?.billingCycleConfig}
+          token={authToken || null}
+          activeRole={activeRole}
+          onRefreshParent={() => void handleRefresh()}
           onDrillDown={(drilldown) => {
             setDirectoryDrilldown(drilldown);
             setActiveNav('subscriber-directory');
@@ -2445,7 +2511,7 @@ export default function App() {
       return (
         <SubscriberDirectoryModule
           token={authToken || null}
-          companyName={activeTenantBrand?.companyName || ispProfile?.companyName || 'FiberCore OS'}
+          companyName={activeTenantBrand?.companyName || ispProfile?.companyName || 'ALOBD Ltd'}
           subscribers={subscribers}
           popStations={popStations}
           packages={packages}
@@ -2760,7 +2826,7 @@ export default function App() {
           brandName={
             resolvedTenantBrand?.companyName ||
             effectiveData?.ispProfile?.companyName ||
-            'Alo Communications Limited'
+            'ALOBD Ltd'
           }
           onNotify={showNotice}
           onRefreshWorkspace={handleRefresh}
@@ -3469,7 +3535,7 @@ export default function App() {
     // 10. Default Master / NOC / Engineer Overview Dashboard
     const handleExportDashboardKpisCsv = async () => {
       const companyLabel =
-        activeTenantBrand?.companyName || ispProfile?.companyName || 'Alo Communications Limited';
+        activeTenantBrand?.companyName || ispProfile?.companyName || 'ALOBD Ltd';
       const generatedAt = new Date().toLocaleString();
       const cpuLabel = serverMetrics ? `${serverMetrics.cpuLoadPct}% CPU` : '14% CPU';
       const ramLabel = serverMetrics
@@ -3723,7 +3789,7 @@ export default function App() {
               companyName={
                 resolvedTenantBrand?.companyName ||
                 effectiveData?.ispProfile?.companyName ||
-                'Alo Communications Limited'
+                'ALOBD Ltd'
               }
               subscribers={subscribers}
               transactions={effectiveData?.transactions || []}
@@ -3736,7 +3802,7 @@ export default function App() {
               companyName={
                 resolvedTenantBrand?.companyName ||
                 effectiveData?.ispProfile?.companyName ||
-                'Alo Communications Limited'
+                'ALOBD Ltd'
               }
               subscribers={subscribers}
               olts={olts}
@@ -3865,7 +3931,7 @@ export default function App() {
             <Globe className="h-4 w-4 text-cyan-400" />
             <div>
               <div className="font-semibold text-slate-100">
-                {ispProfile?.companyName || 'Alo Communications Limited'} · Selfcare Sync:{' '}
+                {ispProfile?.companyName || 'ALOBD Ltd'} · Selfcare Sync:{' '}
                 <span className="font-mono text-emerald-400">
                   {ispProfile?.portalUrl || 'https://portal.alobd.com'}
                 </span>
@@ -3947,7 +4013,7 @@ export default function App() {
           maxOnuLimit: 250000,
           expiryDate: '2027-12-31',
           vendorCompany: whiteLabelOverride.brandName,
-          vendorSupportEmail: 'support@fibercore.com.bd',
+          vendorSupportEmail: 'support@alobd.com',
           vendorHotline: '+8809612-000111',
         }),
         companyName: whiteLabelOverride.brandName,
@@ -4061,8 +4127,10 @@ export default function App() {
           }}
           onLaunchDemoSession={(demoSession) => {
             setSession(demoSession);
-            if (demoSession.role === 'system' || demoSession.role === 'admin') {
+            if (demoSession.role === 'system') {
               setSuperAdminToken(demoSession.token);
+            } else {
+              setSuperAdminToken(null);
             }
             setIsPublicShowcaseRoute(false);
             setActiveRole(demoSession.role);
@@ -4180,7 +4248,7 @@ export default function App() {
         activeRole={activeRole}
         activeNav={activeNav}
         onSelectNav={handleNavigateToNav}
-        companyName={resolvedTenantBrand?.companyName || ispProfile?.companyName || 'Alo Communications'}
+        companyName={resolvedTenantBrand?.companyName || ispProfile?.companyName || 'ALOBD Ltd'}
         brandLogoUrl={resolvedTenantBrand?.logoUrl}
         brandMonogram={resolvedTenantBrand?.logoMonogram}
         brandColor={resolvedTenantBrand?.primaryColor}
@@ -4190,6 +4258,7 @@ export default function App() {
         staffTier={session?.staffTier}
         marketingLevel={activeMarketingLevel}
         permissions={activePermissions}
+        roleFeatureOverride={activeRoleFeatureOverride}
         mobileOpen={mobileMenuOpen}
         onCloseMobile={() => setMobileMenuOpen(false)}
         openTicketsCount={openTicketsCount}
@@ -4399,7 +4468,15 @@ export default function App() {
             onStaffLogin={handleStaffLogin}
             onClientLogin={handleClientLogin}
             onSetupMaster={handleSetupMaster}
+            canOpenPreview={!session || isSuperAdmin}
             onEnterPreview={(targetPortal) => {
+              if (session && !isSuperAdmin) {
+                setAuthModalOpen(false);
+                showNotice(
+                  `Access restricted: Only Head of Operations (/head) can preview or switch into other portals.`
+                );
+                return;
+              }
               setAuthModalOpen(false);
               void handleSwitchPortal(targetPortal);
             }}
@@ -4596,7 +4673,7 @@ export default function App() {
         <Suspense fallback={null}>
           <CorporateSlaCertificateModal
             open={slaModalOpen}
-            companyName={activeTenantBrand?.companyName || ispProfile?.companyName || 'BDHUB Communications'}
+            companyName={activeTenantBrand?.companyName || ispProfile?.companyName || 'ALOBD Ltd'}
             corporateTunnels={corporateTunnels}
             subscribers={subscribers}
             initialClientKey={slaClientKey}
@@ -4692,7 +4769,7 @@ export default function App() {
         defaultCompanyName={
           resolvedTenantBrand?.companyName ||
           effectiveData?.ispProfile?.companyName ||
-          'Alo Communications Limited'
+          'ALOBD Ltd'
         }
         defaultPresenterName={session?.actorName || 'Head of Operations'}
         defaultHotline={effectiveData?.ispProfile?.hotline || '16715'}
@@ -4733,7 +4810,7 @@ export default function App() {
         vendorBrandName={
           resolvedTenantBrand?.companyName ||
           effectiveData?.ispProfile?.companyName ||
-          'Alo Communications ISP Suite'
+          'ALOBD Ltd'
         }
         hotline={effectiveData?.ispProfile?.hotline || '16715'}
         onNotify={showNotice}

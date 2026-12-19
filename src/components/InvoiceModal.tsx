@@ -50,8 +50,8 @@ export const InvoiceModal: React.FC<InvoiceModalProps> = ({
   const history = allTransactions.filter((t) => t.userId === targetUid).slice(0, 6);
   const isWhiteLabelReseller = Boolean(resellerBrand?.brandName || subscriber?.resellerBrandName);
   const effectiveBrandName = isWhiteLabelReseller
-    ? resellerBrand?.brandName || subscriber?.resellerBrandName || ispProfile?.companyName || 'Alo Communications Limited'
-    : customBranding?.headerTitle || ispProfile?.companyName || 'Alo Communications Limited';
+    ? resellerBrand?.brandName || subscriber?.resellerBrandName || ispProfile?.companyName || 'ALOBD Ltd'
+    : customBranding?.headerTitle || ispProfile?.companyName || 'ALOBD Ltd';
   const paperWidthMm: 80 | 58 = customBranding?.paperWidthMm === 58 ? 58 : 80;
   const receiptDateStr = new Date(transaction?.createdAt || Date.now()).toLocaleString();
   const paidAmt = transaction?.amount ?? subscriber?.monthlyFee ?? 0;

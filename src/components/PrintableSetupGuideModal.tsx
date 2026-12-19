@@ -59,10 +59,10 @@ const DEFAULT_METRICS: PresentationMetrics = {
 export const PrintableSetupGuideModal: React.FC<PrintableSetupGuideModalProps> = ({
   open,
   onClose,
-  companyName = 'SkilCoreOSS / FiberCore',
-  portalDomain = 'skilcoreoss.com',
-  hotline = '+880 1700-000000',
-  supportEmail = 'noc@skilcoreoss.com',
+  companyName = 'ALOBD Ltd',
+  portalDomain = 'portal.alobd.com',
+  hotline = '16715 / 09699 666 999',
+  supportEmail = 'noc@alobd.com',
   metrics = DEFAULT_METRICS,
   onNotify,
 }) => {
@@ -72,7 +72,7 @@ export const PrintableSetupGuideModal: React.FC<PrintableSetupGuideModalProps> =
   const [busyPdf, setBusyPdf] = useState<'guide' | 'deck' | null>(null);
 
   const cleanDomain = useMemo(
-    () => (portalDomain || 'skilcoreoss.com').trim().replace(/^https?:\/\//, ''),
+    () => (portalDomain || 'portal.alobd.com').trim().replace(/^https?:\/\//, ''),
     [portalDomain]
   );
 
@@ -144,10 +144,10 @@ sudo apt install -y nodejs nginx certbot python3-certbot-nginx ufw
 sudo npm install -g pm2
 
 # 2. Build & Run Platform on Port 3000
-cd /var/www/skilcore-oss
+cd /var/www/alobd-portal
 npm install --include=dev
 npm run build
-NODE_ENV=production PORT=3000 pm2 start "npx tsx server.ts" --name skilcore-oss
+NODE_ENV=production PORT=3000 pm2 start "npx tsx server.ts" --name alobd-portal
 pm2 save && pm2 startup`;
 
   const nginxDomainConfig = `# Cloudflare / Domain DNS Records:
@@ -155,7 +155,7 @@ pm2 save && pm2 startup`;
 #   A     *        -> YOUR_VPS_PUBLIC_IP     (Wildcard *.${cleanDomain})
 #   CNAME portal   -> ${cleanDomain}         (Client Custom Domain: portal.clientisp.com)
 
-# /etc/nginx/sites-available/skilcore
+# /etc/nginx/sites-available/alobd
 server {
     listen 80;
     server_name ${cleanDomain} *.${cleanDomain} portal.clientisp.com;
@@ -172,13 +172,13 @@ server {
     }
 }
 # Enable + Free SSL:
-sudo ln -s /etc/nginx/sites-available/skilcore /etc/nginx/sites-enabled/
+sudo ln -s /etc/nginx/sites-available/alobd /etc/nginx/sites-enabled/
 sudo nginx -t && sudo systemctl reload nginx
 sudo certbot --nginx -d ${cleanDomain} -d www.${cleanDomain}`;
 
   const mikrotikScript = `# Winbox -> New Terminal (Safe Zero-Downtime Setup — Active PPPoE Users Cut Hobe Na!)
 /user group add name=oss-api policy=read,write,api,test,sensitive,!ftp,!reboot
-/user add name=oss_sync group=oss-api password="CHANGE_STRONG_API_PASS" comment="SkilCoreOSS"
+/user add name=oss_sync group=oss-api password="CHANGE_STRONG_API_PASS" comment="ALOBD Ltd"
 
 # Lock RouterOS API exclusively to your VPS / WireGuard IP
 /ip service set api disabled=no port=8728 address=YOUR_VPS_PUBLIC_IP/32

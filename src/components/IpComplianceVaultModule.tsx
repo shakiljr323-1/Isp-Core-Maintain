@@ -301,7 +301,7 @@ export const IpComplianceVaultModule: React.FC<IpComplianceVaultModuleProps> = (
   const [vatPct, setVatPct] = useState<string>('5.0');
 
   const issuerCompany =
-    companyName || ispProfile?.companyName || 'Alo Communications Limited (NISP)';
+    companyName || ispProfile?.companyName || 'ALOBD Ltd (NISP)';
 
   useEffect(() => {
     try {

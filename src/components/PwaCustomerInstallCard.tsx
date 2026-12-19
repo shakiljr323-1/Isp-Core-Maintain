@@ -79,7 +79,7 @@ export const PwaCustomerInstallCard: React.FC<PwaCustomerInstallCardProps> = ({
     if (canPromptNative) {
       const outcome = await promptInstall();
       if (outcome === 'accepted') {
-        onNotify('FiberCore Customer App installed to your home screen.');
+        onNotify('ALOBD Ltd Customer App installed to your home screen.');
       }
       return;
     }
