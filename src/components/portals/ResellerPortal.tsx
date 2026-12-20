@@ -1175,9 +1175,42 @@ export const ResellerPortal: React.FC<ResellerPortalProps> = ({
                         <td className="px-3 py-2.5">
                           <div className="flex items-center gap-2">
                             <div>
-                              <div className={`font-mono font-bold tabular-nums ${opticalTone}`}>
-                                {sub.onuRxDbm.toFixed(1)} dBm · {sub.opticalHealth}
-                              </div>
+                              {(() => {
+                                const isCrit =
+                                  sub.opticalHealth === 'LOS / Critical' || sub.onuRxDbm <= -27;
+                                const isWarn =
+                                  !isCrit &&
+                                  (sub.opticalHealth === 'Weak Signal' || sub.onuRxDbm <= -24);
+                                return (
+                                  <div
+                                    className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-mono text-[11px] font-bold tabular-nums ${
+                                      isCrit
+                                        ? 'border-rose-500/50 bg-rose-500/15 text-rose-200 shadow-[0_0_12px_-3px_rgba(244,63,94,0.55)] motion-safe:animate-pulse'
+                                        : isWarn
+                                          ? 'border-amber-500/40 bg-amber-500/10 text-amber-200'
+                                          : `border-transparent px-0 py-0 ${opticalTone}`
+                                    }`}
+                                  >
+                                    {(isCrit || isWarn) && (
+                                      <span className="relative flex h-1.5 w-1.5 shrink-0">
+                                        <span
+                                          className={`absolute inline-flex h-full w-full rounded-full opacity-75 motion-safe:animate-ping ${
+                                            isCrit ? 'bg-rose-400' : 'bg-amber-400'
+                                          }`}
+                                        />
+                                        <span
+                                          className={`relative inline-flex h-1.5 w-1.5 rounded-full ${
+                                            isCrit ? 'bg-rose-400' : 'bg-amber-400'
+                                          }`}
+                                        />
+                                      </span>
+                                    )}
+                                    <span>
+                                      {sub.onuRxDbm.toFixed(1)} dBm · {sub.opticalHealth}
+                                    </span>
+                                  </div>
+                                );
+                              })()}
                               <div className="font-mono text-[10px] text-slate-500">
                                 {sp?.code || sub.splitterId} P{sub.splitterPort} · {sub.ponPort}
                               </div>

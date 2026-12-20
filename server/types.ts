@@ -1073,10 +1073,12 @@ export interface TenantBrandPublic {
   plan: SaasPlan;
   licenseStatus: TenantLicenseStatus;
   maxOnuLimit: number;
+  activeOnuCount?: number;
   expiryDate: string;
   vendorCompany: string;
   vendorSupportEmail: string;
   vendorHotline: string;
+  licensedModules?: Partial<Record<TenantAddonModuleKey, boolean>>;
 }
 
 export interface IspDatabase {

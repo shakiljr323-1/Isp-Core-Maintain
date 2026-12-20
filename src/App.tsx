@@ -73,6 +73,7 @@ const NetflowTrafficPanel = React.lazy(() => import('./components/NetflowTraffic
 const RevenueOmnichannelHub = React.lazy(() => import('./components/RevenueOmnichannelHub').then((m) => ({ default: m.RevenueOmnichannelHub })));
 const OfficeCctvArchiveModule = React.lazy(() => import('./components/OfficeCctvArchiveModule').then((m) => ({ default: m.OfficeCctvArchiveModule })));
 const OltOnuMonitor = React.lazy(() => import('./components/OltOnuMonitor').then((m) => ({ default: m.OltOnuMonitor })));
+const OpticalLinkBudgetCalculator = React.lazy(() => import('./components/OpticalLinkBudgetCalculator').then((m) => ({ default: m.OpticalLinkBudgetCalculator })));
 const PaymentModal = React.lazy(() => import('./components/PaymentModal').then((m) => ({ default: m.PaymentModal })));
 const PopPowerPredictiveModule = React.lazy(() => import('./components/PopPowerPredictiveModule').then((m) => ({ default: m.PopPowerPredictiveModule })));
 const PopZoneSummaryMatrix = React.lazy(() => import('./components/PopZoneSummaryMatrix').then((m) => ({ default: m.PopZoneSummaryMatrix })));
@@ -196,6 +197,7 @@ import {
   isMasterOwnerPath,
   isMikrotikBackupsRoutePath,
   isNationalSuiteRoutePath,
+  isOpticalBudgetPath,
   isPublicShowcasePath,
   getPublicShowcaseSectionTarget,
   isPublicStatusPath,
@@ -280,6 +282,11 @@ export default function App() {
   const [isIigPortalRoute, setIsIigPortalRoute] = useState<boolean>(() =>
     isIigPortalPath(initialPathname)
   );
+  const [isOpticalBudgetRoute, setIsOpticalBudgetRoute] = useState<boolean>(() =>
+    isOpticalBudgetPath(initialPathname)
+  );
+  const [iigBridgeToken, setIigBridgeToken] = useState<string>('');
+  const [masterOwnerBridgeActive, setMasterOwnerBridgeActive] = useState<boolean>(false);
   const initialHasDemoParam =
     typeof window !== 'undefined' && Boolean(new URLSearchParams(window.location.search).get('demo'));
   const [isPublicShowcaseRoute, setIsPublicShowcaseRoute] = useState<boolean>(() =>
@@ -674,6 +681,7 @@ export default function App() {
       isInterviewPath(pathname) ||
       isStaffErpPath(pathname) ||
       isCorporateClientPortalPath(pathname) ||
+      isOpticalBudgetPath(pathname) ||
       isLoginRootPath(pathname);
     if (!isStandaloneEntry) {
       void loadNocPreview();
@@ -1693,6 +1701,11 @@ export default function App() {
           onNotify={showNotice}
         />
       );
+    }
+
+    // 0b-1. Standalone Optical Fiber Attenuation & Link Budget Calculator (embedded view)
+    if (activeNav === 'link-budget-calc') {
+      return <OpticalLinkBudgetCalculator onNotify={showNotice} />;
     }
 
     // 0b-2. Smart Ops, Manual Feature Switches, SLA Compensator, QR Asset Lookup, 24/7 Shift Roster & POP ROI
@@ -4056,6 +4069,42 @@ export default function App() {
             pushCustomPath('/');
             setIsPublicShowcaseRoute(true);
           }}
+          onOpenPortalViaBridge={(bridge) => {
+            setMasterOwnerBridgeActive(true);
+            setIsMasterOwnerRoute(false);
+            setIsPublicShowcaseRoute(false);
+            if (bridge.activeTenant) {
+              setActiveTenantBrand(bridge.activeTenant);
+            }
+            if (bridge.targetPortal === 'iig') {
+              setIigBridgeToken(bridge.token);
+              setIsIigPortalRoute(true);
+              pushCustomPath('/iig-portal');
+              return;
+            }
+            const nextRole: PortalRole = bridge.role || 'system';
+            const nextAuth: AuthSession = {
+              token: bridge.token,
+              role: nextRole,
+              actorId: bridge.actorId || `owner-bridge-${nextRole}`,
+              actorName: bridge.actorName,
+              userId: bridge.userId || bridge.actorId || `owner-bridge-${nextRole}`,
+              employeeCode: bridge.employeeCode,
+              permissions: bridge.permissions,
+            };
+            setIsIigPortalRoute(false);
+            setSession(nextAuth);
+            setSuperAdminToken(nextRole === 'system' ? nextAuth.token : null);
+            setActiveRole(nextRole);
+            setActiveNav(
+              (bridge.initialNav as EnterpriseNavKey | undefined) || defaultNavForRole(nextRole)
+            );
+            pushPortalUrl(nextRole, nextAuth.userId);
+            showNotice(
+              `Entered ${PORTAL_META[nextRole].title} (${PORTAL_META[nextRole].path}) via Master Owner bridge.`
+            );
+            void loadWorkspace(nextAuth);
+          }}
         />
       </Suspense>
     );
@@ -4076,6 +4125,27 @@ export default function App() {
     );
   }
 
+  // Dedicated Standalone Optical Fiber Attenuation & Link Budget Calculator at /optical-budget, /fiber-calculator, /link-budget
+  if (isOpticalBudgetRoute) {
+    return (
+      <Suspense fallback={<PortalFastSkeleton fullScreen label="Loading Optical Link Budget Calculator…" />}>
+        <OpticalLinkBudgetCalculator
+          standalone
+          onBackHome={() => {
+            pushCustomPath('/');
+            setIsOpticalBudgetRoute(false);
+            setIsPublicShowcaseRoute(true);
+          }}
+          onOpenPortal={() => {
+            pushCustomPath('/login');
+            setIsOpticalBudgetRoute(false);
+          }}
+          onNotify={showNotice}
+        />
+      </Suspense>
+    );
+  }
+
   // Dedicated Standalone Multinational IIG Company Portal & Role Management at /iig-portal
   if (isIigPortalRoute) {
     return (
@@ -4091,6 +4161,18 @@ export default function App() {
             setIsIigPortalRoute(false);
           }}
           onEnterHeadPortalSession={enterHeadPortalSession}
+          initialBridgeToken={iigBridgeToken || undefined}
+          onBackToMasterOwner={
+            masterOwnerBridgeActive
+              ? () => {
+                  setIigBridgeToken('');
+                  setIsIigPortalRoute(false);
+                  setMasterOwnerBridgeActive(false);
+                  setIsMasterOwnerRoute(true);
+                  pushCustomPath('/master-owner');
+                }
+              : undefined
+          }
         />
       </Suspense>
     );
@@ -4282,6 +4364,7 @@ export default function App() {
         pinnedKeys={pinnedNavKeys}
         onTogglePin={handleTogglePinNav}
         onOpenCommandPalette={() => setCommandPaletteOpen(true)}
+        licensedModules={resolvedTenantBrand?.licensedModules}
       />
 
       <div className="flex min-w-0 flex-1 flex-col">
@@ -4858,6 +4941,22 @@ export default function App() {
         onNotify={showNotice}
         onSynced={handleRefresh}
       />
+
+      {masterOwnerBridgeActive && (
+        <button
+          type="button"
+          onClick={() => {
+            setMasterOwnerBridgeActive(false);
+            setIigBridgeToken('');
+            setIsIigPortalRoute(false);
+            setIsMasterOwnerRoute(true);
+            pushCustomPath('/master-owner');
+          }}
+          className="fixed bottom-20 right-4 z-50 inline-flex items-center gap-1.5 rounded-full border border-amber-400/60 bg-slate-950/95 px-4 py-2 text-xs font-bold text-amber-300 shadow-lg shadow-amber-500/15 backdrop-blur hover:bg-amber-500/20 lg:bottom-5"
+        >
+          <span>← Back to Master Owner</span>
+        </button>
+      )}
     </div>
   );
 }

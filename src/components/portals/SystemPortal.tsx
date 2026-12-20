@@ -1292,17 +1292,37 @@ export const SystemPortal: React.FC<SystemPortalProps> = ({
                   {s.staticIp || s.pppoeUsername}
                 </td>
                 <td className="py-3 pr-3 font-mono tabular-nums">
-                  <span
-                    className={
-                      s.opticalHealth === 'Optimal'
-                        ? 'font-semibold text-emerald-400'
-                        : s.opticalHealth === 'Weak Signal'
-                          ? 'font-semibold text-amber-400'
-                          : 'font-semibold text-rose-400'
-                    }
-                  >
-                    {s.onuRxDbm.toFixed(1)} dBm
-                  </span>
+                  {(() => {
+                    const isCritical = s.opticalHealth === 'LOS / Critical' || s.onuRxDbm <= -27;
+                    const isWarning = !isCritical && (s.opticalHealth === 'Weak Signal' || s.onuRxDbm <= -24);
+                    return (
+                      <span
+                        className={`inline-flex items-center gap-1.5 rounded-full border px-2 py-0.5 font-semibold ${
+                          isCritical
+                            ? 'border-rose-500/50 bg-rose-500/15 text-rose-300 shadow-[0_0_12px_-3px_rgba(244,63,94,0.5)] motion-safe:animate-pulse'
+                            : isWarning
+                              ? 'border-amber-500/40 bg-amber-500/10 text-amber-300'
+                              : 'border-emerald-500/25 bg-emerald-500/10 text-emerald-400'
+                        }`}
+                      >
+                        {(isCritical || isWarning) && (
+                          <span className="relative flex h-1.5 w-1.5 shrink-0">
+                            <span
+                              className={`absolute inline-flex h-full w-full rounded-full opacity-75 motion-safe:animate-ping ${
+                                isCritical ? 'bg-rose-400' : 'bg-amber-400'
+                              }`}
+                            />
+                            <span
+                              className={`relative inline-flex h-1.5 w-1.5 rounded-full ${
+                                isCritical ? 'bg-rose-400' : 'bg-amber-400'
+                              }`}
+                            />
+                          </span>
+                        )}
+                        {s.onuRxDbm.toFixed(1)} dBm
+                      </span>
+                    );
+                  })()}
                   <span className="text-slate-400"> · {s.fiberDistanceKm.toFixed(2)} km</span>
                 </td>
                 <td className="py-3 pr-3 text-right font-mono tabular-nums">

@@ -9,10 +9,12 @@ import {
   Copy,
   Cpu,
   CreditCard,
+  Download,
   ExternalLink,
   Eye,
   GitCompare,
   Globe,
+  HardDrive,
   Headphones,
   KeyRound,
   Link2,
@@ -33,6 +35,7 @@ import {
   Store,
   TrendingUp,
   Unlock,
+  Upload,
   Users,
   Wrench,
   X,
@@ -79,6 +82,29 @@ interface MasterOwnerPortalProps {
   onBrandUpdated: (brand: TenantBrandPublic) => void;
   onPreviewTenantPortal: (role: PortalRole, brand: TenantBrandPublic) => void;
   onOpenShowcase?: () => void;
+  onOpenPortalViaBridge?: (bridge: {
+    targetPortal:
+      | 'head'
+      | 'admin'
+      | 'noc'
+      | 'accounts'
+      | 'marketing'
+      | 'reseller'
+      | 'callcenter'
+      | 'engineer'
+      | 'staff-erp'
+      | 'client'
+      | 'iig';
+    token: string;
+    actorName: string;
+    employeeCode: string;
+    role?: PortalRole;
+    actorId?: string;
+    userId?: string;
+    initialNav?: string;
+    permissions?: import('../types').StaffPermission[];
+    activeTenant?: TenantBrandPublic;
+  }) => void;
 }
 
 type OwnerTab =
@@ -191,6 +217,7 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
   onBrandUpdated,
   onPreviewTenantPortal,
   onOpenShowcase,
+  onOpenPortalViaBridge,
 }) => {
   const [authStatus, setAuthStatus] = useState<{
     loaded: boolean;
@@ -230,6 +257,29 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
   const [notice, setNotice] = useState<string | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [bridgeBusy, setBridgeBusy] = useState<string | null>(null);
+  const [healthModalOpen, setHealthModalOpen] = useState(false);
+  const [healthLoading, setHealthLoading] = useState(false);
+  const [backupBusy, setBackupBusy] = useState<'export' | 'restore' | null>(null);
+  const [systemHealth, setSystemHealth] = useState<{
+    status: string;
+    checkedAt: string;
+    uptimeSeconds: number;
+    memoryRssMb: number;
+    memoryHeapMb: number;
+    totalStorageKb: number;
+    counts: {
+      tenants: number;
+      activeTenants: number;
+      graceTenants: number;
+      suspendedTenants: number;
+      subscribers: number;
+      staff: number;
+      licenseKeys: number;
+      openTickets: number;
+    };
+    files: Array<{ name: string; sizeKb: number; updatedAt: string; exists: boolean }>;
+  } | null>(null);
 
   // Tenant filtering & modal state
   const [searchQuery, setSearchQuery] = useState('');
@@ -554,7 +604,11 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
           notes: formNotes,
         });
         setOverview(res.overview);
-        showNotice(`Provisioned new client tenant: ${res.tenant.companyName} (${res.tenant.customDomain}).`);
+        showNotice(
+          res.issuedLicense?.licenseKey
+            ? `Provisioned ${res.tenant.companyName} (${res.tenant.customDomain}) · Auto-issued Key: ${res.issuedLicense.licenseKey}`
+            : `Provisioned new client tenant: ${res.tenant.companyName} (${res.tenant.customDomain}).`
+        );
       }
       setTenantModalOpen(false);
     } catch (err) {
@@ -591,6 +645,114 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
       }
     } catch (err) {
       setErrorMsg(err instanceof Error ? err.message : 'Failed to switch white-label brand');
+    }
+  }
+
+  async function handleUnlockOwnIsp() {
+    if (!session?.token || currentTeamRole !== 'super-owner') return;
+    setBridgeBusy('unlock');
+    setErrorMsg(null);
+    try {
+      const res = await masterOwnerApi.unlockOwnerIspUnlimited(
+        session.token,
+        activeWhiteLabelTenant?.id
+      );
+      setOverview(res.overview);
+      onBrandUpdated(res.activeTenant);
+      showNotice(res.message);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to unlock unlimited plan.');
+    } finally {
+      setBridgeBusy(null);
+    }
+  }
+
+  async function handleLaunchPortalBridge(
+    targetPortal:
+      | 'head'
+      | 'admin'
+      | 'noc'
+      | 'accounts'
+      | 'marketing'
+      | 'reseller'
+      | 'callcenter'
+      | 'engineer'
+      | 'staff-erp'
+      | 'client'
+      | 'iig'
+  ) {
+    if (!session?.token || currentTeamRole !== 'super-owner' || !onOpenPortalViaBridge) return;
+    setBridgeBusy(targetPortal);
+    setErrorMsg(null);
+    try {
+      const res = await masterOwnerApi.openPortalBridge(session.token, targetPortal);
+      if (res.activeTenant) {
+        onBrandUpdated(res.activeTenant);
+      }
+      showNotice(res.message);
+      onOpenPortalViaBridge(res);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : `Failed to open /${targetPortal} bridge.`);
+    } finally {
+      setBridgeBusy(null);
+    }
+  }
+
+  async function openHealthAndBackupModal() {
+    if (!session?.token || currentTeamRole !== 'super-owner') return;
+    setHealthModalOpen(true);
+    setHealthLoading(true);
+    try {
+      const data = await masterOwnerApi.getSystemHealth(session.token);
+      setSystemHealth(data);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to fetch system health.');
+    } finally {
+      setHealthLoading(false);
+    }
+  }
+
+  async function handleExportBackup() {
+    if (!session?.token || currentTeamRole !== 'super-owner') return;
+    setBackupBusy('export');
+    try {
+      const snapshot = await masterOwnerApi.exportSystemBackup(session.token);
+      const blob = new Blob([JSON.stringify(snapshot, null, 2)], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `alobd-master-backup-${new Date().toISOString().slice(0, 10)}.json`;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      URL.revokeObjectURL(url);
+      showNotice('Full system backup JSON downloaded (master auth hashes safely omitted).');
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Failed to export backup.');
+    } finally {
+      setBackupBusy(null);
+    }
+  }
+
+  async function handleRestoreBackupFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file || !session?.token || currentTeamRole !== 'super-owner') return;
+    setBackupBusy('restore');
+    setErrorMsg(null);
+    try {
+      const text = await file.text();
+      const parsed = JSON.parse(text) as Record<string, unknown>;
+      const res = await masterOwnerApi.restoreSystemBackup(session.token, parsed);
+      setOverview(res.overview);
+      onBrandUpdated(res.activeTenant);
+      showNotice(res.message);
+      const nextHealth = await masterOwnerApi.getSystemHealth(session.token);
+      setSystemHealth(nextHealth);
+    } catch (err) {
+      setErrorMsg(err instanceof Error ? err.message : 'Invalid backup JSON file.');
+    } finally {
+      setBackupBusy(null);
     }
   }
 
@@ -1128,6 +1290,80 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
             })}
         </div>
       </header>
+
+      {currentTeamRole === 'super-owner' && onOpenPortalViaBridge && (
+        <div className="border-b border-amber-500/20 bg-gradient-to-r from-[#0b1324] via-[#101b33] to-[#0b1324]">
+          <div className="mx-auto flex max-w-[1440px] flex-wrap items-center justify-between gap-2.5 px-4 py-2.5 lg:px-6">
+            <div className="flex flex-wrap items-center gap-2 text-xs">
+              <span className="inline-flex items-center gap-1.5 rounded-md border border-amber-500/35 bg-amber-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-amber-300">
+                <Shield className="h-3 w-3" />
+                My ISP Quick Launch
+              </span>
+              <span className="text-slate-300">
+                {activeWhiteLabelTenant?.companyName || 'ALOBD Ltd'} ·{' '}
+                <strong className="text-emerald-300">
+                  {activeWhiteLabelTenant?.plan || 'NTTN Carrier Unlimited'}
+                </strong>
+              </span>
+              {activeWhiteLabelTenant &&
+                (activeWhiteLabelTenant.plan !== 'NTTN Carrier Unlimited' ||
+                  activeWhiteLabelTenant.maxOnuLimit < 500000) && (
+                  <button
+                    type="button"
+                    disabled={bridgeBusy !== null}
+                    onClick={() => void handleUnlockOwnIsp()}
+                    className="inline-flex items-center gap-1 rounded-md border border-emerald-500/45 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25 disabled:opacity-50"
+                  >
+                    <CheckCircle2 className="h-3 w-3" />
+                    <span>{bridgeBusy === 'unlock' ? 'Unlocking…' : 'Unlock All Unlimited'}</span>
+                  </button>
+                )}
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => void openHealthAndBackupModal()}
+                className="inline-flex items-center gap-1 whitespace-nowrap rounded-lg border border-emerald-500/45 bg-emerald-500/15 px-2.5 py-1 text-[11px] font-semibold text-emerald-200 hover:bg-emerald-500/25"
+              >
+                <HardDrive className="h-3 w-3" />
+                <span>Health & Backup</span>
+              </button>
+              {(
+                [
+                  { id: 'head', label: 'Head' },
+                  { id: 'admin', label: 'Admin' },
+                  { id: 'noc', label: 'NOC' },
+                  { id: 'accounts', label: 'Accounts' },
+                  { id: 'marketing', label: 'Marketing' },
+                  { id: 'reseller', label: 'Reseller' },
+                  { id: 'callcenter', label: 'Call Center' },
+                  { id: 'engineer', label: 'Engineer' },
+                  { id: 'staff-erp', label: 'Staff ERP' },
+                  { id: 'iig', label: 'IIG' },
+                  { id: 'client', label: 'Client' },
+                ] as const
+              ).map((item) => (
+                <button
+                  key={item.id}
+                  type="button"
+                  disabled={bridgeBusy !== null}
+                  onClick={() => void handleLaunchPortalBridge(item.id)}
+                  className={`inline-flex items-center gap-1 whitespace-nowrap rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition disabled:opacity-50 ${
+                    item.id === 'head'
+                      ? 'border-amber-400/55 bg-amber-500/20 text-amber-200 hover:bg-amber-500/30'
+                      : item.id === 'iig'
+                        ? 'border-cyan-500/45 bg-cyan-500/15 text-cyan-200 hover:bg-cyan-500/25'
+                        : 'border-slate-700 bg-slate-900/80 text-slate-200 hover:border-slate-500'
+                  }`}
+                >
+                  <ExternalLink className="h-3 w-3" />
+                  <span>{bridgeBusy === item.id ? 'Opening…' : item.label}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        </div>
+      )}
 
       <main className="mx-auto max-w-[1440px] space-y-6 px-4 py-6 lg:px-6">
         {notice && (
@@ -2971,6 +3207,145 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
                 </button>
               </div>
             </form>
+          </div>
+        </div>
+      )}
+
+      {healthModalOpen && currentTeamRole === 'super-owner' && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/75 p-4 backdrop-blur-sm">
+          <div className="w-full max-w-2xl rounded-2xl border border-slate-700 bg-[#0d1527] p-5 shadow-2xl">
+            <div className="mb-4 flex items-center justify-between border-b border-slate-800 pb-3">
+              <div className="flex items-center gap-2">
+                <Activity className="h-4 w-4 text-emerald-400" />
+                <h3 className="text-sm font-bold text-white">
+                  System Health & One-Click Backup / Restore
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setHealthModalOpen(false)}
+                className="rounded-lg p-1 text-slate-400 hover:bg-slate-800 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            {healthLoading && !systemHealth ? (
+              <div className="py-10 text-center text-xs text-slate-400">Checking live system health…</div>
+            ) : systemHealth ? (
+              <div className="space-y-4">
+                <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
+                  <div className="rounded-xl border border-slate-800 bg-[#070b14] p-3">
+                    <div className="text-[10px] uppercase text-slate-400">Status</div>
+                    <div className="mt-1 text-sm font-bold text-emerald-400">{systemHealth.status}</div>
+                  </div>
+                  <div className="rounded-xl border border-slate-800 bg-[#070b14] p-3">
+                    <div className="text-[10px] uppercase text-slate-400">Uptime</div>
+                    <div className="mt-1 font-mono text-sm font-bold text-white">
+                      {Math.floor(systemHealth.uptimeSeconds / 60)}m {systemHealth.uptimeSeconds % 60}s
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-slate-800 bg-[#070b14] p-3">
+                    <div className="text-[10px] uppercase text-slate-400">Memory (RSS)</div>
+                    <div className="mt-1 font-mono text-sm font-bold text-cyan-300">
+                      {systemHealth.memoryRssMb} MB
+                    </div>
+                  </div>
+                  <div className="rounded-xl border border-slate-800 bg-[#070b14] p-3">
+                    <div className="text-[10px] uppercase text-slate-400">Data Storage</div>
+                    <div className="mt-1 font-mono text-sm font-bold text-amber-300">
+                      {systemHealth.totalStorageKb} KB
+                    </div>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 gap-2 text-xs sm:grid-cols-4">
+                  <div className="rounded-lg border border-slate-800/80 bg-slate-900/50 px-3 py-2">
+                    <span className="text-slate-400">Tenants: </span>
+                    <strong className="text-white">{systemHealth.counts.tenants}</strong>
+                    <span className="ml-1 text-[10px] text-emerald-400">
+                      ({systemHealth.counts.activeTenants} active)
+                    </span>
+                  </div>
+                  <div className="rounded-lg border border-slate-800/80 bg-slate-900/50 px-3 py-2">
+                    <span className="text-slate-400">Subscribers: </span>
+                    <strong className="text-white">{systemHealth.counts.subscribers}</strong>
+                  </div>
+                  <div className="rounded-lg border border-slate-800/80 bg-slate-900/50 px-3 py-2">
+                    <span className="text-slate-400">Licenses: </span>
+                    <strong className="text-white">{systemHealth.counts.licenseKeys}</strong>
+                  </div>
+                  <div className="rounded-lg border border-slate-800/80 bg-slate-900/50 px-3 py-2">
+                    <span className="text-slate-400">Open Tickets: </span>
+                    <strong className="text-amber-300">{systemHealth.counts.openTickets}</strong>
+                  </div>
+                </div>
+
+                <div className="max-h-40 overflow-y-auto rounded-xl border border-slate-800 bg-[#070b14]">
+                  <table className="w-full text-left text-[11px]">
+                    <thead className="border-b border-slate-800 text-slate-400">
+                      <tr>
+                        <th className="px-3 py-2">Store File</th>
+                        <th className="px-3 py-2 text-right">Size</th>
+                        <th className="px-3 py-2 text-right">Status</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-slate-800/60">
+                      {systemHealth.files.map((f) => (
+                        <tr key={f.name}>
+                          <td className="px-3 py-1.5 font-mono text-slate-200">{f.name}</td>
+                          <td className="px-3 py-1.5 text-right font-mono text-slate-300">
+                            {f.sizeKb} KB
+                          </td>
+                          <td className="px-3 py-1.5 text-right">
+                            <span
+                              className={
+                                f.exists ? 'text-emerald-400 font-semibold' : 'text-slate-500'
+                              }
+                            >
+                              {f.exists ? 'Online' : 'Empty'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-2 border-t border-slate-800 pt-3">
+                  <button
+                    type="button"
+                    onClick={() => void openHealthAndBackupModal()}
+                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-700 px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-slate-800"
+                  >
+                    <RefreshCw className={`h-3.5 w-3.5 ${healthLoading ? 'animate-spin' : ''}`} />
+                    <span>Refresh</span>
+                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      disabled={backupBusy !== null}
+                      onClick={() => void handleExportBackup()}
+                      className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-500/45 bg-cyan-500/15 px-3.5 py-2 text-xs font-semibold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      <span>{backupBusy === 'export' ? 'Exporting…' : 'Download Backup (JSON)'}</span>
+                    </button>
+                    <label className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-amber-500/45 bg-amber-500/15 px-3.5 py-2 text-xs font-semibold text-amber-200 hover:bg-amber-500/25">
+                      <Upload className="h-3.5 w-3.5" />
+                      <span>{backupBusy === 'restore' ? 'Restoring…' : 'Restore Backup'}</span>
+                      <input
+                        type="file"
+                        accept=".json,application/json"
+                        className="hidden"
+                        disabled={backupBusy !== null}
+                        onChange={(e) => void handleRestoreBackupFile(e)}
+                      />
+                    </label>
+                  </div>
+                </div>
+              </div>
+            ) : null}
           </div>
         </div>
       )}

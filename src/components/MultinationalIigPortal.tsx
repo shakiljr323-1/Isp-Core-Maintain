@@ -51,6 +51,8 @@ interface MultinationalIigPortalProps {
   onBackHome: () => void;
   onOpenIspApp?: () => void;
   onEnterHeadPortalSession?: (session: IigHeadBridgeSessionPayload) => void;
+  initialBridgeToken?: string;
+  onBackToMasterOwner?: () => void;
 }
 
 type IigNavTab =
@@ -139,6 +141,8 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
   onBackHome,
   onOpenIspApp,
   onEnterHeadPortalSession,
+  initialBridgeToken,
+  onBackToMasterOwner,
 }) => {
   // Security: Keep Bearer token exclusively in React memory (never localStorage)
   const [token, setToken] = useState<string>('');
@@ -295,6 +299,12 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
       setLoadingWorkspace(false);
     }
   }, []);
+
+  useEffect(() => {
+    if (!initialBridgeToken) return;
+    setToken(initialBridgeToken);
+    void loadWorkspace(initialBridgeToken);
+  }, [initialBridgeToken, loadWorkspace]);
 
   // Keep Role Matrix editor synced when selectedRoleKey or workspace updates
   useEffect(() => {
@@ -793,6 +803,17 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
               <ShieldCheck className="h-3.5 w-3.5" />
               <span>Head Portal Access</span>
             </button>
+
+            {onBackToMasterOwner && (
+              <button
+                type="button"
+                onClick={onBackToMasterOwner}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/50 bg-amber-500/15 px-3 py-1.5 text-xs font-bold text-amber-200 hover:bg-amber-500/25 whitespace-nowrap shrink-0"
+              >
+                <ArrowLeft className="h-3.5 w-3.5" />
+                <span>Master Owner</span>
+              </button>
+            )}
 
             <button
               type="button"

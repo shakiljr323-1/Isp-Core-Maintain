@@ -269,6 +269,7 @@ import {
   type VendorHelpdeskPriority,
   type VendorHelpdeskStatus,
   type VendorOnboardingChecklist,
+  type VendorOnboardingJob,
   type VendorStaffRole,
   type VendorTeamRole,
 } from './server/vendorTeamStore.ts';
@@ -696,6 +697,130 @@ function recordAuditLog(
     createdAt: new Date().toISOString(),
   };
   db.auditLogs = [log, ...(db.auditLogs || [])].slice(0, 500);
+}
+
+function getActiveTenantRecord(db: IspDatabase): TenantOrganization | undefined {
+  return (
+    (db.tenants || []).find((t) => t.id === db.activeTenantId) ||
+    (db.tenants || [])[0]
+  );
+}
+
+function checkTenantAddonAccess(
+  db: IspDatabase,
+  res: Response,
+  moduleKey: TenantAddonModuleKey,
+  label: string
+): boolean {
+  const activeTenant = getActiveTenantRecord(db);
+  if (!activeTenant) return true;
+  const matrix = db.tenantModuleMatrix?.[activeTenant.id];
+  if (matrix && matrix[moduleKey] === false) {
+    res.status(403).json({
+      error: `${label} is locked for ${activeTenant.companyName} (${activeTenant.plan}). Ask Master Owner to enable this add-on module or upgrade your SaaS package.`,
+      moduleKey,
+      tenantId: activeTenant.id,
+      upgradeRequired: true,
+    });
+    return false;
+  }
+  return true;
+}
+
+function syncTenantExpiryStatuses(db: IspDatabase): boolean {
+  const tenants = db.tenants || [];
+  if (tenants.length === 0) return false;
+  const nowMs = Date.now();
+  const todayUtc = new Date().toISOString().slice(0, 10);
+  let changed = false;
+  for (const t of tenants) {
+    if (t.billingCycle === 'Lifetime' || !t.expiryDate || t.expiryDate >= '2099-01-01') {
+      continue;
+    }
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(t.expiryDate) || t.expiryDate >= todayUtc) {
+      continue;
+    }
+    const expMs = new Date(`${t.expiryDate}T23:59:59Z`).getTime();
+    if (Number.isNaN(expMs) || nowMs <= expMs) continue;
+    const daysPast = Math.floor((nowMs - expMs) / (1000 * 60 * 60 * 24));
+    if (daysPast > 7 && t.licenseStatus !== 'Suspended') {
+      t.licenseStatus = 'Suspended';
+      t.updatedAt = new Date().toISOString();
+      changed = true;
+    } else if (daysPast <= 7 && t.licenseStatus === 'Active') {
+      t.licenseStatus = 'Grace Period';
+      t.updatedAt = new Date().toISOString();
+      changed = true;
+    }
+  }
+  return changed;
+}
+
+function checkActiveTenantOnuQuota(
+  db: IspDatabase,
+  additionalCount = 1
+): { ok: true; activeTenant?: TenantOrganization } | { ok: false; error: string; status: number } {
+  if (syncTenantExpiryStatuses(db)) {
+    saveDatabase(db);
+  }
+  const activeTenant = getActiveTenantRecord(db);
+  if (!activeTenant) return { ok: true };
+  if (activeTenant.licenseStatus === 'Suspended') {
+    return {
+      ok: false,
+      status: 403,
+      error: `License is ${activeTenant.licenseStatus} for ${activeTenant.companyName}. New subscriber/ONU creation is paused until Master Owner reactivates the license.`,
+    };
+  }
+  const currentCount = Math.max(activeTenant.activeOnuCount || 0, db.subscribers?.length || 0);
+  const limit = Math.max(0, activeTenant.maxOnuLimit || 0);
+  if (limit > 0 && currentCount + additionalCount > limit) {
+    return {
+      ok: false,
+      status: 403,
+      error: `ONU license limit reached for ${activeTenant.companyName} (${currentCount.toLocaleString()} / ${limit.toLocaleString()} on ${activeTenant.plan}). Upgrade your SaaS package with Master Owner to add more subscribers.`,
+    };
+  }
+  return { ok: true, activeTenant };
+}
+
+function resolveSaasPlanFromOrder(planName: string): {
+  plan: SaasPlan;
+  maxOnuLimit: number;
+} {
+  const lower = String(planName || '').toLowerCase();
+  if (lower.includes('nttn') || lower.includes('carrier') || lower.includes('unlimited')) {
+    return { plan: 'NTTN Carrier Unlimited', maxOnuLimit: 50000 };
+  }
+  if (lower.includes('starter')) {
+    return { plan: 'Starter', maxOnuLimit: 1000 };
+  }
+  return { plan: 'National ISP Pro', maxOnuLimit: 10000 };
+}
+
+function buildDefaultModulesForPlan(plan: SaasPlan): Record<TenantAddonModuleKey, boolean> {
+  if (plan === 'Starter') {
+    return {
+      ddosShield: false,
+      ipamCgnat: false,
+      iptvVoip: false,
+      popEnergy: true,
+      ispAcademy: true,
+      recruitmentPortal: false,
+      clientTurboBoost: true,
+      mushakFinanceErp: false,
+    };
+  }
+  return {
+    ddosShield: true,
+    ipamCgnat: true,
+    iptvVoip: true,
+    popEnergy: true,
+    ispAcademy: true,
+    recruitmentPortal: true,
+    clientTurboBoost: true,
+    mushakFinanceErp: true,
+  };
 }
 
 function requireAuth(allowedRoles?: PortalRole[]) {
@@ -1952,6 +2077,9 @@ async function startServer() {
 
   app.get('/api/public/tenant-brand', (_req, res) => {
     const db = loadDatabase();
+    if (syncTenantExpiryStatuses(db)) {
+      saveDatabase(db);
+    }
     res.json({
       activeTenant: getActiveTenantBrand(db),
       saasVendor: db.saasVendor,
@@ -2841,6 +2969,8 @@ async function startServer() {
   });
 
   app.post('/api/iptsp/did', requireAuth(['system', 'admin', 'noc', 'callcenter']), (req: AuthenticatedRequest, res) => {
+    const dbForAddon = loadDatabase();
+    if (!checkTenantAddonAccess(dbForAddon, res, 'iptvVoip', 'IPTV & VoIP / IPTSP Suite')) return;
     const num = String(req.body?.number || '').trim();
     if (!num) {
       res.status(400).json({ error: 'DID number is required (e.g., 09612-700110).' });
@@ -2898,6 +3028,8 @@ async function startServer() {
   });
 
   app.post('/api/iptsp/sip-accounts', requireAuth(['system', 'admin', 'noc', 'callcenter']), (req: AuthenticatedRequest, res) => {
+    const dbForAddon = loadDatabase();
+    if (!checkTenantAddonAccess(dbForAddon, res, 'iptvVoip', 'IPTV & VoIP / IPTSP Suite')) return;
     const extension = String(req.body?.extension || '').trim();
     const username = String(req.body?.username || '').trim();
     if (!extension || !username) {
@@ -3138,6 +3270,8 @@ async function startServer() {
   });
 
   app.post('/api/iptsp/trunks', requireAuth(['system', 'admin', 'noc', 'callcenter']), (req: AuthenticatedRequest, res) => {
+    const dbForAddon = loadDatabase();
+    if (!checkTenantAddonAccess(dbForAddon, res, 'iptvVoip', 'IPTV & VoIP / IPTSP Suite')) return;
     const trunkName = String(req.body?.trunkName || '').trim().toUpperCase().replace(/\s+/g, '-');
     const corporateClient = String(req.body?.corporateClient || '').trim();
     const remoteIpOrDomain = String(req.body?.remoteIpOrDomain || '').trim();
@@ -3717,6 +3851,11 @@ async function startServer() {
       return;
     }
     const db = loadDatabase();
+    const quota = checkActiveTenantOnuQuota(db, 1);
+    if (!quota.ok) {
+      res.status(quota.status).json({ error: quota.error, upgradeRequired: true });
+      return;
+    }
     const session = req.session!;
     const fullName = String(req.body?.fullName || '').trim();
     const phone = String(req.body?.phone || '').trim();
@@ -3875,6 +4014,12 @@ async function startServer() {
 
     db.subscribers.unshift(sub);
     syncSplitterUsedPorts(db);
+    const activeTenantRec = getActiveTenantRecord(db);
+    if (activeTenantRec) {
+      activeTenantRec.activeOnuCount = Math.max(activeTenantRec.activeOnuCount || 0, db.subscribers.length);
+      activeTenantRec.activeUsersCount = Math.max(activeTenantRec.activeUsersCount || 0, db.subscribers.length);
+      activeTenantRec.updatedAt = now.toISOString();
+    }
 
     // Optional warehouse stock auto-deduct on new installation (1 ONU + drop cable meters)
     const deductedItems: string[] = [];
@@ -6305,6 +6450,11 @@ async function startServer() {
 
   app.post('/api/reseller/provision-subscriber', requireAuth(['reseller']), async (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
+    const tenantQuota = checkActiveTenantOnuQuota(db, 1);
+    if (!tenantQuota.ok) {
+      res.status(tenantQuota.status).json({ error: tenantQuota.error, upgradeRequired: true });
+      return;
+    }
     const session = req.session!;
     const me = db.staff.find((s) => s.id === session.actorId && s.role === 'reseller');
     if (!me) {
@@ -6497,6 +6647,12 @@ async function startServer() {
       summary: `${me.fullName} activated ${sub.userId} on ${splitter.code} Port ${assignedPort} — deducted wholesale ৳${wholesaleRate} (profit ৳${profitEarned})`,
       popZone: me.zone,
     });
+    const activeTenantRec = getActiveTenantRecord(db);
+    if (activeTenantRec) {
+      activeTenantRec.activeOnuCount = Math.max(activeTenantRec.activeOnuCount || 0, db.subscribers.length);
+      activeTenantRec.activeUsersCount = Math.max(activeTenantRec.activeUsersCount || 0, db.subscribers.length);
+      activeTenantRec.updatedAt = now.toISOString();
+    }
     saveDatabase(db);
 
     res.json({
@@ -8823,6 +8979,9 @@ async function startServer() {
     requireMasterOwnerRoles(['super-owner', 'accounts', 'marketing', 'installer', 'helpdesk']),
     (_req, res) => {
       const db = loadDatabase();
+      if (syncTenantExpiryStatuses(db)) {
+        saveDatabase(db);
+      }
       res.json(computeMasterOverview(db));
     }
   );
@@ -9138,19 +9297,207 @@ async function startServer() {
       order.updatedAt = new Date().toISOString();
       savePortalOpsStore(ops);
 
+      let provisionedTenant: TenantOrganization | undefined;
+      let issuedLicense: IssuedLicenseKey | undefined;
+      let onboardingJob: VendorOnboardingJob | undefined;
+
       const teamStore = loadVendorTeamStore();
+
+      if (nextStatus === 'Provisioned') {
+        const db = loadDatabase();
+        ensureGrowthCollections(db);
+        if (!db.tenantLicensingProfiles) db.tenantLicensingProfiles = {};
+
+        const { plan, maxOnuLimit } = resolveSaasPlanFromOrder(order.planName);
+        const nowIso = new Date().toISOString();
+        const isAnnual = String(order.billingCycle || '').toLowerCase().includes('annual');
+        const billingCycle: TenantOrganization['billingCycle'] = isAnnual ? 'Annual' : 'Monthly';
+        const expiryDateObj = new Date();
+        if (isAnnual) {
+          expiryDateObj.setFullYear(expiryDateObj.getFullYear() + 1);
+        } else {
+          expiryDateObj.setMonth(expiryDateObj.getMonth() + 1);
+        }
+        const expiryDate = expiryDateObj.toISOString().slice(0, 10);
+        const monthlyFeeBdt = isAnnual
+          ? Math.max(1000, Math.round((order.payableBdt || 0) / 12))
+          : Math.max(1000, Math.round(order.payableBdt || 0));
+        const slug =
+          order.companyName
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-+|-+$/g, '') || `tenant-${Date.now()}`;
+        const rawDomain = String(order.desiredDomain || '')
+          .trim()
+          .toLowerCase()
+          .replace(/^https?:\/\//, '')
+          .replace(/\/.*$/, '');
+        const customDomain =
+          rawDomain && /^[a-z0-9.-]+\.[a-z]{2,}$/.test(rawDomain)
+            ? rawDomain
+            : `${slug}.alobd.com`;
+        const monogram =
+          order.companyName
+            .split(/\s+/)
+            .filter(Boolean)
+            .slice(0, 2)
+            .map((w) => w[0])
+            .join('')
+            .toUpperCase()
+            .slice(0, 3) || 'IS';
+        const effectiveMaxOnu = Math.max(maxOnuLimit, Math.min(500000, Number(order.estimatedSubscribers) || 0));
+
+        const existingTenant = (db.tenants || []).find(
+          (t) =>
+            t.customDomain.toLowerCase() === customDomain ||
+            t.companyName.toLowerCase() === order.companyName.toLowerCase()
+        );
+
+        if (existingTenant) {
+          existingTenant.plan = plan;
+          existingTenant.billingCycle = billingCycle;
+          existingTenant.monthlyFeeBdt = monthlyFeeBdt;
+          existingTenant.maxOnuLimit = Math.max(existingTenant.maxOnuLimit || 0, effectiveMaxOnu);
+          existingTenant.licenseStatus = 'Active';
+          existingTenant.expiryDate = expiryDate;
+          existingTenant.lastPaymentDate = nowIso.slice(0, 10);
+          existingTenant.updatedAt = nowIso;
+          provisionedTenant = existingTenant;
+        } else {
+          const newTenant: TenantOrganization = {
+            id: `tnt-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            companyName: order.companyName,
+            slug,
+            customDomain,
+            logoUrl: '',
+            logoMonogram: monogram,
+            primaryColor: '#06b6d4',
+            plan,
+            monthlyFeeBdt,
+            billingCycle,
+            maxOnuLimit: effectiveMaxOnu,
+            activeOnuCount: 0,
+            activeUsersCount: 0,
+            licenseStatus: 'Active',
+            expiryDate,
+            lastPaymentDate: nowIso.slice(0, 10),
+            serverIp: '103.145.124.20',
+            serverCpuPct: 12,
+            serverRamUsedGb: 2.4,
+            serverRamTotalGb: 16,
+            serverDiskPct: 18,
+            contactName: order.ownerName || 'ISP Technical Admin',
+            contactEmail: order.email || `admin@${customDomain}`,
+            contactPhone: order.phone || '01700-000000',
+            notes: `Auto-provisioned from SaaS Order ${order.orderNo}${order.trxId ? ` (TrxID: ${order.trxId})` : ''}.`,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          };
+          db.tenants = [newTenant, ...(db.tenants || [])];
+          provisionedTenant = newTenant;
+        }
+
+        if (!db.tenantModuleMatrix[provisionedTenant.id]) {
+          db.tenantModuleMatrix[provisionedTenant.id] = buildDefaultModulesForPlan(plan);
+        }
+        if (!db.tenantLicensingProfiles[provisionedTenant.id]) {
+          db.tenantLicensingProfiles[provisionedTenant.id] = createDefaultTenantLicensingProfile(
+            provisionedTenant.id
+          );
+        }
+
+        const existingKey = (db.licenseKeys || []).find(
+          (k) =>
+            !k.revoked &&
+            (k.tenantId === provisionedTenant!.id ||
+              k.boundDomain.toLowerCase() === provisionedTenant!.customDomain.toLowerCase())
+        );
+        if (existingKey) {
+          issuedLicense = existingKey;
+        } else {
+          const signed = generateDomainLockedLicenseKey({
+            domain: provisionedTenant.customDomain,
+            serverIp: provisionedTenant.serverIp,
+            plan: provisionedTenant.plan,
+            maxOnuLimit: provisionedTenant.maxOnuLimit,
+            expiresAt: provisionedTenant.expiryDate,
+          });
+          const keyRecord: IssuedLicenseKey = {
+            id: `lic-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+            tenantId: provisionedTenant.id,
+            tenantName: provisionedTenant.companyName,
+            licenseKey: signed.licenseKey,
+            boundDomain: provisionedTenant.customDomain,
+            boundServerIp: provisionedTenant.serverIp,
+            plan: provisionedTenant.plan,
+            maxOnuLimit: provisionedTenant.maxOnuLimit,
+            issuedAt: nowIso,
+            expiresAt: provisionedTenant.expiryDate,
+            revoked: false,
+            signaturePreview: signed.signaturePreview,
+          };
+          db.licenseKeys = [keyRecord, ...(db.licenseKeys || [])];
+          issuedLicense = keyRecord;
+        }
+
+        saveDatabase(db);
+
+        const existingJob = teamStore.onboardingJobs.find(
+          (j) =>
+            j.tenantCompany.toLowerCase() === provisionedTenant!.companyName.toLowerCase() ||
+            j.customDomain.toLowerCase() === provisionedTenant!.customDomain.toLowerCase()
+        );
+        if (existingJob) {
+          onboardingJob = existingJob;
+        } else {
+          const job: VendorOnboardingJob = {
+            id: `onb-job-${Date.now()}`,
+            jobCode: `ONB-${new Date().getUTCFullYear()}-${String(teamStore.onboardingJobs.length + 1).padStart(2, '0')}`,
+            tenantCompany: provisionedTenant.companyName,
+            customDomain: provisionedTenant.customDomain,
+            contactName: provisionedTenant.contactName,
+            contactPhone: provisionedTenant.contactPhone,
+            planName: provisionedTenant.plan,
+            assignedTo: 'Installer Team',
+            status: 'Scheduled',
+            checklist: {
+              domainSslReady: false,
+              brandingApplied: false,
+              mikrotikRadiusLinked: false,
+              oltSnmpVerified: false,
+              csvMigrated: false,
+              adminTrained: false,
+            },
+            notes: `Auto-created from verified order ${order.orderNo}. License key: ${issuedLicense.licenseKey}.`,
+            createdAt: nowIso,
+            updatedAt: nowIso,
+          };
+          teamStore.onboardingJobs.unshift(job);
+          onboardingJob = job;
+        }
+      }
+
       appendVendorTeamActivity(teamStore, {
         actorName: req.session?.actorName || 'Accounts Team',
         teamRole: req.session?.ownerTeamRole || 'super-owner',
-        action: 'Updated License Order',
+        action: nextStatus === 'Provisioned' ? 'Auto-Provisioned Tenant & License' : 'Updated License Order',
         target: `${order.orderNo} (${order.companyName})`,
-        details: `Changed order status to ${order.status} (৳${order.payableBdt.toLocaleString()}).`,
+        details:
+          nextStatus === 'Provisioned' && provisionedTenant && issuedLicense && onboardingJob
+            ? `Provisioned ${provisionedTenant.plan} tenant (${provisionedTenant.customDomain}), key ${issuedLicense.licenseKey}, job ${onboardingJob.jobCode}.`
+            : `Changed order status to ${order.status} (৳${order.payableBdt.toLocaleString()}).`,
       });
       saveVendorTeamStore(teamStore);
 
       res.json({
         order,
-        message: `Order ${order.orderNo} marked as ${order.status}.`,
+        provisionedTenant,
+        issuedLicense,
+        onboardingJob,
+        message:
+          nextStatus === 'Provisioned' && provisionedTenant
+            ? `Order ${order.orderNo} provisioned! Tenant, license key, and installer job are ready.`
+            : `Order ${order.orderNo} marked as ${order.status}.`,
       });
     }
   );
@@ -9521,9 +9868,39 @@ async function startServer() {
       updatedAt: now,
     };
 
+    ensureGrowthCollections(db);
+    if (!db.tenantLicensingProfiles) db.tenantLicensingProfiles = {};
     db.tenants = [tenant, ...(db.tenants || [])];
+    if (!db.tenantModuleMatrix[tenant.id]) {
+      db.tenantModuleMatrix[tenant.id] = buildDefaultModulesForPlan(plan);
+    }
+    if (!db.tenantLicensingProfiles[tenant.id]) {
+      db.tenantLicensingProfiles[tenant.id] = createDefaultTenantLicensingProfile(tenant.id);
+    }
+    const signed = generateDomainLockedLicenseKey({
+      domain: tenant.customDomain,
+      serverIp: tenant.serverIp,
+      plan: tenant.plan,
+      maxOnuLimit: tenant.maxOnuLimit,
+      expiresAt: tenant.expiryDate,
+    });
+    const issuedLicense: IssuedLicenseKey = {
+      id: `lic-${Date.now()}-${Math.floor(Math.random() * 1000)}`,
+      tenantId: tenant.id,
+      tenantName: tenant.companyName,
+      licenseKey: signed.licenseKey,
+      boundDomain: tenant.customDomain,
+      boundServerIp: tenant.serverIp,
+      plan: tenant.plan,
+      maxOnuLimit: tenant.maxOnuLimit,
+      issuedAt: now,
+      expiresAt: tenant.expiryDate,
+      revoked: false,
+      signaturePreview: signed.signaturePreview,
+    };
+    db.licenseKeys = [issuedLicense, ...(db.licenseKeys || [])];
     saveDatabase(db);
-    res.status(201).json({ tenant, overview: computeMasterOverview(db) });
+    res.status(201).json({ tenant, issuedLicense, overview: computeMasterOverview(db) });
   });
 
   app.put(
@@ -9675,6 +10052,314 @@ async function startServer() {
       activeTenant: getActiveTenantBrand(db),
       overview: computeMasterOverview(db),
       message: `White-label live branding switched to ${tenant.companyName} (${tenant.customDomain}).`,
+    });
+  });
+
+  // Master Owner's own ISP flagship unlock (unlimited plan + all 8 add-on modules ON)
+  app.post('/api/master-owner/owner-isp/unlock-all', requireMasterOwner, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    const requestedId = String(req.body?.tenantId || '').trim();
+    const target =
+      (requestedId ? (db.tenants || []).find((t) => t.id === requestedId) : undefined) ||
+      (db.tenants || []).find((t) => t.id === 'tnt-alobd-01') ||
+      (db.tenants || []).find((t) => t.id === db.activeTenantId) ||
+      (db.tenants || [])[0];
+    if (!target) {
+      res.status(404).json({ error: 'Owner ISP tenant record not found.' });
+      return;
+    }
+    const nowIso = new Date().toISOString();
+    target.plan = 'NTTN Carrier Unlimited';
+    target.billingCycle = 'Lifetime';
+    target.licenseStatus = 'Active';
+    target.maxOnuLimit = Math.max(500000, target.maxOnuLimit || 0);
+    target.expiryDate = '2099-12-31';
+    target.updatedAt = nowIso;
+    db.activeTenantId = target.id;
+    db.ispProfile.companyName = target.companyName;
+    db.tenantModuleMatrix[target.id] = buildDefaultModulesForPlan('NTTN Carrier Unlimited');
+    saveDatabase(db);
+
+    const teamStore = loadVendorTeamStore();
+    appendVendorTeamActivity(teamStore, {
+      actorName: req.session?.actorName || 'Master Owner',
+      teamRole: 'super-owner',
+      action: 'Unlocked Own ISP (Unlimited)',
+      target: `${target.companyName} (${target.customDomain})`,
+      details: 'Set plan to NTTN Carrier Unlimited (500,000 ONUs, Lifetime) and enabled all 8 add-on modules.',
+    });
+    saveVendorTeamStore(teamStore);
+
+    res.json({
+      tenant: target,
+      activeTenant: getActiveTenantBrand(db),
+      overview: computeMasterOverview(db),
+      message: `${target.companyName} is now Unlimited with all 8 add-on modules unlocked.`,
+    });
+  });
+
+  // One-click audited session bridge for Master Owner (super-owner only) to operate ISP & IIG portals directly
+  app.post('/api/master-owner/open-portal-bridge', requireMasterOwner, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    ensureGrowthCollections(db);
+    const targetRaw = String(req.body?.targetPortal || 'head').trim().toLowerCase();
+    const allowedTargets = [
+      'head',
+      'admin',
+      'noc',
+      'accounts',
+      'marketing',
+      'reseller',
+      'callcenter',
+      'engineer',
+      'staff-erp',
+      'client',
+      'iig',
+    ] as const;
+    type BridgeTarget = (typeof allowedTargets)[number];
+    if (!allowedTargets.includes(targetRaw as BridgeTarget)) {
+      res.status(400).json({ error: 'Invalid target portal.' });
+      return;
+    }
+    const targetPortal = targetRaw as BridgeTarget;
+    const ownerName = req.session?.actorName || 'Master Owner';
+    const nowIso = new Date().toISOString();
+
+    if (targetPortal === 'iig') {
+      const iigStore = loadIigPortalStore();
+      const activeStaff = iigStore.staff.filter((s) => s.status === 'Active');
+      const sorted = [...activeStaff].sort(
+        (a, b) =>
+          getIigRoleClearanceRank(iigStore.roles, b.roleKey) -
+          getIigRoleClearanceRank(iigStore.roles, a.roleKey)
+      );
+      const execOperator = sorted[0];
+      if (!execOperator) {
+        res.status(404).json({ error: 'No active IIG executive operator found to initialize bridge.' });
+        return;
+      }
+      const iigToken = signIigPortalToken(req, execOperator);
+      appendIigAuditLog(iigStore, {
+        actorCode: 'OWNER-BRIDGE',
+        actorName: ownerName,
+        roleKey: execOperator.roleKey,
+        action: 'Opened IIG Portal via Master Owner Bridge',
+        target: execOperator.employeeCode,
+        details: `Master Owner (${ownerName}) entered IIG Portal using super-owner bridge.`,
+      });
+      saveIigPortalStore(iigStore);
+
+      const teamStore = loadVendorTeamStore();
+      appendVendorTeamActivity(teamStore, {
+        actorName: ownerName,
+        teamRole: 'super-owner',
+        action: 'Opened Portal Bridge',
+        target: 'IIG Portal (/iig-portal)',
+        details: `Launched IIG executive workspace via audited super-owner bridge.`,
+      });
+      saveVendorTeamStore(teamStore);
+
+      res.json({
+        targetPortal: 'iig',
+        token: iigToken,
+        actorName: `${ownerName} (IIG Bridge)`,
+        employeeCode: execOperator.employeeCode,
+        message: 'Opening Multinational IIG Portal via Master Owner bridge.',
+      });
+      return;
+    }
+
+    const roleMap: Record<Exclude<BridgeTarget, 'iig'>, PortalRole> = {
+      head: 'system',
+      admin: 'admin',
+      noc: 'noc',
+      accounts: 'accounts',
+      marketing: 'marketing',
+      reseller: 'reseller',
+      callcenter: 'callcenter',
+      engineer: 'engineer',
+      'staff-erp': 'system',
+      client: 'client',
+    };
+    const mappedRole = roleMap[targetPortal];
+    const firstSubscriber = db.subscribers?.[0];
+    const firstReseller = (db.staff || []).find((s) => s.role === 'reseller' && s.active);
+    const actorId =
+      mappedRole === 'client'
+        ? firstSubscriber?.userId || 'FC-1001'
+        : mappedRole === 'reseller'
+          ? firstReseller?.id || 'owner-bridge-reseller'
+          : `owner-bridge-${mappedRole}`;
+    const actorDisplay =
+      mappedRole === 'client'
+        ? firstSubscriber?.fullName || 'Client Preview'
+        : mappedRole === 'reseller' && firstReseller
+          ? `${firstReseller.fullName} (Owner Bridge)`
+          : `${ownerName} (Owner Bridge)`;
+    const sessionPayload = {
+      role: mappedRole,
+      actorId,
+      actorName: actorDisplay,
+      employeeCode:
+        mappedRole === 'client'
+          ? actorId
+          : mappedRole === 'reseller' && firstReseller
+            ? firstReseller.employeeCode || 'RES-OWNER'
+            : 'OWNER-01',
+      permissions: [...ALL_STAFF_PERMISSIONS],
+      marketingLevel: mappedRole === 'marketing' ? ('leader' as const) : undefined,
+    };
+    const portalToken = signSessionToken(sessionPayload);
+
+    recordAuditLog(db, req.session!, {
+      category: 'Auth',
+      action: 'Master Owner Bridge Launch',
+      target: `/${targetPortal}`,
+      summary: `${ownerName} launched ${mappedRole.toUpperCase()} portal via audited Master Owner one-click bridge at ${nowIso}`,
+    });
+    saveDatabase(db);
+
+    const teamStore = loadVendorTeamStore();
+    appendVendorTeamActivity(teamStore, {
+      actorName: ownerName,
+      teamRole: 'super-owner',
+      action: 'Opened Portal Bridge',
+      target: `${mappedRole.toUpperCase()} Portal (/${targetPortal})`,
+      details: `Launched ${mappedRole} workspace with full super-owner audit trail.`,
+    });
+    saveVendorTeamStore(teamStore);
+
+    res.json({
+      targetPortal,
+      role: mappedRole,
+      token: portalToken,
+      actorId,
+      actorName: actorDisplay,
+      employeeCode: sessionPayload.employeeCode,
+      permissions: sessionPayload.permissions,
+      userId: mappedRole === 'client' ? actorId : undefined,
+      initialNav: targetPortal === 'staff-erp' ? 'staff-erp' : undefined,
+      activeTenant: getActiveTenantBrand(db),
+      message: `Opening ${mappedRole.toUpperCase()} portal (/${targetPortal}) via Master Owner bridge.`,
+    });
+  });
+
+  // --- MASTER OWNER SYSTEM HEALTH & ONE-CLICK BACKUP / RESTORE ---
+  app.get('/api/master-owner/system-health', requireMasterOwner, (_req, res) => {
+    const db = loadDatabase();
+    if (syncTenantExpiryStatuses(db)) {
+      saveDatabase(db);
+    }
+    const dataDir = path.resolve(process.cwd(), 'data');
+    const storeFiles = [
+      'isp_state.json',
+      'iig-portal-store.json',
+      'iig-cms-db.json',
+      'portal_ops_store.json',
+      'edge-security-config.json',
+      'security-governance.json',
+    ];
+    let totalBytes = 0;
+    const files = storeFiles.map((name) => {
+      const fullPath = path.join(dataDir, name);
+      try {
+        const stat = fs.statSync(fullPath);
+        totalBytes += stat.size;
+        return {
+          name,
+          sizeKb: Number((stat.size / 1024).toFixed(1)),
+          updatedAt: stat.mtime.toISOString(),
+          exists: true,
+        };
+      } catch {
+        return { name, sizeKb: 0, updatedAt: '', exists: false };
+      }
+    });
+    const mem = process.memoryUsage();
+    const tenants = db.tenants || [];
+    res.json({
+      status: 'Healthy',
+      checkedAt: new Date().toISOString(),
+      uptimeSeconds: Math.round(process.uptime()),
+      memoryRssMb: Number((mem.rss / (1024 * 1024)).toFixed(1)),
+      memoryHeapMb: Number((mem.heapUsed / (1024 * 1024)).toFixed(1)),
+      totalStorageKb: Number((totalBytes / 1024).toFixed(1)),
+      counts: {
+        tenants: tenants.length,
+        activeTenants: tenants.filter((t) => t.licenseStatus === 'Active').length,
+        graceTenants: tenants.filter((t) => t.licenseStatus === 'Grace Period').length,
+        suspendedTenants: tenants.filter((t) => t.licenseStatus === 'Suspended').length,
+        subscribers: db.subscribers?.length || 0,
+        staff: db.staff?.length || 0,
+        licenseKeys: db.licenseKeys?.length || 0,
+        openTickets: (db.tickets || []).filter((tk) => tk.status !== 'Resolved').length,
+      },
+      files,
+    });
+  });
+
+  app.get('/api/master-owner/backups/export', requireMasterOwner, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const { systemMasterHash: _omitSys, masterOwnerHash: _omitOwner, ...safeIspState } = db;
+    const snapshot = {
+      schemaVersion: '1.0',
+      exportedAt: new Date().toISOString(),
+      exportedBy: req.session?.actorName || 'Master Owner',
+      vendorCompany: db.saasVendor?.vendorCompany || 'ALOBD Ltd',
+      ispState: safeIspState,
+    };
+    const teamStore = loadVendorTeamStore();
+    appendVendorTeamActivity(teamStore, {
+      actorName: req.session?.actorName || 'Master Owner',
+      teamRole: 'super-owner',
+      action: 'Exported System Backup',
+      target: 'Full ISP Snapshot JSON',
+      details: `Exported ${(db.tenants || []).length} tenants, ${(db.subscribers || []).length} subscribers (auth hashes omitted).`,
+    });
+    saveVendorTeamStore(teamStore);
+    res.setHeader('Content-Type', 'application/json; charset=utf-8');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="alobd-master-backup-${new Date().toISOString().slice(0, 10)}.json"`
+    );
+    res.json(snapshot);
+  });
+
+  app.post('/api/master-owner/backups/restore', requireMasterOwner, (req: AuthenticatedRequest, res) => {
+    const payload = req.body?.snapshot || req.body;
+    const incoming = payload?.ispState;
+    if (!incoming || typeof incoming !== 'object' || !Array.isArray(incoming.tenants) || !Array.isArray(incoming.subscribers)) {
+      res.status(400).json({
+        error: 'Invalid backup file. Expected a JSON snapshot exported by Master Owner containing ispState.tenants and ispState.subscribers.',
+      });
+      return;
+    }
+    const currentDb = loadDatabase();
+    const merged: IspDatabase = {
+      ...currentDb,
+      ...incoming,
+      // Security: always preserve active master auth hashes so backup restore can never lock out owners
+      systemMasterHash: currentDb.systemMasterHash,
+      masterOwnerHash: currentDb.masterOwnerHash,
+    };
+    ensureGrowthCollections(merged);
+    saveDatabase(merged);
+
+    const teamStore = loadVendorTeamStore();
+    appendVendorTeamActivity(teamStore, {
+      actorName: req.session?.actorName || 'Master Owner',
+      teamRole: 'super-owner',
+      action: 'Restored System Backup',
+      target: 'Full ISP Snapshot JSON',
+      details: `Restored ${merged.tenants.length} tenants and ${merged.subscribers.length} subscribers safely (master auth preserved).`,
+    });
+    saveVendorTeamStore(teamStore);
+
+    res.json({
+      message: `Backup restored cleanly (${merged.tenants.length} tenants, ${merged.subscribers.length} subscribers).`,
+      overview: computeMasterOverview(merged),
+      activeTenant: getActiveTenantBrand(merged),
     });
   });
 
@@ -9848,6 +10533,7 @@ async function startServer() {
   // --- POP POWER & BATTERY BACKUP TELEMETRY ---
   app.post('/api/pop-power/:popId/simulate', requireAuth(['system', 'admin', 'engineer']), (req, res) => {
     const db = loadDatabase();
+    if (!checkTenantAddonAccess(db, res, 'popEnergy', 'POP Power & Energy Telemetry')) return;
     const rec = (db.popPowerTelemetry || []).find((p) => p.popId === req.params.popId);
     if (!rec) {
       res.status(404).json({ error: 'POP power telemetry node not found.' });
@@ -9883,6 +10569,7 @@ async function startServer() {
 
   app.post('/api/pop-power/poll-all', requireAuth(['system', 'admin', 'engineer']), (_req, res) => {
     const db = loadDatabase();
+    if (!checkTenantAddonAccess(db, res, 'popEnergy', 'POP Power & Energy Telemetry')) return;
     const nowIso = new Date().toISOString();
     for (const rec of db.popPowerTelemetry || []) {
       if (rec.acMainsStatus === 'Normal (220V AC)') {
@@ -9903,6 +10590,7 @@ async function startServer() {
   // --- ISP FINANCE ERP (MUSHAK 6.3 VAT/AIT, UPSTREAM COST VS REVENUE, GPS PAYROLL) ---
   app.post('/api/finance-erp/mushak', requireAuth(['system', 'admin', 'accounts']), (req, res) => {
     const db = loadDatabase();
+    if (!checkTenantAddonAccess(db, res, 'mushakFinanceErp', 'Mushak 6.3 & ISP Finance ERP')) return;
     const clientName = String(req.body?.clientName || '').trim();
     const clientBin = String(req.body?.clientBin || '').trim() || '000000000-0101';
     const clientAddress = String(req.body?.clientAddress || 'Dhaka, Bangladesh').trim();
@@ -9946,6 +10634,7 @@ async function startServer() {
 
   app.put('/api/finance-erp/mushak/:id/status', requireAuth(['system', 'admin', 'accounts']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
+    if (!checkTenantAddonAccess(db, res, 'mushakFinanceErp', 'Mushak 6.3 & ISP Finance ERP')) return;
     ensureTenantLicensingAndErp(db);
     const session = req.session!;
     const inv = (db.mushakInvoices || []).find((m) => m.id === req.params.id);
@@ -10006,6 +10695,7 @@ async function startServer() {
 
   app.post('/api/finance-erp/upstream-costs', requireAuth(['system', 'admin', 'accounts']), (req, res) => {
     const db = loadDatabase();
+    if (!checkTenantAddonAccess(db, res, 'mushakFinanceErp', 'Mushak 6.3 & ISP Finance ERP')) return;
     const vendorName = String(req.body?.vendorName || '').trim();
     const allowedCats: UpstreamBandwidthCost['category'][] = [
       'IIG Upstream',
@@ -10040,6 +10730,7 @@ async function startServer() {
 
   app.put('/api/finance-erp/upstream-costs/:id/status', requireAuth(['system', 'admin', 'accounts']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
+    if (!checkTenantAddonAccess(db, res, 'mushakFinanceErp', 'Mushak 6.3 & ISP Finance ERP')) return;
     ensureTenantLicensingAndErp(db);
     const session = req.session!;
     const item = (db.upstreamCosts || []).find((u) => u.id === req.params.id);
@@ -10116,6 +10807,7 @@ async function startServer() {
 
   app.post('/api/finance-erp/payroll/checkin', requireAuth(['system', 'admin', 'accounts', 'engineer']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
+    if (!checkTenantAddonAccess(db, res, 'mushakFinanceErp', 'Mushak 6.3 & ISP Finance ERP')) return;
     const session = req.session!;
     const payrollId = String(req.body?.payrollId || '').trim();
     const lat = Number(req.body?.lat);
@@ -10144,6 +10836,7 @@ async function startServer() {
 
   app.post('/api/finance-erp/payroll/:id/disburse', requireAuth(['system', 'accounts']), (req: AuthenticatedRequest, res) => {
     const db = loadDatabase();
+    if (!checkTenantAddonAccess(db, res, 'mushakFinanceErp', 'Mushak 6.3 & ISP Finance ERP')) return;
     ensureTenantLicensingAndErp(db);
     const session = req.session!;
     const erp = db.staffErp!;
@@ -14815,6 +15508,7 @@ async function startServer() {
   // 1. Candidate Start Interview using One-Time Access Code
   app.post('/api/interview/start', (req, res) => {
     const db = loadDatabase();
+    if (!checkTenantAddonAccess(db, res, 'recruitmentPortal', 'Recruitment & Interview Portal')) return;
     ensureRecruitmentCollections(db);
 
     const candidateName = String(req.body?.fullName || '').trim().slice(0, 100);
@@ -14941,6 +15635,7 @@ async function startServer() {
       return;
     }
     const db = loadDatabase();
+    if (!checkTenantAddonAccess(db, res, 'recruitmentPortal', 'Recruitment & Interview Portal')) return;
     ensureRecruitmentCollections(db);
     const attempt = db.interviewAttempts.find((a) => a.id === attemptId);
     if (!attempt || attempt.status !== 'In Progress') {
@@ -15421,6 +16116,7 @@ async function startServer() {
     requireAuth(['system', 'admin', 'noc', 'engineer']),
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
+      if (!checkTenantAddonAccess(db, res, 'ispAcademy', 'ISP Academy & Certifications')) return;
       ensureAcademyCollections(db);
       const session = req.session!;
       const canManage = session.role === 'system' || session.role === 'admin';
@@ -15475,6 +16171,7 @@ async function startServer() {
     requireAuth(['system', 'admin']),
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
+      if (!checkTenantAddonAccess(db, res, 'ispAcademy', 'ISP Academy & Certifications')) return;
       ensureAcademyCollections(db);
       const session = req.session!;
 
@@ -15555,6 +16252,7 @@ async function startServer() {
     requireAuth(['system', 'admin']),
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
+      if (!checkTenantAddonAccess(db, res, 'ispAcademy', 'ISP Academy & Certifications')) return;
       ensureAcademyCollections(db);
       const session = req.session!;
       const guide = db.academyGuides.find((g) => g.id === req.params.id);
@@ -15633,6 +16331,7 @@ async function startServer() {
     requireAuth(['system', 'admin']),
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
+      if (!checkTenantAddonAccess(db, res, 'ispAcademy', 'ISP Academy & Certifications')) return;
       ensureAcademyCollections(db);
       const session = req.session!;
       const idx = db.academyGuides.findIndex((g) => g.id === req.params.id);
@@ -15658,6 +16357,7 @@ async function startServer() {
     requireAuth(['system', 'admin', 'noc', 'engineer']),
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
+      if (!checkTenantAddonAccess(db, res, 'ispAcademy', 'ISP Academy & Certifications')) return;
       ensureAcademyCollections(db);
       const session = req.session!;
       const guide = db.academyGuides.find((g) => g.id === req.params.guideId);
@@ -15703,6 +16403,7 @@ async function startServer() {
     requireAuth(['system', 'admin', 'noc', 'engineer']),
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
+      if (!checkTenantAddonAccess(db, res, 'ispAcademy', 'ISP Academy & Certifications')) return;
       ensureAcademyCollections(db);
       const session = req.session!;
       const trackId = String(req.params.trackId || '').trim() as AcademyTrackId;
@@ -16513,6 +17214,7 @@ async function startServer() {
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
       ensureGrowthCollections(db);
+      if (!checkTenantAddonAccess(db, res, 'clientTurboBoost', 'Client Turbo Speed Boost')) return;
       if (!db.featureFlags.clientTurboBoostEnabled) {
         res.status(403).json({ error: 'Turbo Speed Boost & Package Switcher is currently switched OFF.' });
         return;
@@ -16575,6 +17277,7 @@ async function startServer() {
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
       ensureGrowthCollections(db);
+      if (!checkTenantAddonAccess(db, res, 'clientTurboBoost', 'Client Turbo Speed Boost')) return;
       const session = req.session!;
       const boost = db.turboBoostRequests.find((b) => b.id === req.params.id);
       if (!boost) {
@@ -16792,6 +17495,7 @@ async function startServer() {
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
       ensureGrowthCollections(db);
+      if (!checkTenantAddonAccess(db, res, 'ipamCgnat', 'IPAM & CGNAT Pool Orchestrator')) return;
       if (!db.featureFlags.ipamCgnatManagerEnabled) {
         res.status(403).json({ error: 'IPAM & CGNAT Pool Orchestrator is currently switched OFF.' });
         return;
@@ -16843,6 +17547,7 @@ async function startServer() {
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
       ensureGrowthCollections(db);
+      if (!checkTenantAddonAccess(db, res, 'ipamCgnat', 'IPAM & CGNAT Pool Orchestrator')) return;
       if (!db.featureFlags.ipamCgnatManagerEnabled) {
         res.status(403).json({ error: 'IPAM & CGNAT Pool Orchestrator is currently switched OFF.' });
         return;
@@ -16889,6 +17594,7 @@ async function startServer() {
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
       ensureGrowthCollections(db);
+      if (!checkTenantAddonAccess(db, res, 'ipamCgnat', 'IPAM & CGNAT Pool Orchestrator')) return;
       if (!db.featureFlags.ipamCgnatManagerEnabled) {
         res.status(403).json({ error: 'IPAM & CGNAT Pool Orchestrator is currently switched OFF.' });
         return;
@@ -16915,6 +17621,7 @@ async function startServer() {
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
       ensureGrowthCollections(db);
+      if (!checkTenantAddonAccess(db, res, 'iptvVoip', 'IPTV Multicast & VoIP SIP Suite')) return;
       if (!db.featureFlags.iptvVoipMonitorEnabled) {
         res.status(403).json({ error: 'IPTV Multicast & VoIP SIP Monitor is currently switched OFF.' });
         return;
@@ -16949,6 +17656,7 @@ async function startServer() {
     (req: AuthenticatedRequest, res) => {
       const db = loadDatabase();
       ensureGrowthCollections(db);
+      if (!checkTenantAddonAccess(db, res, 'iptvVoip', 'IPTV Multicast & VoIP SIP Suite')) return;
       if (!db.featureFlags.iptvVoipMonitorEnabled) {
         res.status(403).json({ error: 'IPTV Multicast & VoIP SIP Monitor is currently switched OFF.' });
         return;
@@ -25799,6 +26507,8 @@ async function startServer() {
     '/api/firewall/devices',
     requireAuth(['system', 'admin', 'noc']),
     (req: AuthenticatedRequest, res) => {
+      const dbGuard = loadDatabase();
+      if (!checkTenantAddonAccess(dbGuard, res, 'ddosShield', 'Firewall & DDoS Shield')) return;
       try {
         const body = req.body || {};
         const device = saveFirewallDevice({
@@ -25846,6 +26556,8 @@ async function startServer() {
     '/api/firewall/devices/:id',
     requireAuth(['system', 'admin', 'noc']),
     (req: AuthenticatedRequest, res) => {
+      const dbGuard = loadDatabase();
+      if (!checkTenantAddonAccess(dbGuard, res, 'ddosShield', 'Firewall & DDoS Shield')) return;
       try {
         const removed = deleteFirewallDevice(String(req.params.id || ''));
         const db = loadDatabase();
@@ -25895,6 +26607,8 @@ async function startServer() {
     '/api/firewall/devices/:id/shield',
     requireAuth(['system', 'admin', 'noc']),
     (req: AuthenticatedRequest, res) => {
+      const dbGuard = loadDatabase();
+      if (!checkTenantAddonAccess(dbGuard, res, 'ddosShield', 'Firewall & DDoS Shield')) return;
       try {
         const device = updateDeviceDdosShield(String(req.params.id || ''), req.body || {});
         const db = loadDatabase();
@@ -25926,6 +26640,8 @@ async function startServer() {
     '/api/firewall/blacklist',
     requireAuth(['system', 'admin', 'noc']),
     async (req: AuthenticatedRequest, res) => {
+      const dbGuard = loadDatabase();
+      if (!checkTenantAddonAccess(dbGuard, res, 'ddosShield', 'Firewall & DDoS Shield')) return;
       try {
         const body = req.body || {};
         const entry = await addBlacklistEntry({

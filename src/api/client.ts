@@ -4139,7 +4139,13 @@ export const masterOwnerApi = {
     id: string,
     status: 'Pending Verification' | 'Payment Verified' | 'Provisioned' | 'Cancelled'
   ) =>
-    apiFetch<{ order: SaasLicenseOrderRecord; message: string }>(
+    apiFetch<{
+      order: SaasLicenseOrderRecord;
+      provisionedTenant?: TenantOrganization;
+      issuedLicense?: IssuedLicenseKey;
+      onboardingJob?: VendorOnboardingJob;
+      message: string;
+    }>(
       `/api/master-owner/vendor-accounts/orders/${id}/status`,
       { method: 'PATCH', body: JSON.stringify({ status }) },
       token
@@ -4258,7 +4264,7 @@ export const masterOwnerApi = {
       notes?: string;
     }
   ) =>
-    apiFetch<{ tenant: TenantOrganization; overview: MasterOwnerOverview }>(
+    apiFetch<{ tenant: TenantOrganization; issuedLicense?: IssuedLicenseKey; overview: MasterOwnerOverview }>(
       '/api/master-owner/tenants',
       { method: 'POST', body: JSON.stringify(payload) },
       token
@@ -4291,6 +4297,103 @@ export const masterOwnerApi = {
     }>(
       '/api/master-owner/active-tenant',
       { method: 'POST', body: JSON.stringify({ tenantId }) },
+      token
+    ),
+
+  unlockOwnerIspUnlimited: (token: string, tenantId?: string) =>
+    apiFetch<{
+      tenant: TenantOrganization;
+      activeTenant: TenantBrandPublic;
+      overview: MasterOwnerOverview;
+      message: string;
+    }>(
+      '/api/master-owner/owner-isp/unlock-all',
+      { method: 'POST', body: JSON.stringify({ tenantId }) },
+      token
+    ),
+
+  openPortalBridge: (
+    token: string,
+    targetPortal:
+      | 'head'
+      | 'admin'
+      | 'noc'
+      | 'accounts'
+      | 'marketing'
+      | 'reseller'
+      | 'callcenter'
+      | 'engineer'
+      | 'staff-erp'
+      | 'client'
+      | 'iig'
+  ) =>
+    apiFetch<{
+      targetPortal:
+        | 'head'
+        | 'admin'
+        | 'noc'
+        | 'accounts'
+        | 'marketing'
+        | 'reseller'
+        | 'callcenter'
+        | 'engineer'
+        | 'staff-erp'
+        | 'client'
+        | 'iig';
+      token: string;
+      actorName: string;
+      employeeCode: string;
+      role?: PortalRole;
+      actorId?: string;
+      userId?: string;
+      initialNav?: string;
+      permissions?: StaffPermission[];
+      activeTenant?: TenantBrandPublic;
+      message: string;
+    }>(
+      '/api/master-owner/open-portal-bridge',
+      { method: 'POST', body: JSON.stringify({ targetPortal }) },
+      token
+    ),
+
+  getSystemHealth: (token: string) =>
+    apiFetch<{
+      status: string;
+      checkedAt: string;
+      uptimeSeconds: number;
+      memoryRssMb: number;
+      memoryHeapMb: number;
+      totalStorageKb: number;
+      counts: {
+        tenants: number;
+        activeTenants: number;
+        graceTenants: number;
+        suspendedTenants: number;
+        subscribers: number;
+        staff: number;
+        licenseKeys: number;
+        openTickets: number;
+      };
+      files: Array<{ name: string; sizeKb: number; updatedAt: string; exists: boolean }>;
+    }>('/api/master-owner/system-health', {}, token),
+
+  exportSystemBackup: (token: string) =>
+    apiFetch<{
+      schemaVersion: string;
+      exportedAt: string;
+      exportedBy: string;
+      vendorCompany: string;
+      ispState: Record<string, unknown>;
+    }>('/api/master-owner/backups/export', {}, token),
+
+  restoreSystemBackup: (token: string, snapshot: Record<string, unknown>) =>
+    apiFetch<{
+      message: string;
+      overview: MasterOwnerOverview;
+      activeTenant: TenantBrandPublic;
+    }>(
+      '/api/master-owner/backups/restore',
+      { method: 'POST', body: JSON.stringify({ snapshot }) },
       token
     ),
 

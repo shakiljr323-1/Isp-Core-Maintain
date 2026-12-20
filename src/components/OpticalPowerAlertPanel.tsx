@@ -352,7 +352,9 @@ export const OpticalPowerCardAlert: React.FC<OpticalPowerCardAlertProps> = ({
 
   const barTone =
     evaluation.severity === 'critical'
-      ? 'bg-rose-500'
+      ? acknowledgedAt
+        ? 'bg-rose-500'
+        : 'bg-rose-500 motion-safe:animate-pulse shadow-[0_0_8px_rgba(244,63,94,0.6)]'
       : evaluation.severity === 'warning'
         ? 'bg-amber-400'
         : 'bg-emerald-400';
@@ -361,12 +363,24 @@ export const OpticalPowerCardAlert: React.FC<OpticalPowerCardAlertProps> = ({
   const txSign = optical.txPowerDbm >= 0 ? '+' : '';
 
   return (
-    <div className={`rounded-lg border p-3 transition-colors duration-200 ${surfaceCls}`}>
+    <div
+      className={`rounded-lg border p-3 transition-colors duration-200 ${surfaceCls} ${
+        isCritical && !acknowledgedAt ? 'shadow-[0_0_18px_-6px_rgba(244,63,94,0.55)]' : ''
+      }`}
+    >
       {/* Header: Explicit Semantic State Label + Interface Metadata + Acknowledge Control */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
         <div className="flex min-w-0 items-center gap-1.5">
+          {isCritical && !acknowledgedAt && (
+            <span className="relative flex h-2 w-2 shrink-0">
+              <span className="absolute inline-flex h-full w-full rounded-full bg-rose-400 opacity-75 motion-safe:animate-ping" />
+              <span className="relative inline-flex h-2 w-2 rounded-full bg-rose-500" />
+            </span>
+          )}
           {isCritical ? (
-            <ShieldAlert className={`h-3.5 w-3.5 shrink-0 ${labelTone}`} />
+            <ShieldAlert
+              className={`h-3.5 w-3.5 shrink-0 ${labelTone} ${!acknowledgedAt ? 'motion-safe:animate-pulse' : ''}`}
+            />
           ) : isAlert ? (
             <AlertTriangle className={`h-3.5 w-3.5 shrink-0 ${labelTone}`} />
           ) : (

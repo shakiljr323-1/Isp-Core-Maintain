@@ -602,7 +602,17 @@ export const VendorAccountsDesk: React.FC<{
     setBusyId(id);
     try {
       const res = await masterOwnerApi.updateVendorAccountsOrderStatus(token, id, status);
-      onNotify(res.message);
+      const extras: string[] = [];
+      if (res.provisionedTenant?.companyName) {
+        extras.push(`Tenant: ${res.provisionedTenant.companyName}`);
+      }
+      if (res.issuedLicense?.licenseKey) {
+        extras.push(`Key: ${res.issuedLicense.licenseKey}`);
+      }
+      if (res.onboardingJob?.jobCode) {
+        extras.push(`Job: ${res.onboardingJob.jobCode}`);
+      }
+      onNotify(extras.length > 0 ? `${res.message} · ${extras.join(' | ')}` : res.message);
       await loadData();
     } catch (err) {
       onNotify(err instanceof Error ? err.message : 'Failed to update order status.', true);

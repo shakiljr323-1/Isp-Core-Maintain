@@ -106,6 +106,7 @@ import type {
   StockLedgerEntry,
   Subscriber,
   SupportTicket,
+  TenantAddonModuleKey,
   TenantBrandPublic,
   TenantOrganization,
   TicketTopic,
@@ -231,6 +232,16 @@ export function getActiveTenantBrand(db: IspDatabase): TenantBrandPublic {
     supportHotline: '16715 / 09699 666 999',
     billingPortalLabel: 'ALOBD Ltd Cloud Licensing Desk',
   };
+  const defaultModules: Record<TenantAddonModuleKey, boolean> = {
+    ddosShield: true,
+    ipamCgnat: true,
+    iptvVoip: true,
+    popEnergy: true,
+    ispAcademy: true,
+    recruitmentPortal: true,
+    clientTurboBoost: true,
+    mushakFinanceErp: true,
+  };
   if (!active) {
     return {
       id: 'tnt-default',
@@ -242,12 +253,25 @@ export function getActiveTenantBrand(db: IspDatabase): TenantBrandPublic {
       plan: 'National ISP Pro',
       licenseStatus: 'Active',
       maxOnuLimit: 5000,
+      activeOnuCount: db.subscribers?.length || 0,
       expiryDate: '2027-06-01',
       vendorCompany: vendor.vendorCompany,
       vendorSupportEmail: vendor.supportEmail,
       vendorHotline: vendor.supportHotline,
+      licensedModules: defaultModules,
     };
   }
+  const matrixEntry = db.tenantModuleMatrix?.[active.id];
+  const licensedModules: Record<TenantAddonModuleKey, boolean> = {
+    ddosShield: matrixEntry?.ddosShield ?? true,
+    ipamCgnat: matrixEntry?.ipamCgnat ?? true,
+    iptvVoip: matrixEntry?.iptvVoip ?? true,
+    popEnergy: matrixEntry?.popEnergy ?? true,
+    ispAcademy: matrixEntry?.ispAcademy ?? true,
+    recruitmentPortal: matrixEntry?.recruitmentPortal ?? true,
+    clientTurboBoost: matrixEntry?.clientTurboBoost ?? true,
+    mushakFinanceErp: matrixEntry?.mushakFinanceErp ?? true,
+  };
   return {
     id: active.id,
     companyName: active.companyName,
@@ -258,10 +282,12 @@ export function getActiveTenantBrand(db: IspDatabase): TenantBrandPublic {
     plan: active.plan,
     licenseStatus: active.licenseStatus,
     maxOnuLimit: active.maxOnuLimit,
+    activeOnuCount: Math.max(active.activeOnuCount || 0, db.subscribers?.length || 0),
     expiryDate: active.expiryDate,
     vendorCompany: vendor.vendorCompany,
     vendorSupportEmail: vendor.supportEmail,
     vendorHotline: vendor.supportHotline,
+    licensedModules,
   };
 }
 
@@ -3252,14 +3278,14 @@ function createDefaultHardwareSettings(): HardwareIntegrationSettings {
         logoUrl: '',
         logoMonogram: 'AL',
         primaryColor: '#06b6d4',
-        plan: 'National ISP Pro',
-        monthlyFeeBdt: 45000,
-        billingCycle: 'Monthly',
-        maxOnuLimit: 5000,
+        plan: 'NTTN Carrier Unlimited',
+        monthlyFeeBdt: 0,
+        billingCycle: 'Lifetime',
+        maxOnuLimit: 500000,
         activeOnuCount: 2840,
         activeUsersCount: 2790,
         licenseStatus: 'Active',
-        expiryDate: '2027-05-30',
+        expiryDate: '2099-12-31',
         lastPaymentDate: '2026-11-30',
         serverIp: '103.145.120.44',
         serverCpuPct: 34,

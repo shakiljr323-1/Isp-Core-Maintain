@@ -77,7 +77,13 @@ import {
 } from 'lucide-react';
 import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
-import { PortalRole, RoleFeatureOverride, StaffPermission, StaffTier } from '../types';
+import {
+  PortalRole,
+  RoleFeatureOverride,
+  StaffPermission,
+  StaffTier,
+  TenantAddonModuleKey,
+} from '../types';
 
 export type EnterpriseNavKey =
   | 'dashboard'
@@ -86,6 +92,7 @@ export type EnterpriseNavKey =
   | 'growth-ops-suite'
   | 'carrier-noc-suite'
   | 'optical-toolkit'
+  | 'link-budget-calc'
   | 'network-status'
   | 'recruitment-hub'
   | 'isp-academy'
@@ -234,6 +241,7 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
       { key: 'carrier-noc-suite', label: 'Carrier DDoS, IPAM & Energy', icon: ShieldAlert, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'telco-advanced-suite', label: 'Telco BTRC, OTDR, RPKI & RMA', icon: ShieldCheck, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'optical-toolkit', label: 'Field Optical Calculator', icon: Calculator, roles: ['engineer', 'noc', 'system', 'admin'] },
+      { key: 'link-budget-calc', label: 'Link Budget Calculator', icon: Calculator, roles: ['engineer', 'noc', 'system', 'admin'] },
       { key: 'isp-academy', label: 'ISP Academy & Lab Hub', icon: BookOpen, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'network-status', label: 'Live POP Status & Notices', icon: Activity, roles: ['system', 'admin', 'noc', 'engineer', 'callcenter', 'reseller', 'marketing'] },
       { key: 'pending-installs', label: 'Pending Marketing Installs', icon: Wrench, roles: ['engineer', 'noc', 'system', 'admin'] },
@@ -434,7 +442,23 @@ interface EnterpriseSidebarProps {
   pinnedKeys?: EnterpriseNavKey[];
   onTogglePin?: (key: EnterpriseNavKey) => void;
   onOpenCommandPalette?: () => void;
+  licensedModules?: Partial<Record<TenantAddonModuleKey, boolean>>;
 }
+
+const NAV_ADDON_MODULE_MAP: Partial<Record<EnterpriseNavKey, TenantAddonModuleKey>> = {
+  'firewall-ddos-manager': 'ddosShield',
+  'nat-log-server': 'ipamCgnat',
+  'ip-compliance': 'ipamCgnat',
+  'media-server-admin': 'iptvVoip',
+  'client-livetv': 'iptvVoip',
+  'iptsp-manager': 'iptvVoip',
+  'sip-callcenter-ai': 'iptvVoip',
+  'pop-power-predictive': 'popEnergy',
+  'isp-academy': 'ispAcademy',
+  'recruitment-hub': 'recruitmentPortal',
+  'client-growth': 'clientTurboBoost',
+  'finance-erp': 'mushakFinanceErp',
+};
 
 const DEFAULT_EXPANDED_GROUP_IDS = new Set([
   'top',
@@ -470,6 +494,7 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
   pinnedKeys = [],
   onTogglePin,
   onOpenCommandPalette,
+  licensedModules,
 }) => {
   const { t } = useLanguage();
   const { theme } = useTheme();
@@ -585,6 +610,11 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
       ENTERPRISE_NAV_GROUPS.map((grp) => ({
         ...grp,
         items: grp.items.filter((item) => {
+          // Enforce Master Owner vendor-level add-on module lock before role/tier grants
+          const addonKey = NAV_ADDON_MODULE_MAP[item.key];
+          if (addonKey && licensedModules && licensedModules[addonKey] === false) {
+            return false;
+          }
           // Never allow Head to lock itself out of core dashboard or RBAC manager
           const isProtectedForHead =
             activeRole === 'system' && (item.key === 'dashboard' || item.key === 'staff-roles');
@@ -608,7 +638,7 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
           return true;
         }),
       })).filter((grp) => grp.items.length > 0),
-    [activeRole, addedNavSet, marketingLevel, permissions, removedNavSet, shouldEnforcePerms, tierAllowlist]
+    [activeRole, addedNavSet, licensedModules, marketingLevel, permissions, removedNavSet, shouldEnforcePerms, tierAllowlist]
   );
 
   // Always auto-expand whichever group contains the currently active nav item

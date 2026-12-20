@@ -221,6 +221,15 @@ export function isIigPortalPath(pathname: string): boolean {
   return clean === '/iig-portal' || clean === '/multinational-iig';
 }
 
+export function isOpticalBudgetPath(pathname: string): boolean {
+  const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
+  return (
+    clean === '/optical-budget' ||
+    clean === '/fiber-calculator' ||
+    clean === '/link-budget'
+  );
+}
+
 export function parsePortalFromPath(pathname: string): PortalRole {
   const clean = pathname.toLowerCase().replace(/\/+$/, '') || '/';
   if (clean === '/' || clean === '/head' || clean === '/head-ops') {
