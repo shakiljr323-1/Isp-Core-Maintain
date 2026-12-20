@@ -1849,7 +1849,19 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
                             {r.department} · {r.clearanceLevel}
                           </div>
                         </button>
-                        {r.isCustom && !r.lockedByMasterOwner && (
+                        {(() => {
+                          const rankMap: Record<string, number> = {
+                            'L1 Partner': 1,
+                            'L2 Operations': 2,
+                            'L3 Management': 3,
+                            'L4 Executive': 4,
+                          };
+                          const actorIsCeo = workspace.currentStaff.roleKey === 'iig_ceo';
+                          const actorRank = rankMap[currentRoleDef?.clearanceLevel || ''] || 1;
+                          const targetRank = rankMap[r.clearanceLevel] || 1;
+                          const canDelete = r.isCustom && !r.lockedByMasterOwner && (actorIsCeo || actorRank > targetRank);
+                          if (!canDelete) return null;
+                          return (
                           <button
                             type="button"
                             onClick={async () => {
@@ -1869,7 +1881,8 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
                           >
                             <Trash2 className="h-3.5 w-3.5" />
                           </button>
-                        )}
+                          );
+                        })()}
                       </div>
                     );
                   })}
@@ -1879,6 +1892,16 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
                   {(() => {
                     const roleDef = workspace.roles.find((r) => r.key === selectedRoleKey);
                     if (!roleDef) return null;
+                    const rankMap: Record<string, number> = {
+                      'L1 Partner': 1,
+                      'L2 Operations': 2,
+                      'L3 Management': 3,
+                      'L4 Executive': 4,
+                    };
+                    const actorIsCeo = workspace.currentStaff.roleKey === 'iig_ceo';
+                    const actorRank = rankMap[currentRoleDef?.clearanceLevel || ''] || 1;
+                    const targetRank = rankMap[roleDef.clearanceLevel] || 1;
+                    const roleChainLocked = Boolean(roleDef.lockedByMasterOwner) || (!actorIsCeo && targetRank >= actorRank);
                     return (
                       <>
                         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-3">
@@ -1888,11 +1911,16 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
                             </h2>
                             <div className="mt-0.5 text-xs text-slate-400">
                               {roleDef.department} · {roleDef.clearanceLevel}
+                              {roleChainLocked && (
+                                <span className="ml-2 text-amber-300">
+                                  ({roleDef.lockedByMasterOwner ? 'Locked by Master Owner' : 'Chain Locked'})
+                                </span>
+                              )}
                             </div>
                           </div>
                           <button
                             type="button"
-                            disabled={roleSaveBusy}
+                            disabled={roleSaveBusy || roleChainLocked}
                             onClick={async () => {
                               setRoleSaveBusy(true);
                               try {
@@ -1917,7 +1945,7 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
                             className="inline-flex items-center gap-1.5 rounded-lg bg-cyan-600 px-4 py-2 text-xs font-semibold text-white hover:bg-cyan-500 disabled:opacity-50 whitespace-nowrap shrink-0"
                           >
                             <ShieldCheck className="h-3.5 w-3.5" />
-                            <span>{roleSaveBusy ? 'Saving…' : 'Save Role Matrix'}</span>
+                            <span>{roleSaveBusy ? 'Saving…' : roleChainLocked ? 'Chain Locked' : 'Save Role Matrix'}</span>
                           </button>
                         </div>
 
@@ -2002,6 +2030,17 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
                       {workspace.staff.map((stf) => {
                         const rDef = workspace.roles.find((r) => r.key === stf.roleKey);
                         const isSelf = stf.id === workspace.currentStaff.id;
+                        const rankMap: Record<string, number> = {
+                          'L1 Partner': 1,
+                          'L2 Operations': 2,
+                          'L3 Management': 3,
+                          'L4 Executive': 4,
+                        };
+                        const actorIsCeo = workspace.currentStaff.roleKey === 'iig_ceo';
+                        const actorRank = rankMap[currentRoleDef?.clearanceLevel || ''] || 1;
+                        const targetRank = rankMap[rDef?.clearanceLevel || ''] || 1;
+                        const staffChainLocked =
+                          !actorIsCeo && !isSelf && (stf.roleKey === 'iig_ceo' || targetRank >= actorRank);
                         return (
                           <tr key={stf.id} className="hover:bg-slate-800/30">
                             <td className="py-3 pr-4 font-mono font-bold text-cyan-300">
@@ -2032,52 +2071,60 @@ export const MultinationalIigPortal: React.FC<MultinationalIigPortalProps> = ({
                             </td>
                             <td className="py-3 text-right">
                               <div className="inline-flex items-center gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() => {
-                                    setEditingStaff(stf);
-                                    setStaffEditForm({
-                                      roleKey: stf.roleKey,
-                                      status: stf.status,
-                                      popRegion: stf.popRegion,
-                                      mfaRequired: stf.mfaRequired,
-                                      newPasscode: '',
-                                      customPermissions: [...stf.customPermissions],
-                                      deniedPermissions: [...stf.deniedPermissions],
-                                    });
-                                  }}
-                                  className="rounded border border-slate-700 bg-[#0B1120] px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-cyan-500/60 whitespace-nowrap shrink-0"
-                                >
-                                  Edit Role / Perms
-                                </button>
-                                {!isSelf && (
-                                  <button
-                                    type="button"
-                                    onClick={async () => {
-                                      try {
-                                        const nextStatus =
-                                          stf.status === 'Active' ? 'Suspended' : 'Active';
-                                        const res = await iigPortalApi.updateStaffMember(
-                                          token,
-                                          stf.id,
-                                          { status: nextStatus }
-                                        );
-                                        notifyOk(res.message);
-                                        await loadWorkspace(token);
-                                      } catch (err) {
-                                        notifyErr(
-                                          err instanceof Error ? err.message : 'Status update failed.'
-                                        );
-                                      }
-                                    }}
-                                    className={`rounded border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap shrink-0 ${
-                                      stf.status === 'Active'
-                                        ? 'border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
-                                        : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
-                                    }`}
-                                  >
-                                    {stf.status === 'Active' ? 'Suspend' : 'Activate'}
-                                  </button>
+                                {staffChainLocked ? (
+                                  <span className="font-mono text-[11px] text-amber-300 whitespace-nowrap shrink-0">
+                                    Chain Locked ({rDef?.clearanceLevel || 'Higher'})
+                                  </span>
+                                ) : (
+                                  <>
+                                    <button
+                                      type="button"
+                                      onClick={() => {
+                                        setEditingStaff(stf);
+                                        setStaffEditForm({
+                                          roleKey: stf.roleKey,
+                                          status: stf.status,
+                                          popRegion: stf.popRegion,
+                                          mfaRequired: stf.mfaRequired,
+                                          newPasscode: '',
+                                          customPermissions: [...stf.customPermissions],
+                                          deniedPermissions: [...stf.deniedPermissions],
+                                        });
+                                      }}
+                                      className="rounded border border-slate-700 bg-[#0B1120] px-2.5 py-1 text-[11px] font-semibold text-slate-200 hover:border-cyan-500/60 whitespace-nowrap shrink-0"
+                                    >
+                                      Edit Role / Perms
+                                    </button>
+                                    {!isSelf && (
+                                      <button
+                                        type="button"
+                                        onClick={async () => {
+                                          try {
+                                            const nextStatus =
+                                              stf.status === 'Active' ? 'Suspended' : 'Active';
+                                            const res = await iigPortalApi.updateStaffMember(
+                                              token,
+                                              stf.id,
+                                              { status: nextStatus }
+                                            );
+                                            notifyOk(res.message);
+                                            await loadWorkspace(token);
+                                          } catch (err) {
+                                            notifyErr(
+                                              err instanceof Error ? err.message : 'Status update failed.'
+                                            );
+                                          }
+                                        }}
+                                        className={`rounded border px-2.5 py-1 text-[11px] font-semibold whitespace-nowrap shrink-0 ${
+                                          stf.status === 'Active'
+                                            ? 'border-rose-500/40 bg-rose-500/10 text-rose-300 hover:bg-rose-500/20'
+                                            : 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300 hover:bg-emerald-500/20'
+                                        }`}
+                                      >
+                                        {stf.status === 'Active' ? 'Suspend' : 'Activate'}
+                                      </button>
+                                    )}
+                                  </>
                                 )}
                               </div>
                             </td>

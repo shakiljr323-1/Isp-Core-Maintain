@@ -40,6 +40,7 @@ import {
   Package,
   Phone,
   PhoneCall,
+  PhoneForwarded,
   Pin,
   PlusCircle,
   PowerOff,
@@ -74,6 +75,7 @@ import {
   X,
   Zap,
 } from 'lucide-react';
+import { useLanguage } from '../contexts/LanguageContext';
 import { useTheme } from '../contexts/ThemeContext';
 import { PortalRole, RoleFeatureOverride, StaffPermission, StaffTier } from '../types';
 
@@ -174,6 +176,7 @@ export type EnterpriseNavKey =
   | 'portal-secrets'
   | 'office-cctv'
   | 'sip-callcenter-ai'
+  | 'iptsp-manager'
   | 'pop-zone-matrix'
   | 'subscriber-directory'
   | 'fttx-suite'
@@ -236,6 +239,7 @@ export const ENTERPRISE_NAV_GROUPS: NavGroup[] = [
       { key: 'pending-installs', label: 'Pending Marketing Installs', icon: Wrench, roles: ['engineer', 'noc', 'system', 'admin'] },
       { key: 'callcenter-desk', label: 'Call Center Desk', icon: Headphones, roles: ['callcenter'] },
       { key: 'sip-callcenter-ai', label: 'SIP Bengali AI & WA Dispatch', icon: PhoneCall, roles: ['system', 'admin', 'callcenter'] },
+      { key: 'iptsp-manager', label: 'IPTSP / 096xx IP Call Manager', icon: PhoneForwarded, roles: ['system', 'admin', 'noc', 'callcenter'], badge: 'NEW' },
       { key: 'office-cctv', label: 'Office Live CCTV & Archive', icon: Video, roles: ['system', 'admin'] },
       { key: 'topology', label: '3D Network & Fiber Map', icon: Network, roles: ['system', 'admin', 'noc', 'engineer'] },
       { key: 'optical', label: 'OLT & ONU Optical Monitor', icon: Radio, roles: ['system', 'admin', 'noc', 'engineer'], requiredPermission: 'view_olt_dbm' },
@@ -467,6 +471,7 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
   onTogglePin,
   onOpenCommandPalette,
 }) => {
+  const { t } = useLanguage();
   const { theme } = useTheme();
   const [collapsed, setCollapsed] = useState(false);
   const [navSearch, setNavSearch] = useState('');
@@ -553,11 +558,18 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
 
   const resolveItemLabel = (item: NavItem): string => {
     if (item.key === 'staff-roles') {
-      if (activeRole === 'system' || activeRole === 'admin') return 'User Management (18 Roles)';
-      if (activeRole === 'marketing') return 'Marketing Team Manager';
+      if (activeRole === 'system' || activeRole === 'admin') {
+        return t('nav.item.staff-roles.system', 'User Management (18 Roles)');
+      }
+      if (activeRole === 'marketing') {
+        return t('nav.item.staff-roles.marketing', 'Marketing Team Manager');
+      }
     }
-    return item.label;
+    return t(`nav.item.${item.key}`, item.label);
   };
+
+  const resolveGroupTitle = (group: NavGroup): string =>
+    t(`nav.group.${group.id}`, group.title);
 
   const addedNavSet = useMemo(
     () => new Set(roleFeatureOverride?.addedNavKeys || []),
@@ -615,13 +627,14 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
       .map((grp) => ({
         ...grp,
         items: grp.items.filter((item) => {
-          const label = resolveItemLabel(item);
-          const hay = `${label} ${grp.title} ${item.key}`.toLowerCase();
-          return tokens.every((t) => hay.includes(t));
+          const translatedLabel = resolveItemLabel(item);
+          const translatedGroup = resolveGroupTitle(grp);
+          const hay = `${item.label} ${translatedLabel} ${grp.title} ${translatedGroup} ${item.key}`.toLowerCase();
+          return tokens.every((tok) => hay.includes(tok));
         }),
       }))
       .filter((grp) => grp.items.length > 0);
-  }, [permittedGroups, query]);
+  }, [permittedGroups, query, t, activeRole]);
 
   const pinnedItems = useMemo(() => {
     if (pinnedKeys.length === 0) return [];
@@ -653,36 +666,36 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
 
   const roleCaption =
     staffTier === 'bill-collector'
-      ? 'Field Bill Collector'
+      ? t('sidebar.role.bill-collector', 'Field Bill Collector')
       : staffTier === 'accounts-officer'
-        ? 'Accounts & Billing Officer'
+        ? t('sidebar.role.accounts-officer', 'Accounts & Billing Officer')
         : staffTier === 'store-keeper'
-          ? 'Store & Inventory Keeper'
+          ? t('sidebar.role.store-keeper', 'Store & Inventory Keeper')
           : staffTier === 'media-operator'
-            ? 'Media & IPTV Operator'
+            ? t('sidebar.role.media-operator', 'Media & IPTV Operator')
             : staffTier === 'compliance-auditor'
-              ? 'BTRC & Security Auditor'
+              ? t('sidebar.role.compliance-auditor', 'BTRC & Security Auditor')
               : staffTier === 'hr-payroll-admin'
-                ? 'HR & Attendance Admin'
+                ? t('sidebar.role.hr-payroll-admin', 'HR & Attendance Admin')
                 : activeRole === 'system'
-                  ? 'Head of Operations'
+                  ? t('sidebar.role.system', 'Head of Operations')
                   : activeRole === 'admin'
-                    ? 'System Engineer'
+                    ? t('sidebar.role.admin', 'System Engineer')
                     : activeRole === 'accounts'
-                      ? 'Account Team Portal'
+                      ? t('sidebar.role.accounts', 'Account Team Portal')
                       : activeRole === 'noc'
-                      ? 'NOC Operator Desk'
-                      : activeRole === 'engineer'
-                        ? 'POP / Field Engineer'
-                        : activeRole === 'callcenter'
-                          ? 'Call Center Desk'
-                          : activeRole === 'reseller'
-                            ? 'Zone Reseller'
-                            : activeRole === 'marketing'
-                              ? marketingLevel === 'leader'
-                                ? 'Marketing Team Leader'
-                                : 'Field Marketing Exec'
-                              : 'Client Selfcare';
+                        ? t('sidebar.role.noc', 'NOC Operator Desk')
+                        : activeRole === 'engineer'
+                          ? t('sidebar.role.engineer', 'POP / Field Engineer')
+                          : activeRole === 'callcenter'
+                            ? t('sidebar.role.callcenter', 'Call Center Desk')
+                            : activeRole === 'reseller'
+                              ? t('sidebar.role.reseller', 'Zone Reseller')
+                              : activeRole === 'marketing'
+                                ? marketingLevel === 'leader'
+                                  ? t('sidebar.role.marketingLeader', 'Marketing Team Leader')
+                                  : t('sidebar.role.marketingOfficer', 'Field Marketing Exec')
+                                : t('sidebar.role.client', 'Client Selfcare');
 
   const renderNavItemButton = (item: NavItem, keyPrefix: string) => {
     const Icon = item.icon;
@@ -750,8 +763,8 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
               e.stopPropagation();
               onTogglePin(item.key);
             }}
-            title={isPinned ? 'Unpin shortcut' : 'Pin to top'}
-            aria-label={isPinned ? `Unpin ${displayLabel}` : `Pin ${displayLabel}`}
+            title={isPinned ? t('sidebar.unpin', 'Unpin shortcut') : t('sidebar.pin', 'Pin to top')}
+            aria-label={isPinned ? `${t('sidebar.unpin', 'Unpin')} ${displayLabel}` : `${t('sidebar.pin', 'Pin')} ${displayLabel}`}
             className={`absolute right-1.5 rounded p-1 transition-opacity ${
               isPinned
                 ? 'text-amber-400 opacity-85 hover:opacity-100'
@@ -801,7 +814,7 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
         <button
           type="button"
           onClick={() => setCollapsed((v) => !v)}
-          title={collapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+          title={collapsed ? t('sidebar.expand', 'Expand sidebar') : t('sidebar.collapse', 'Collapse sidebar')}
           className="glass-neu-btn hidden rounded-xl p-1.5 text-slate-300 hover:text-cyan-200 lg:inline-flex"
         >
           {collapsed ? <ChevronRight className="h-4 w-4" /> : <ChevronLeft className="h-4 w-4" />}
@@ -835,8 +848,8 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
               type="text"
               value={navSearch}
               onChange={(e) => setNavSearch(e.target.value)}
-              placeholder="Filter modules..."
-              aria-label="Filter sidebar modules"
+              placeholder={t('sidebar.filterPlaceholder', 'Filter modules...')}
+              aria-label={t('sidebar.filterPlaceholder', 'Filter sidebar modules')}
               className="w-full rounded-lg border border-slate-700/60 bg-slate-950/75 py-1.5 pl-8 pr-12 text-xs text-slate-100 placeholder-slate-500 focus:border-cyan-500/70 focus:outline-none"
             />
             {navSearch ? (
@@ -871,7 +884,7 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
           <div className="border-b border-slate-800/70 pb-3">
             {!collapsed && (
               <div className="mb-1.5 flex items-center justify-between px-2.5 text-[10px] font-bold tracking-widest text-amber-400/90">
-                <span>PINNED SHORTCUTS</span>
+                <span>{t('sidebar.pinnedShortcuts', 'PINNED SHORTCUTS')}</span>
                 <span className="font-mono tabular-nums">{pinnedItems.length}</span>
               </div>
             )}
@@ -883,7 +896,7 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
 
         {visibleGroups.length === 0 ? (
           <div className="px-3 py-6 text-center text-xs text-slate-500">
-            No module matches &ldquo;{navSearch}&rdquo;
+            {t('sidebar.noMatch', 'No module matches')} &ldquo;{navSearch}&rdquo;
           </div>
         ) : (
           visibleGroups.map((group) => {
@@ -896,7 +909,7 @@ export const EnterpriseSidebar: React.FC<EnterpriseSidebarProps> = ({
                     onClick={() => toggleGroup(group.id)}
                     className="mb-1 flex w-full items-center justify-between rounded-lg px-2.5 py-1 text-left text-[10px] font-bold tracking-widest text-slate-400/85 transition-colors hover:bg-slate-800/40 hover:text-slate-200"
                   >
-                    <span className="truncate">{group.title}</span>
+                    <span className="truncate">{resolveGroupTitle(group)}</span>
                     <span className="flex items-center gap-1.5 shrink-0 font-mono text-[10px] text-slate-500 tabular-nums">
                       <span>{group.items.length}</span>
                       {isOpen ? (

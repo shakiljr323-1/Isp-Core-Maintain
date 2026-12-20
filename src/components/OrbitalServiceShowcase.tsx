@@ -25,7 +25,7 @@ import {
   Server,
   ShieldCheck,
 } from 'lucide-react';
-import { DemoServiceInterest } from '../types';
+import { DemoServiceInterest, PublicLocale } from '../types';
 import { FemaleHandPose, RealFemaleHandLayer } from './RealFemaleHandLayer';
 
 export interface OrbitalServiceItem {
@@ -463,6 +463,7 @@ const BOKEH_ORBS: Array<{
 
 interface OrbitalServiceShowcaseProps {
   vendorCompany: string;
+  locale?: PublicLocale;
   onSelectService: (service: DemoServiceInterest, prefillNote: string) => void;
   onJumpToPricing?: () => void;
 }
@@ -474,9 +475,11 @@ const FRONT_ANGLE = Math.PI / 2;
 
 export const OrbitalServiceShowcase: React.FC<OrbitalServiceShowcaseProps> = ({
   vendorCompany,
+  locale = 'en',
   onSelectService,
   onJumpToPricing,
 }) => {
+  const isBn = locale === 'bn';
   const prefersReducedMotion = useReducedMotion();
   const sectionRef = useRef<HTMLElement | null>(null);
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -841,7 +844,7 @@ export const OrbitalServiceShowcase: React.FC<OrbitalServiceShowcaseProps> = ({
           {/* Top Subtle Controls Row */}
           <div className="mb-6 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-xs text-violet-200/80">
-              <span>What we build</span>
+              <span>{isBn ? 'আমরা যা তৈরি করি' : 'What we build'}</span>
               <span aria-hidden="true" className="text-violet-300/40">·</span>
               <span className="font-mono font-semibold tabular-nums text-white">
                 {activeService.indexLabel}

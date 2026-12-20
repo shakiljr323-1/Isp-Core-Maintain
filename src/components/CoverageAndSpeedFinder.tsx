@@ -14,7 +14,7 @@ import {
   Wifi,
   Zap,
 } from 'lucide-react';
-import type { DemoServiceInterest } from '../types';
+import type { DemoServiceInterest, PublicLocale } from '../types';
 
 interface CoverageZoneInfo {
   id: string;
@@ -147,12 +147,15 @@ const SPEED_TIERS_CORP = [
 ];
 
 interface CoverageAndSpeedFinderProps {
+  locale?: PublicLocale;
   onRequestAction: (service: DemoServiceInterest, prefillNote: string) => void;
 }
 
 export const CoverageAndSpeedFinder: React.FC<CoverageAndSpeedFinderProps> = ({
+  locale = 'en',
   onRequestAction,
 }) => {
+  const isBn = locale === 'bn';
   const [zoneQuery, setZoneQuery] = useState('');
   const [selectedZoneId, setSelectedZoneId] = useState<string>(COVERAGE_ZONES[0].id);
 
@@ -191,17 +194,19 @@ export const CoverageAndSpeedFinder: React.FC<CoverageAndSpeedFinderProps> = ({
         <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
           <div className="max-w-2xl space-y-2">
             <p className="text-xs font-medium text-amber-300">
-              Interactive Coverage &amp; Bandwidth Configurator
+              {isBn ? 'ইন্টারঅ্যাক্টিভ কাভারেজ ও ব্যান্ডউইথ কনফিগারেটর' : 'Interactive Coverage & Bandwidth Configurator'}
             </p>
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              Check Live FTTx Zone Readiness &amp; Compare Speed Tiers
+              {isBn ? 'লাইভ FTTx জোন কাভারেজ ও স্পিড প্যাকেজ যাচাই করুন' : 'Check Live FTTx Zone Readiness & Compare Speed Tiers'}
             </h2>
             <p className="text-sm text-slate-400">
-              Verify active POP fiber optical distance in your thana and slide between broadband speeds to calculate instant monthly or annual savings.
+              {isBn
+                ? 'আপনার থানার POP ফাইবার দূরত্ব দেখুন এবং স্লাইড করে মাসিক বা বার্ষিক সাশ্রয় হিসাব করুন।'
+                : 'Verify active POP fiber optical distance in your thana and slide between broadband speeds to calculate instant monthly or annual savings.'}
             </p>
           </div>
           <span className="font-mono text-[11px] text-amber-300 whitespace-nowrap">
-            Real-Time POP GIS Index · BDIX + FTTP Ready
+            {isBn ? 'রিয়েল-টাইম POP GIS · BDIX + FTTP রেডি' : 'Real-Time POP GIS Index · BDIX + FTTP Ready'}
           </span>
         </div>
 
@@ -221,13 +226,17 @@ export const CoverageAndSpeedFinder: React.FC<CoverageAndSpeedFinderProps> = ({
                     <MapPin className="h-4 w-4 text-amber-300" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-white">Zone / Thana Fiber Coverage</h3>
-                    <p className="text-xs text-slate-400">Search your street, sector, or regional POP</p>
+                    <h3 className="text-base font-bold text-white">
+                      {isBn ? 'জোন / থানা ফাইবার কাভারেজ' : 'Zone / Thana Fiber Coverage'}
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      {isBn ? 'এলাকা, সেক্টর বা আঞ্চলিক POP সার্চ করুন' : 'Search your street, sector, or regional POP'}
+                    </p>
                   </div>
                 </div>
                 <span className="inline-flex items-center gap-1.5 font-mono text-[11px] font-semibold text-emerald-400">
                   <Radio className="h-3.5 w-3.5 animate-pulse" />
-                  Live Matrix
+                  {isBn ? 'লাইভ ম্যাট্রিক্স' : 'Live Matrix'}
                 </span>
               </div>
 
@@ -238,7 +247,7 @@ export const CoverageAndSpeedFinder: React.FC<CoverageAndSpeedFinderProps> = ({
                   type="search"
                   value={zoneQuery}
                   onChange={(e) => setZoneQuery(e.target.value)}
-                  placeholder="Type area name (e.g. Mirpur, Uttara, Gulshan, Agrabad)..."
+                  placeholder={isBn ? 'এলাকার নাম লিখুন (যেমন: মিরপুর, উত্তরা, গুলশান, আগ্রাবাদ)...' : 'Type area name (e.g. Mirpur, Uttara, Gulshan, Agrabad)...'}
                   aria-label="Search coverage zone"
                   className="w-full rounded-xl border border-slate-700 bg-[#070b14] py-2.5 pl-10 pr-4 text-xs text-slate-100 placeholder-slate-500 focus:border-amber-400 focus:outline-none"
                 />
@@ -334,7 +343,9 @@ export const CoverageAndSpeedFinder: React.FC<CoverageAndSpeedFinderProps> = ({
               className="theme-black-surface inline-flex w-full items-center justify-center gap-2 rounded-xl border border-[#c99b2e]/55 bg-[#14120e] px-5 py-3 text-xs font-bold text-[#faf7ee] hover:border-amber-300 transition cursor-pointer"
             >
               <Network className="h-4 w-4 text-[#f5d061]" />
-              <span>Request Fiber Deployment in {activeZone.city}</span>
+              <span>
+                {isBn ? `${activeZone.city}-এ ফাইবার সংযোগের অনুরোধ করুন` : `Request Fiber Deployment in ${activeZone.city}`}
+              </span>
               <ArrowRight className="h-3.5 w-3.5 text-[#f5d061]" />
             </button>
           </motion.div>
@@ -354,8 +365,12 @@ export const CoverageAndSpeedFinder: React.FC<CoverageAndSpeedFinderProps> = ({
                     <Gauge className="h-4 w-4 text-amber-300" />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-white">Speed vs. Budget Explorer</h3>
-                    <p className="text-xs text-slate-400">Slide to compare fiber speed &amp; billing cadence</p>
+                    <h3 className="text-base font-bold text-white">
+                      {isBn ? 'স্পিড ও বাজেট এক্সপ্লোরার' : 'Speed vs. Budget Explorer'}
+                    </h3>
+                    <p className="text-xs text-slate-400">
+                      {isBn ? 'স্লাইড করে ফাইবার স্পিড ও বিলিং তুলনা করুন' : 'Slide to compare fiber speed & billing cadence'}
+                    </p>
                   </div>
                 </div>
 
@@ -371,7 +386,7 @@ export const CoverageAndSpeedFinder: React.FC<CoverageAndSpeedFinderProps> = ({
                     }`}
                   >
                     <Home className="h-3 w-3" />
-                    Home Fiber
+                    {isBn ? 'হোম ফাইবার' : 'Home Fiber'}
                   </button>
                   <button
                     type="button"
@@ -383,7 +398,7 @@ export const CoverageAndSpeedFinder: React.FC<CoverageAndSpeedFinderProps> = ({
                     }`}
                   >
                     <Building2 className="h-3 w-3" />
-                    Corporate DIA
+                    {isBn ? 'কর্পোরেট DIA' : 'Corporate DIA'}
                   </button>
                 </div>
               </div>

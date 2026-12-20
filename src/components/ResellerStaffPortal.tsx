@@ -22,6 +22,7 @@ import {
   Wrench,
   X,
 } from 'lucide-react';
+import { MacResellerAutoMappingPanel } from './MacResellerAutoMappingPanel';
 import { SingleResellerSalesDesk } from './SingleResellerSalesDesk';
 import {
   BackboneRoute,
@@ -109,6 +110,7 @@ interface ResellerStaffPortalProps {
   onDecideTopUp?: (requestId: string, decision: 'approve' | 'reject') => Promise<void> | void;
   onOpenTransfer?: () => void;
   onOpenAuth?: () => void;
+  onNotify?: (msg: string) => void;
 }
 
 type WizardStep = 1 | 2 | 3 | 4;
@@ -141,8 +143,9 @@ export const ResellerStaffPortal: React.FC<ResellerStaffPortalProps> = ({
   onDecideTopUp,
   onOpenTransfer,
   onOpenAuth,
+  onNotify,
 }) => {
-  const [roleView, setRoleView] = useState<'resellers' | 'single-store' | 'technicians'>('resellers');
+  const [roleView, setRoleView] = useState<'resellers' | 'auto-mapping' | 'single-store' | 'technicians'>('resellers');
   const [wizardOpen, setWizardOpen] = useState(false);
   const [wizardMode, setWizardMode] = useState<'create' | 'edit'>('create');
   const [editingResellerId, setEditingResellerId] = useState<string | null>(null);
@@ -452,6 +455,17 @@ export const ResellerStaffPortal: React.FC<ResellerStaffPortalProps> = ({
                 }`}
               >
                 POP / MAC Resellers ({resellers.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setRoleView('auto-mapping')}
+                className={`rounded-md px-3 py-1 text-xs font-semibold whitespace-nowrap ${
+                  roleView === 'auto-mapping'
+                    ? 'bg-cyan-500/20 text-cyan-300'
+                    : 'text-slate-400 hover:text-slate-200'
+                }`}
+              >
+                Auto-Mapping Rules
               </button>
               <button
                 type="button"
@@ -1087,7 +1101,13 @@ export const ResellerStaffPortal: React.FC<ResellerStaffPortalProps> = ({
           </form>
         )}
 
-        {roleView === 'single-store' ? (
+        {roleView === 'auto-mapping' ? (
+          <MacResellerAutoMappingPanel
+            token={authToken}
+            resellers={resellers}
+            onNotify={(msg) => onNotify?.(msg)}
+          />
+        ) : roleView === 'single-store' ? (
           <div className="mt-5">
             {authToken && isAuthenticatedSystem ? (
               <SingleResellerSalesDesk

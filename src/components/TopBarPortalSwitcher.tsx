@@ -29,6 +29,7 @@ import { ThemeTogglePill } from './ThemeTogglePill';
 
 interface TopBarPortalSwitcherProps {
   activeRole: PortalRole;
+  activeNavKey?: string;
   activeNavLabel: string;
   session: AuthSession | null;
   showPortalSwitcher: boolean;
@@ -69,6 +70,7 @@ const SWITCH_ROLES: { role: PortalRole; label: string; route: string }[] = [
 
 export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
   activeRole,
+  activeNavKey,
   activeNavLabel,
   session,
   showPortalSwitcher,
@@ -165,13 +167,15 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
           <div className="min-w-0">
             <div className="flex items-center gap-2 text-xs text-slate-400">
               <span className="font-semibold" style={{ color: brandColor }}>
-                {meta.title}
+                {t(`sidebar.role.${activeRole}`, meta.title)}
               </span>
               <span className="text-slate-600">/</span>
-              <span className="truncate font-medium text-slate-200">{activeNavLabel}</span>
+              <span className="truncate font-medium text-slate-200">
+                {activeNavKey ? t(`nav.item.${activeNavKey}`, activeNavLabel) : activeNavLabel}
+              </span>
             </div>
             <div className="mt-0.5 flex items-center gap-2 font-mono text-[11px] text-slate-500">
-              <span>Route: {meta.path}</span>
+              <span>{t('topbar.route')}: {meta.path}</span>
               {showPortalSwitcher && (
                 <button
                   type="button"
@@ -250,7 +254,7 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
                     className="max-w-[200px] bg-transparent font-mono text-[11px] font-semibold text-slate-100 shadow-none focus:outline-none"
                   >
                     <option value="ALL" className="bg-[#0d1526] text-slate-100">
-                      All POPs (National · {popStations.length})
+                      {t('topbar.allPopsPrefix')} · {popStations.length})
                     </option>
                     {popStations.map((pop) => (
                       <option key={pop.id} value={pop.id} className="bg-[#0d1526] text-slate-100">
@@ -353,7 +357,7 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
               aria-label="Open Presentation PDF Studio"
             >
               <Presentation className="h-3.5 w-3.5 text-emerald-400" />
-              <span className="font-mono text-[11px]">Deck PDF</span>
+              <span className="font-mono text-[11px]">{t('topbar.deckPdf')}</span>
             </button>
           )}
 
@@ -366,7 +370,7 @@ export const TopBarPortalSwitcher: React.FC<TopBarPortalSwitcherProps> = ({
               aria-label="Order Live Portal Package"
             >
               <ShoppingBag className="h-3.5 w-3.5 text-amber-400" />
-              <span>Order License</span>
+              <span>{t('topbar.orderLicense')}</span>
             </button>
           )}
 

@@ -6,6 +6,7 @@ import {
   Headphones,
   MessageSquare,
   PhoneCall,
+  PhoneForwarded,
   PlusCircle,
   Power,
   Radio,
@@ -19,6 +20,7 @@ import { ispApi, specializedOpsApi } from '../../api/client';
 import { StaffPermission, Subscriber, SupportTicket, WorkspaceData } from '../../types';
 import { CallCenterGraceAndReplyPanel } from '../CallCenterGraceAndReplyPanel';
 import { ClientRequestApprovalDesk } from '../ClientRequestApprovalDesk';
+import { IptspManagerPanel } from '../IptspManagerPanel';
 import { OpticalMeter } from '../OpticalMeter';
 import { SipCallCenterAiPanel } from '../SipCallCenterAiPanel';
 import { SubscriberTelemetryAndTr069Panel } from '../SubscriberTelemetryAndTr069Panel';
@@ -56,7 +58,7 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
   const subscribersList = data.subscribers || [];
   const ticketsList = data.tickets || [];
 
-  const [activeTab, setActiveTab] = useState<'desk' | 'sip-ai'>('desk');
+  const [activeTab, setActiveTab] = useState<'desk' | 'sip-ai' | 'iptsp-manager'>('desk');
   const [query, setQuery] = useState('');
   const [selectedUserId, setSelectedUserId] = useState<string>(subscribersList[0]?.userId || '');
   const [ticketCategory, setTicketCategory] = useState<SupportTicket['category']>('Slow Speed');
@@ -294,6 +296,18 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
               <PhoneCall className="h-3.5 w-3.5" />
               <span>SIP Bengali AI &amp; WhatsApp Dispatch</span>
             </button>
+            <button
+              type="button"
+              onClick={() => setActiveTab('iptsp-manager')}
+              className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-semibold transition-all whitespace-nowrap ${
+                activeTab === 'iptsp-manager'
+                  ? 'glass-neu-key-active text-cyan-200'
+                  : 'text-slate-400 hover:text-slate-100'
+              }`}
+            >
+              <PhoneForwarded className="h-3.5 w-3.5" />
+              <span>IPTSP / IP Call Manager</span>
+            </button>
           </div>
 
           {canCreateCustomer && onOpenAddCustomer && (
@@ -309,7 +323,9 @@ export const CallCenterPortal: React.FC<CallCenterPortalProps> = ({
         </div>
       </div>
 
-      {activeTab === 'sip-ai' ? (
+      {activeTab === 'iptsp-manager' ? (
+        <IptspManagerPanel token={token} onNotify={onNotify} />
+      ) : activeTab === 'sip-ai' ? (
         <SipCallCenterAiPanel
           token={token}
           subscribers={subscribersList}

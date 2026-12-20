@@ -4,15 +4,18 @@ import {
   AlertOctagon,
   ArrowLeftRight,
   BatteryCharging,
+  Check,
   CheckCircle2,
   ChevronDown,
   ChevronRight,
   Cpu,
   DatabaseBackup,
+  GitMerge,
   Globe,
   HardDrive,
   Lock,
   Network,
+  Pencil,
   PlusCircle,
   Radio,
   Router,
@@ -20,9 +23,12 @@ import {
   Server,
   ShieldCheck,
   TrendingUp,
+  X,
   Zap,
 } from 'lucide-react';
 import { ispApi } from '../api/client';
+import { BulkRouterSyncPanel, RadiusNasMappingPanel } from './NationalBulkOnboardingTabs';
+import { SnmpAutoDiscoveryPanel } from './SnmpAutoDiscoveryPanel';
 import {
   MassOutageAlert,
   MikrotikRouter,
@@ -36,7 +42,7 @@ import {
   Subscriber,
 } from '../types';
 
-type HubTab = 'matrix' | 'mikrotik' | 'olt-outages' | 'pnl';
+type HubTab = 'matrix' | 'mikrotik' | 'olt-outages' | 'pnl' | 'bulk-sync' | 'radius-nas' | 'snmp-discover';
 
 interface NationalMultiPopHubProps {
   token: string;
@@ -106,8 +112,55 @@ export const NationalMultiPopHub: React.FC<NationalMultiPopHubProps> = ({
   const [newOltIp, setNewOltIp] = useState('');
   const [newOltPorts, setNewOltPorts] = useState('8');
 
+  // Inline POP Rename & Merge State
+  const [renamingPopId, setRenamingPopId] = useState<string | null>(null);
+  const [renamePopDraft, setRenamePopDraft] = useState('');
+  const [mergingPopId, setMergingPopId] = useState<string | null>(null);
+  const [mergeTargetPopId, setMergeTargetPopId] = useState<string>('');
+
   const canAdminPush = activeRole === 'system' || activeRole === 'admin';
   const canBackup = activeRole === 'system' || activeRole === 'admin' || activeRole === 'noc';
+
+  const handleRenamePop = async (popId: string) => {
+    const clean = renamePopDraft.trim();
+    if (!clean) {
+      setRenamingPopId(null);
+      return;
+    }
+    setBusyAction(`rename-${popId}`);
+    try {
+      await ispApi.updatePop(token || 'demo-local-token:pop', popId, { name: clean });
+      setRenamingPopId(null);
+      setRenamePopDraft('');
+      onNotify(`POP renamed to "${clean}".`);
+      await onRefresh();
+      await loadOverview();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Rename failed.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const handleMergePop = async (sourcePopId: string) => {
+    if (!mergeTargetPopId || mergeTargetPopId === sourcePopId) {
+      onNotify('Select a different target POP to merge into.');
+      return;
+    }
+    setBusyAction(`merge-${sourcePopId}`);
+    try {
+      const res = await ispApi.mergePop(token || 'demo-local-token:pop', sourcePopId, mergeTargetPopId);
+      setMergingPopId(null);
+      setMergeTargetPopId('');
+      onNotify(res.message || 'POP merged successfully.');
+      await onRefresh();
+      await loadOverview();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Merge failed.');
+    } finally {
+      setBusyAction(null);
+    }
+  };
 
   const loadOverview = async () => {
     if (!token) return;
@@ -416,13 +469,16 @@ export const NationalMultiPopHub: React.FC<NationalMultiPopHubProps> = ({
               Reset to All POPs
             </button>
           )}
-          <div className="flex items-center rounded-lg border border-slate-800 bg-[#0d1526] p-1 text-xs">
+          <div className="flex flex-wrap items-center rounded-lg border border-slate-800 bg-[#0d1526] p-1 text-xs">
             {(
               [
                 { id: 'matrix', label: 'POP Matrix & Tree' },
                 { id: 'mikrotik', label: `MikroTik Pool (${visibleRouters.length})` },
                 { id: 'olt-outages', label: `OLT & Mass LOS (${visibleOlts.length})` },
                 { id: 'pnl', label: 'POP P&L & RBAC' },
+                { id: 'bulk-sync', label: 'Bulk Import & Sync' },
+                { id: 'radius-nas', label: 'RADIUS NAS Mapping' },
+                { id: 'snmp-discover', label: 'Auto-Discover (SNMP)' },
               ] as const
             ).map((item) => (
               <button
@@ -537,23 +593,32 @@ export const NationalMultiPopHub: React.FC<NationalMultiPopHubProps> = ({
               {effectiveSummaries.map((pop) => {
                 const isSelected = selectedPopId === pop.popId;
                 const onBattery = pop.acMainsStatus !== 'Grid Online' || pop.status === 'Battery Backup';
+                const isRenaming = renamingPopId === pop.popId;
+                const isMerging = mergingPopId === pop.popId;
                 return (
-                  <button
+                  <div
                     key={pop.popId}
-                    type="button"
+                    role="button"
+                    tabIndex={0}
                     onClick={() => {
-                      if (!assignedPopId) {
+                      if (!assignedPopId && !isRenaming && !isMerging) {
                         onSelectPop(isSelected ? 'ALL' : pop.popId);
                       }
                     }}
-                    className={`rounded-xl border p-4 text-left transition ${
+                    onKeyDown={(e) => {
+                      if ((e.key === 'Enter' || e.key === ' ') && !assignedPopId && !isRenaming && !isMerging) {
+                        e.preventDefault();
+                        onSelectPop(isSelected ? 'ALL' : pop.popId);
+                      }
+                    }}
+                    className={`rounded-xl border p-4 text-left transition cursor-pointer ${
                       isSelected
                         ? 'border-cyan-500 bg-cyan-950/25'
                         : 'border-slate-800 bg-[#0d1526] hover:border-slate-700'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2">
-                      <div className="min-w-0">
+                      <div className="min-w-0 flex-1">
                         <div className="flex items-center gap-2 font-mono text-[11px]">
                           <span className="font-bold text-cyan-300">{pop.popCode}</span>
                           <span className="text-slate-600">·</span>
@@ -561,14 +626,115 @@ export const NationalMultiPopHub: React.FC<NationalMultiPopHubProps> = ({
                             {pop.status}
                           </span>
                         </div>
-                        <div className="mt-0.5 truncate text-sm font-bold text-slate-100">
-                          {pop.popName}
-                        </div>
+                        {isRenaming ? (
+                          <div
+                            className="mt-1 flex items-center gap-1"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <input
+                              type="text"
+                              autoFocus
+                              value={renamePopDraft}
+                              onChange={(e) => setRenamePopDraft(e.target.value)}
+                              onKeyDown={(e) => {
+                                if (e.key === 'Enter') void handleRenamePop(pop.popId);
+                                if (e.key === 'Escape') setRenamingPopId(null);
+                              }}
+                              className="w-full rounded border border-cyan-500 bg-[#090d16] px-2 py-0.5 text-xs text-slate-100 focus:outline-none"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => void handleRenamePop(pop.popId)}
+                              disabled={busyAction === `rename-${pop.popId}`}
+                              className="rounded bg-emerald-600 p-1 text-white"
+                            >
+                              <Check className="h-3 w-3" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => setRenamingPopId(null)}
+                              className="rounded bg-slate-700 p-1 text-slate-200"
+                            >
+                              <X className="h-3 w-3" />
+                            </button>
+                          </div>
+                        ) : (
+                          <div className="mt-0.5 truncate text-sm font-bold text-slate-100">
+                            {pop.popName}
+                          </div>
+                        )}
                       </div>
-                      <span className="font-mono text-xs font-bold text-cyan-400 tabular-nums">
-                        {pop.totalThroughputGbps} Gbps
-                      </span>
+                      <div className="flex items-center gap-1" onClick={(e) => e.stopPropagation()}>
+                        <span className="font-mono text-xs font-bold text-cyan-400 tabular-nums mr-1">
+                          {pop.totalThroughputGbps} Gbps
+                        </span>
+                        {canAdminPush && (
+                          <>
+                            <button
+                              type="button"
+                              title="1-Click Rename POP"
+                              onClick={() => {
+                                setMergingPopId(null);
+                                setRenamingPopId(pop.popId);
+                                setRenamePopDraft(pop.popName);
+                              }}
+                              className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-cyan-300"
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                            </button>
+                            <button
+                              type="button"
+                              title="Merge devices into another POP"
+                              onClick={() => {
+                                setRenamingPopId(null);
+                                setMergingPopId(isMerging ? null : pop.popId);
+                                const firstOther = effectiveSummaries.find((x) => x.popId !== pop.popId);
+                                setMergeTargetPopId(firstOther?.popId || '');
+                              }}
+                              className="rounded p-1 text-slate-500 hover:bg-slate-800 hover:text-amber-300"
+                            >
+                              <GitMerge className="h-3.5 w-3.5" />
+                            </button>
+                          </>
+                        )}
+                      </div>
                     </div>
+
+                    {isMerging && (
+                      <div
+                        className="mt-2.5 flex items-center gap-1.5 rounded-lg border border-amber-500/35 bg-amber-950/20 p-2"
+                        onClick={(e) => e.stopPropagation()}
+                      >
+                        <select
+                          value={mergeTargetPopId}
+                          onChange={(e) => setMergeTargetPopId(e.target.value)}
+                          className="flex-1 rounded border border-slate-700 bg-[#090d16] px-2 py-1 text-[11px] text-slate-100"
+                        >
+                          {effectiveSummaries
+                            .filter((x) => x.popId !== pop.popId)
+                            .map((x) => (
+                              <option key={x.popId} value={x.popId}>
+                                Merge into: {x.popName}
+                              </option>
+                            ))}
+                        </select>
+                        <button
+                          type="button"
+                          onClick={() => void handleMergePop(pop.popId)}
+                          disabled={busyAction === `merge-${pop.popId}`}
+                          className="rounded bg-amber-500 px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-amber-400"
+                        >
+                          Merge
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => setMergingPopId(null)}
+                          className="rounded bg-slate-700 p-1 text-slate-200"
+                        >
+                          <X className="h-3 w-3" />
+                        </button>
+                      </div>
+                    )}
 
                     <div className="mt-3 grid grid-cols-4 gap-2 border-t border-slate-800/80 pt-3 font-mono text-[11px]">
                       <div>
@@ -607,7 +773,7 @@ export const NationalMultiPopHub: React.FC<NationalMultiPopHubProps> = ({
                         Margin {pop.profitMarginPct}%
                       </span>
                     </div>
-                  </button>
+                  </div>
                 );
               })}
             </div>
@@ -1472,6 +1638,32 @@ export const NationalMultiPopHub: React.FC<NationalMultiPopHubProps> = ({
             </div>
           </div>
         </div>
+      )}
+
+      {tab === 'bulk-sync' && (
+        <BulkRouterSyncPanel token={token} onNotify={onNotify} />
+      )}
+
+      {tab === 'radius-nas' && (
+        <RadiusNasMappingPanel
+          token={token}
+          popStations={popStations}
+          onNotify={onNotify}
+        />
+      )}
+
+      {tab === 'snmp-discover' && (
+        <SnmpAutoDiscoveryPanel
+          token={token || null}
+          popStations={popStations}
+          existingRouters={routers}
+          existingOlts={olts}
+          onRefresh={async () => {
+            await onRefresh();
+            await loadOverview();
+          }}
+          onNotify={onNotify}
+        />
       )}
     </div>
   );

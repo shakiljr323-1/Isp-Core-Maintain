@@ -6,7 +6,7 @@ import fiberSpliceLabImg from '../assets/images/fiber_splice_lab_1797410584472.j
 import heroTelecomNocImg from '../assets/images/hero_telecom_noc_1796573650491.jpg';
 import abxBiometricOfficeImg from '../assets/images/abx_biometric_office_1797594849518.jpg';
 import resellerPopDistributionImg from '../assets/images/reseller_pop_distribution_1797594849491.jpg';
-import type { DemoServiceInterest, SaasPlan } from '../types';
+import type { DemoServiceInterest, PublicLocale, SaasPlan } from '../types';
 
 type WorkspaceTabId = 'noc' | 'b2b' | 'fttx' | 'erp' | 'vendor';
 
@@ -204,6 +204,7 @@ const WORKSPACE_TABS: WorkspaceShowcaseTab[] = [
 
 interface HomeWorkspaceAndRoiShowcaseProps {
   cleanSubdomain: string;
+  locale?: PublicLocale;
   onRequestDemo: (service: DemoServiceInterest, prefillNote?: string) => void;
   onOpenCorporateClient?: () => void;
   onOpenStaffErp?: () => void;
@@ -212,11 +213,13 @@ interface HomeWorkspaceAndRoiShowcaseProps {
 
 export const HomeWorkspaceAndRoiShowcase: React.FC<HomeWorkspaceAndRoiShowcaseProps> = ({
   cleanSubdomain,
+  locale = 'en',
   onRequestDemo,
   onOpenCorporateClient,
   onOpenStaffErp,
   onOpenMasterOwner,
 }) => {
+  const isBn = locale === 'bn';
   const [activeTabId, setActiveTabId] = useState<WorkspaceTabId>('b2b');
   const [subscriberCount, setSubscriberCount] = useState(1800);
   const [b2bCircuits, setB2bCircuits] = useState(12);
@@ -265,16 +268,22 @@ export const HomeWorkspaceAndRoiShowcase: React.FC<HomeWorkspaceAndRoiShowcasePr
         <div className="flex flex-col gap-6 lg:flex-row lg:items-end lg:justify-between">
           <div className="max-w-2xl space-y-2">
             <p className="text-xs font-medium text-amber-300">
-              Interactive Workspace Preview · {cleanSubdomain}.alobd.com
+              {isBn
+                ? `ইন্টারঅ্যাক্টিভ ওয়ার্কস্পেস প্রিভিউ · ${cleanSubdomain}.alobd.com`
+                : `Interactive Workspace Preview · ${cleanSubdomain}.alobd.com`}
             </p>
             <h2
               className="text-2xl sm:text-3xl font-bold tracking-tight text-white"
               style={{ textWrap: 'balance' }}
             >
-              Inspect Every Operational Desk Before You Deploy
+              {isBn
+                ? 'ডিপ্লয়ের আগেই প্রতিটি অপারেশনাল ডেস্ক ঘুরে দেখুন'
+                : 'Inspect Every Operational Desk Before You Deploy'}
             </h2>
             <p className="text-sm text-slate-400">
-              Switch departments below to inspect how NOC engineers, MAC &amp; Corporate B2B teams, FTTx field technicians, accounts auditors, and software owners collaborate inside one unified stack.
+              {isBn
+                ? 'নিচের ট্যাবে ক্লিক করে NOC ইঞ্জিনিয়ার, কর্পোরেট B2B টিম, FTTx ফিল্ড টেকনিশিয়ান ও অ্যাকাউন্টস টিম কীভাবে এক সাথে কাজ করে তা দেখুন।'
+                : 'Switch departments below to inspect how NOC engineers, MAC & Corporate B2B teams, FTTx field technicians, accounts auditors, and software owners collaborate inside one unified stack.'}
             </p>
           </div>
         </div>
@@ -419,20 +428,30 @@ export const HomeWorkspaceAndRoiShowcase: React.FC<HomeWorkspaceAndRoiShowcasePr
               <div className="space-y-1.5">
                 <div className="flex items-center gap-2 text-xs font-medium text-amber-300">
                   <Calculator className="h-3.5 w-3.5" />
-                  <span>ISP Automation &amp; Revenue Recovery Calculator</span>
+                  <span>
+                    {isBn
+                      ? 'ISP অটোমেশন ও রেভিনিউ রিকভারি ক্যালকুলেটর'
+                      : 'ISP Automation & Revenue Recovery Calculator'}
+                  </span>
                 </div>
                 <h3 className="text-xl font-bold text-white">
-                  Estimate Your Monthly Savings Before Switching
+                  {isBn
+                    ? 'সুইচ করার আগেই মাসিক সাশ্রয় হিসাব করুন'
+                    : 'Estimate Your Monthly Savings Before Switching'}
                 </h3>
                 <p className="text-xs sm:text-sm text-slate-400">
-                  Adjust your current active PPPoE subscriber base and Corporate/MAC links to see hours saved and monthly leakage recovered.
+                  {isBn
+                    ? 'আপনার সক্রিয় PPPoE গ্রাহক ও কর্পোরেট/MAC লিংক সংখ্যা ঠিক করে মাসিক সাশ্রয় দেখুন।'
+                    : 'Adjust your current active PPPoE subscriber base and Corporate/MAC links to see hours saved and monthly leakage recovered.'}
                 </p>
               </div>
 
               <div className="grid gap-5 sm:grid-cols-2">
                 <div className="space-y-2">
                   <div className="flex items-center justify-between text-xs">
-                    <span className="text-slate-300 font-medium">Broadband Subscribers</span>
+                    <span className="text-slate-300 font-medium">
+                      {isBn ? 'ব্রডব্যান্ড গ্রাহক' : 'Broadband Subscribers'}
+                    </span>
                     <span className="font-mono font-bold tabular-nums text-amber-300">
                       {subscriberCount.toLocaleString('en-BD')} ONUs
                     </span>

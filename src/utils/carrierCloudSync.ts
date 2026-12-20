@@ -44,7 +44,7 @@ export function startCarrierCloudSyncBridge(
   token: string,
   onStatus?: (status: CarrierSyncStatus) => void
 ): () => void {
-  if (typeof window === 'undefined' || !token) {
+  if (typeof window === 'undefined' || !token || token.startsWith('demo-local-token:')) {
     return () => {};
   }
 

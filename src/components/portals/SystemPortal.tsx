@@ -38,6 +38,8 @@ import {
   RevenueCollectionChart,
 } from '../TelemetryCharts';
 import { MikrotikRouterPoolManager } from '../MikrotikRouterPoolManager';
+import { BulkRouterSyncPanel } from '../NationalBulkOnboardingTabs';
+import { SnmpAutoDiscoveryPanel } from '../SnmpAutoDiscoveryPanel';
 import { SystemSettingsPanel } from '../SystemSettingsPanel';
 
 interface SystemPortalProps {
@@ -619,6 +621,17 @@ export const SystemPortal: React.FC<SystemPortalProps> = ({
           onRefresh={onRefresh}
           onNotify={onNotify}
           onOpenAuth={onOpenAuth}
+        />
+
+        <BulkRouterSyncPanel token={token} onNotify={onNotify} />
+
+        <SnmpAutoDiscoveryPanel
+          token={token || null}
+          popStations={data.popStations || []}
+          existingRouters={routers}
+          existingOlts={olts}
+          onRefresh={onRefresh}
+          onNotify={onNotify}
         />
 
         <div className="noc-card rounded-xl p-6">

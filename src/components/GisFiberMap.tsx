@@ -55,6 +55,7 @@ import {
   computeFiberSplicingAnalysis,
   FiberSplicingDiagramOverlay,
 } from './FiberSplicingDiagramOverlay';
+import { CoreLinkTelemetryGraph } from './CoreLinkTelemetryGraph';
 import {
   buildNetworkKml,
   downloadTextFile,
@@ -2352,6 +2353,8 @@ export const GisFiberMap: React.FC<GisFiberMapProps> = ({
                   </div>
                 </div>
               </div>
+
+              <CoreLinkTelemetryGraph route={selectedBackbone} />
 
               <div>
                 <div className="mb-1.5 text-xs font-semibold text-slate-300">

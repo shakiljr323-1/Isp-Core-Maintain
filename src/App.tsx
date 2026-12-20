@@ -81,6 +81,7 @@ const PortalSecretsVaultPanel = React.lazy(() => import('./components/PortalSecr
 const PowerOperationsSuite = React.lazy(() => import('./components/PowerOperationsSuite').then((m) => ({ default: m.PowerOperationsSuite })));
 const PppoeManager = React.lazy(() => import('./components/PppoeManager').then((m) => ({ default: m.PppoeManager })));
 const SipCallCenterAiPanel = React.lazy(() => import('./components/SipCallCenterAiPanel').then((m) => ({ default: m.SipCallCenterAiPanel })));
+const IptspManagerPanel = React.lazy(() => import('./components/IptspManagerPanel').then((m) => ({ default: m.IptspManagerPanel })));
 const PublicNetworkStatusPage = React.lazy(() => import('./components/PublicNetworkStatusPage').then((m) => ({ default: m.PublicNetworkStatusPage })));
 const PublicSaasShowcasePage = React.lazy(() => import('./components/PublicSaasShowcasePage').then((m) => ({ default: m.PublicSaasShowcasePage })));
 const CorporateClientSelfPortal = React.lazy(() => import('./components/CorporateClientSelfPortal').then((m) => ({ default: m.CorporateClientSelfPortal })));
@@ -2480,6 +2481,15 @@ export default function App() {
       );
     }
 
+    if (activeNav === 'iptsp-manager') {
+      return (
+        <IptspManagerPanel
+          token={authToken}
+          onNotify={showNotice}
+        />
+      );
+    }
+
     if (activeNav === 'pop-zone-matrix') {
       return (
         <PopZoneSummaryMatrix
@@ -3440,6 +3450,7 @@ export default function App() {
             isAuthenticatedSystem={canManageResellers}
             authToken={authToken || undefined}
             onRefresh={handleRefresh}
+            onNotify={showNotice}
             onCreateStaff={async (payload) => {
               if (!authToken) {
                 handleOpenAuth(activeRole === 'admin' ? 'admin' : 'system');
@@ -4276,6 +4287,7 @@ export default function App() {
       <div className="flex min-w-0 flex-1 flex-col">
         <TopBarPortalSwitcher
           activeRole={activeRole}
+          activeNavKey={activeNavItem?.key || activeNav}
           activeNavLabel={activeNavItem?.label || 'Dashboard'}
           session={session}
           showPortalSwitcher={isSuperAdmin}

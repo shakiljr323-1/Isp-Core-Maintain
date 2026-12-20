@@ -387,12 +387,15 @@ export const BANGLADESH_64_DISTRICTS: DistrictNttnCoverageEntry[] = [
 ];
 
 export const PUBLIC_LOCALE_STORAGE_KEY = 'fibercore_public_locale_v1';
+const PORTAL_LANG_STORAGE_KEY = 'fibercore_portal_lang';
 
 export function getStoredPublicLocale(): PublicLocale {
   if (typeof window === 'undefined') return 'en';
   try {
     const val = window.localStorage.getItem(PUBLIC_LOCALE_STORAGE_KEY);
-    return val === 'bn' ? 'bn' : 'en';
+    if (val === 'bn' || val === 'en') return val;
+    const portalVal = window.localStorage.getItem(PORTAL_LANG_STORAGE_KEY);
+    return portalVal === 'bn' ? 'bn' : 'en';
   } catch {
     return 'en';
   }
@@ -402,8 +405,15 @@ export function setStoredPublicLocale(locale: PublicLocale): void {
   if (typeof window === 'undefined') return;
   try {
     window.localStorage.setItem(PUBLIC_LOCALE_STORAGE_KEY, locale);
+    window.localStorage.setItem(PORTAL_LANG_STORAGE_KEY, locale);
   } catch {
     // ignore storage failures
+  }
+  try {
+    document.documentElement.lang = locale;
+    window.dispatchEvent(new CustomEvent('alobd-locale-change', { detail: locale }));
+  } catch {
+    // ignore DOM event failures
   }
 }
 

@@ -501,26 +501,35 @@ export const MasterOwnerPortal: React.FC<MasterOwnerPortalProps> = ({
     setErrorMsg(null);
     try {
       if (editingTenant) {
-        const res = await masterOwnerApi.updateTenant(session.token, editingTenant.id, {
+        const brandingPayload = {
           companyName: formCompanyName,
           customDomain: formDomain,
           logoUrl: formLogoUrl,
           logoMonogram: formMonogram,
           primaryColor: formColor,
-          plan: formPlan,
-          billingCycle: formBillingCycle,
-          monthlyFeeBdt: Number(formMonthlyFee),
-          lifetimeFeeBdt: formBillingCycle === 'Lifetime' ? Number(formLifetimeFee) : undefined,
-          maxOnuLimit: Number(formMaxOnu),
-          activeOnuCount: Number(formActiveOnu),
-          licenseStatus: formStatus,
-          expiryDate: formExpiry,
           serverIp: formServerIp,
           contactName: formContactName,
           contactEmail: formContactEmail,
           contactPhone: formContactPhone,
           notes: formNotes,
-        });
+        };
+        const res = await masterOwnerApi.updateTenant(
+          session.token,
+          editingTenant.id,
+          currentTeamRole === 'super-owner'
+            ? {
+                ...brandingPayload,
+                plan: formPlan,
+                billingCycle: formBillingCycle,
+                monthlyFeeBdt: Number(formMonthlyFee),
+                lifetimeFeeBdt: formBillingCycle === 'Lifetime' ? Number(formLifetimeFee) : undefined,
+                maxOnuLimit: Number(formMaxOnu),
+                activeOnuCount: Number(formActiveOnu),
+                licenseStatus: formStatus,
+                expiryDate: formExpiry,
+              }
+            : brandingPayload
+        );
         setOverview(res.overview);
         onBrandUpdated(res.activeTenant);
         showNotice(`Updated organization profile for ${res.tenant.companyName}.`);

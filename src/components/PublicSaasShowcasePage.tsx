@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ArrowLeft,
   ArrowRight,
   ArrowUp,
   Briefcase,
@@ -47,6 +48,12 @@ import { HomeWorkspaceAndRoiShowcase } from './HomeWorkspaceAndRoiShowcase';
 import { IigGatewaySection } from './IigGatewaySection';
 import { LiveTvHub, SAMPLE_FTA_CHANNELS } from './LiveTvHub';
 import { OrbitalServiceShowcase } from './OrbitalServiceShowcase';
+import {
+  PublicFttxSection,
+  PublicHomeExecutiveSections,
+  PublicIptspSection,
+  type PublicSectionKey,
+} from './PublicIptspAndFttxSections';
 import { PWAInstallButton } from './PWAInstallControls';
 import { EvasiveSubmitButton, SoftGoldSplitCard } from './SoftGoldSplitCard';
 import { ThemeTogglePill } from './ThemeTogglePill';
@@ -60,11 +67,8 @@ import {
   SingleResellerOrder,
   TenantBrandPublic,
 } from '../types';
-import {
-  getStoredPublicLocale,
-  PUBLIC_I18N,
-  setStoredPublicLocale,
-} from '../utils/iigGenerators';
+import { useLanguage } from '../contexts/LanguageContext';
+import { PUBLIC_I18N } from '../utils/iigGenerators';
 import type { PublicShowcaseSectionTarget } from '../utils/portalRouting';
 
 interface PublicSaasShowcasePageProps {
@@ -415,67 +419,107 @@ interface DemoAccessResult {
   message: string;
 }
 
-type HomeHubTabId = 'overview' | 'modules' | 'pricing' | 'coverage' | 'iig' | 'livetv';
-
 const HOME_HUB_TABS: Array<{
-  id: HomeHubTabId;
+  id: Exclude<PublicSectionKey, 'home'>;
   label: string;
+  bnLabel: string;
   eyebrow: string;
+  bnEyebrow: string;
   subtitle: string;
+  bnSubtitle: string;
   icon: React.ComponentType<{ className?: string }>;
 }> = [
   {
-    id: 'overview',
-    label: 'Overview',
-    eyebrow: '3D Platform & Workspaces',
-    subtitle: 'Interactive orbital architecture, 5 role workspaces, and live ROI calculator.',
-    icon: Cpu,
-  },
-  {
-    id: 'modules',
-    label: 'Modules',
-    eyebrow: '12 Production Modules',
-    subtitle: 'Complete ISP OSS/BSS directory and side-by-side comparison vs legacy tools.',
-    icon: Layers,
-  },
-  {
-    id: 'pricing',
-    label: 'Plans & Store',
+    id: 'packages',
+    label: 'Packages',
+    bnLabel: 'প্যাকেজ',
     eyebrow: 'Licensing & Micro-ISP',
-    subtitle: 'Core ISP plans with ABX ERP toggle, super bundles, and instant online reseller checkout.',
+    bnEyebrow: 'লাইসেন্সিং ও মাইক্রো-ISP',
+    subtitle: 'Core ISP plans with ABX ERP toggle, super bundles, lifetime buyouts, and instant online reseller checkout.',
+    bnSubtitle: 'ABX ERP টগলসহ কোর ISP প্ল্যান, সুপার বান্ডেল, লাইফটাইম লাইসেন্স ও অনলাইন রিসেলার চেকআউট।',
     icon: Receipt,
   },
   {
     id: 'coverage',
     label: 'Coverage',
+    bnLabel: 'কাভারেজ',
     eyebrow: 'Zone & Fiber Finder',
+    bnEyebrow: 'জোন ও ফাইবার ফাইন্ডার',
     subtitle: 'Search coverage across 64 districts and match bandwidth packages to your budget.',
+    bnSubtitle: '৬৪ জেলায় ফাইবার কাভারেজ চেক করুন এবং বাজেট অনুযায়ী প্যাকেজ বেছে নিন।',
     icon: MapPin,
   },
   {
-    id: 'iig',
-    label: 'IIG & BGP',
-    eyebrow: 'International Gateway',
-    subtitle: 'Subsea redundancy topology, live looking glass, and carrier BGP quote desk.',
-    icon: Globe,
+    id: 'fttx',
+    label: 'FTTX',
+    bnLabel: 'FTTX',
+    eyebrow: 'GPON / EPON / XGS-PON',
+    bnEyebrow: 'GPON / EPON / XGS-PON',
+    subtitle: 'Optical fiber distribution engineering, multi-vendor OLT telemetry, and GIS splitter tracking.',
+    bnSubtitle: 'অপটিক্যাল ফাইবার ডিস্ট্রিবিউশন ইঞ্জিনিয়ারিং, OLT টেলিমেট্রি এবং GIS স্প্লিটার ট্র্যাকিং।',
+    icon: Radio,
   },
   {
     id: 'livetv',
     label: 'Live TV',
+    bnLabel: 'লাইভ টিভি',
     eyebrow: 'BDIX Media Hub',
+    bnEyebrow: 'BDIX মিডিয়া হাব',
     subtitle: 'Free-to-air live HLS and YouTube TV streams with interactive smart remote.',
+    bnSubtitle: 'ইন্টারঅ্যাক্টিভ স্মার্ট রিমোটসহ ফ্রি-টু-এয়ার লাইভ HLS ও ইউটিউব টিভি স্ট্রিমিং।',
     icon: Tv,
+  },
+  {
+    id: 'iptsp',
+    label: 'IPTSP',
+    bnLabel: 'IPTSP',
+    eyebrow: '096xx DID & Wholesale SIP',
+    bnEyebrow: '096xx DID ও হোলসেল SIP',
+    subtitle: 'Commercial IP telephony, SIP trunk failover, jitter buffer thresholds, Cloud PBX, and WebRTC dialer.',
+    bnSubtitle: 'কমার্শিয়াল IP টেলিফোনি, SIP ট্রাঙ্ক ফেইলওভার, জিটার বাফার কন্ট্রোল, ক্লাউড PBX ও ওয়েব ডায়ালার।',
+    icon: Phone,
+  },
+  {
+    id: 'iig',
+    label: 'IIG',
+    bnLabel: 'IIG',
+    eyebrow: 'International Gateway',
+    bnEyebrow: 'ইন্টারন্যাশনাল গেটওয়ে',
+    subtitle: 'Subsea redundancy topology, live looking glass, and carrier BGP quote desk.',
+    bnSubtitle: 'সাবমেরিন রিডান্ড্যান্সি টপোলজি, লাইভ লুকিং গ্লাস ও ক্যারিয়ার BGP কোট ডেস্ক।',
+    icon: Globe,
+  },
+  {
+    id: 'isp',
+    label: 'ISP',
+    bnLabel: 'ISP',
+    eyebrow: 'Complete OSS/BSS Suite',
+    bnEyebrow: 'সম্পূর্ণ OSS/BSS সুইট',
+    subtitle: '3D orbital architecture, 5 role workspaces, ROI calculator, 12 production modules, and live sandbox.',
+    bnSubtitle: '৩ডি অরবিটাল আর্কিটেকচার, ৫টি রোল ওয়ার্কস্পেস, ROI ক্যালকুলেটর, ১২টি মডিউল ও লাইভ স্যান্ডবক্স।',
+    icon: Layers,
   },
 ];
 
-function resolveHubTabForSection(sectionId: string | null | undefined): HomeHubTabId | null {
+function resolveHubTabForSection(sectionId: string | null | undefined): PublicSectionKey | null {
   if (!sectionId) return null;
-  if (sectionId === 'workspace-preview' || sectionId === 'orbital-showcase') return 'overview';
-  if (sectionId === 'service-directory' || sectionId === 'comparison') return 'modules';
-  if (sectionId === 'modular-services' || sectionId === 'micro-isp-store') return 'pricing';
+  if (sectionId === 'home') return 'home';
+  if (sectionId === 'packages' || sectionId === 'modular-services' || sectionId === 'micro-isp-store') return 'packages';
   if (sectionId === 'coverage' || sectionId === 'iig-coverage-finder') return 'coverage';
-  if (sectionId === 'iig-gateway' || sectionId === 'iig-looking-glass') return 'iig';
-  if (sectionId === 'live-tv-showcase') return 'livetv';
+  if (sectionId === 'fttx') return 'fttx';
+  if (sectionId === 'livetv' || sectionId === 'live-tv-showcase') return 'livetv';
+  if (sectionId === 'iptsp') return 'iptsp';
+  if (sectionId === 'iig' || sectionId === 'iig-gateway' || sectionId === 'iig-looking-glass') return 'iig';
+  if (
+    sectionId === 'isp' ||
+    sectionId === 'workspace-preview' ||
+    sectionId === 'orbital-showcase' ||
+    sectionId === 'service-directory' ||
+    sectionId === 'comparison' ||
+    sectionId === 'demo-sandbox'
+  ) {
+    return 'isp';
+  }
   return null;
 }
 
@@ -492,7 +536,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
   portalSession = null,
   masterOwnerSession = null,
 }) => {
-  const [locale, setLocale] = useState<PublicLocale>(() => getStoredPublicLocale());
+  const { lang: locale, setLang: setLocale } = useLanguage();
   const t = PUBLIC_I18N[locale];
   const [enabled, setEnabled] = useState(true);
   const [vendorCompany, setVendorCompany] = useState('ALOBD Ltd');
@@ -520,7 +564,6 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
 
   const handleChangeLocale = (next: PublicLocale) => {
     setLocale(next);
-    setStoredPublicLocale(next);
   };
 
   // Interactive Subdomain Preview input
@@ -532,30 +575,32 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
   });
   const [licenseCadence, setLicenseCadence] = useState<'Monthly' | 'Annual' | 'Lifetime'>('Monthly');
   const [serviceCatalogFilter, setServiceCatalogFilter] = useState<ServiceCatalogCategory>('All Services');
-  const [activeHubTab, setActiveHubTab] = useState<HomeHubTabId>(
-    () => resolveHubTabForSection(initialSectionTarget) ?? 'overview'
+  const [activeHubTab, setActiveHubTab] = useState<PublicSectionKey>(
+    () => resolveHubTabForSection(initialSectionTarget) ?? 'home'
   );
   const currentHubMeta = useMemo(
     () => HOME_HUB_TABS.find((tab) => tab.id === activeHubTab) ?? HOME_HUB_TABS[0],
     [activeHubTab]
   );
 
-  function openHubTab(tab: HomeHubTabId, scrollTargetId?: string) {
+  function openHubTab(tab: PublicSectionKey, scrollTargetId?: string) {
     setActiveHubTab(tab);
     window.setTimeout(() => {
-      const target =
-        (scrollTargetId && document.getElementById(scrollTargetId)) ||
-        document.getElementById('platform-hub');
-      if (target) {
-        target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      if (scrollTargetId) {
+        const target = document.getElementById(scrollTargetId);
+        if (target) {
+          target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+          return;
+        }
       }
-    }, 120);
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }, 80);
   }
 
   function handleNavbarSelectSection(sectionId: string) {
     const mappedTab = resolveHubTabForSection(sectionId);
     if (mappedTab) {
-      openHubTab(mappedTab, sectionId === 'coverage' ? 'platform-hub' : sectionId);
+      openHubTab(mappedTab);
       return;
     }
     const el = document.getElementById(sectionId);
@@ -616,7 +661,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
       .getPublicShowcase()
       .then((res) => {
         if (!active) return;
-        setEnabled(res.enabled);
+        if (typeof res?.enabled === 'boolean') setEnabled(res.enabled);
         if (res.vendorCompany) setVendorCompany(res.vendorCompany);
         if (res.supportEmail) setSupportEmail(res.supportEmail);
         if (res.supportHotline) setSupportHotline(res.supportHotline);
@@ -1037,387 +1082,320 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
         className="fixed top-0 inset-x-0 z-50 h-[2px] origin-left bg-gradient-to-r from-[#c99b2e] via-[#f5d061] to-[#ebd074] pointer-events-none"
       />
 
-      {/* Floating Glassmorphism Pill Navbar (Home Page Only) */}
+      {/* Floating Glassmorphism Pill Navbar (Section-by-Section Navigation) */}
       <GlassyHomeNavbar
         vendorCompany={vendorCompany}
         onOpenPortalLogin={onOpenPortalLogin}
         onOpenPublicStatus={onOpenPublicStatus}
         locale={locale}
+        onChangeLocale={handleChangeLocale}
         onSelectSection={handleNavbarSelectSection}
+        activeNavOverride={activeHubTab}
       />
 
-      {/* Hero Section & White-Label Tenant Subdomain Showcase */}
-      <section id="home" className="relative border-b border-slate-800/80">
-        <div
-          className="pointer-events-none absolute inset-0 opacity-30"
-          style={{
-            backgroundImage:
-              'radial-gradient(circle at 14% 18%, rgba(245,158,11,0.18), transparent 44%), radial-gradient(circle at 86% 20%, rgba(14,165,233,0.14), transparent 42%)',
-          }}
-        />
-        <div className="relative mx-auto max-w-7xl px-4 pt-28 pb-10 sm:px-6 sm:pt-30 lg:pt-32 lg:pb-12">
-          <div className="grid gap-10 lg:grid-cols-12 lg:items-stretch">
-            {/* Left Proposition Column */}
-            <div className="lg:col-span-6 flex flex-col justify-between space-y-8">
-              <div className="space-y-5">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <p className="text-xs font-medium text-amber-300">{t.heroEyebrow}</p>
-                  <div
-                    role="group"
-                    aria-label="Language switcher"
-                    className="inline-flex items-center rounded-lg border border-slate-700/80 bg-[#0c111e] p-0.5 text-[11px] font-bold"
+      {activeHubTab === 'home' ? (
+        <>
+          {/* Short Executive Hero */}
+          <section id="home" className="relative border-b border-slate-800/80">
+            <div
+              className="pointer-events-none absolute inset-0 opacity-30"
+              style={{
+                backgroundImage:
+                  'radial-gradient(circle at 14% 18%, rgba(245,158,11,0.18), transparent 44%), radial-gradient(circle at 86% 20%, rgba(14,165,233,0.14), transparent 42%)',
+              }}
+            />
+            <div className="relative mx-auto max-w-7xl px-4 pt-28 pb-10 sm:px-6 lg:pt-32 lg:pb-12">
+              <div className="grid gap-10 lg:grid-cols-12 lg:items-center">
+                {/* Left Proposition Column */}
+                <div className="lg:col-span-6 space-y-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <p className="text-xs font-medium text-amber-300">{t.heroEyebrow}</p>
+                    <div
+                      role="group"
+                      aria-label="Language switcher"
+                      className="inline-flex items-center rounded-lg border border-slate-700/80 bg-[#0c111e] p-0.5 text-[11px] font-bold"
+                    >
+                      <button
+                        type="button"
+                        onClick={() => handleChangeLocale('en')}
+                        className={`rounded-md px-2 py-1 transition cursor-pointer ${
+                          locale === 'en'
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        EN
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleChangeLocale('bn')}
+                        className={`rounded-md px-2 py-1 transition cursor-pointer ${
+                          locale === 'bn'
+                            ? 'bg-amber-400 text-slate-950'
+                            : 'text-slate-300 hover:text-white'
+                        }`}
+                      >
+                        বাংলা
+                      </button>
+                    </div>
+                  </div>
+
+                  <h1
+                    className="font-bold tracking-tight text-white leading-[1.08]"
+                    style={{
+                      fontSize: 'clamp(2.2rem, 4vw, 3.45rem)',
+                      textWrap: 'balance',
+                    }}
                   >
+                    {t.heroHeadline}
+                  </h1>
+
+                  <p className="max-w-xl text-sm sm:text-base text-slate-300 leading-relaxed">
+                    {t.heroSubtitle}{' '}
+                    <span className="font-mono text-amber-200">{cleanSubdomain}.alobd.com</span>
+                  </p>
+
+                  <div className="flex flex-wrap items-center gap-3 pt-1">
                     <button
                       type="button"
-                      onClick={() => handleChangeLocale('en')}
-                      className={`rounded-md px-2 py-1 transition ${
-                        locale === 'en'
-                          ? 'bg-amber-400 text-slate-950'
-                          : 'text-slate-300 hover:text-white'
-                      }`}
+                      onClick={() => openDemoModalWithService('Full Enterprise OSS/BSS + ERP Suite')}
+                      className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-xs sm:text-sm font-bold text-slate-950 hover:bg-amber-300 transition whitespace-nowrap cursor-pointer"
                     >
-                      EN
+                      <Mail className="h-4 w-4" />
+                      <span>{t.heroPrimaryCta}</span>
                     </button>
                     <button
                       type="button"
-                      onClick={() => handleChangeLocale('bn')}
-                      className={`rounded-md px-2 py-1 transition ${
-                        locale === 'bn'
-                          ? 'bg-amber-400 text-slate-950'
-                          : 'text-slate-300 hover:text-white'
-                      }`}
+                      onClick={() => openHubTab('packages')}
+                      className="theme-black-surface inline-flex items-center gap-2 rounded-xl border border-[#c99b2e]/45 bg-[#14120e] px-5 py-3 text-xs sm:text-sm font-semibold text-[#faf7ee] hover:border-amber-300 transition whitespace-nowrap cursor-pointer"
                     >
-                      বাংলা
+                      <span>{locale === 'bn' ? 'প্যাকেজ দেখুন' : 'Explore Packages'}</span>
+                      <ArrowRight className="h-4 w-4 text-[#f5d061]" />
                     </button>
+                    <PWAInstallButton />
                   </div>
                 </div>
 
-                <h1
-                  className="font-bold tracking-tight text-white leading-[1.08]"
-                  style={{
-                    fontSize: 'clamp(2.25rem, 4vw, 3.6rem)',
-                    textWrap: 'balance',
-                  }}
-                >
-                  {t.heroHeadline}
-                </h1>
+                {/* Right Compact 16:9 Architectural NOC Visual */}
+                <div className="lg:col-span-6">
+                  <div className="theme-preserve-dark relative aspect-[16/10] w-full overflow-hidden rounded-2xl border border-[#c99b2e]/40 bg-[#0c111e] shadow-[0_24px_54px_-16px_rgba(14,12,8,0.45)]">
+                    <img
+                      src={heroTelecomNocImg}
+                      alt="ALOBD Ltd Enterprise Telecom Network Operations Center"
+                      referrerPolicy="no-referrer"
+                      className="h-full w-full object-cover"
+                    />
+                    <div className="absolute inset-0 bg-gradient-to-t from-[#060912] via-[#060912]/38 to-[#060912]/22" />
+                    <div className="absolute inset-x-0 bottom-0 p-5 space-y-1.5">
+                      <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-amber-300">
+                        <span>https://{cleanSubdomain}.alobd.com</span>
+                        <span className="text-slate-300">
+                          {locale === 'bn' ? '১২ ISP রোল · ৪ ভেন্ডর রোল' : '12 ISP Roles · 4 Vendor Roles'}
+                        </span>
+                      </div>
+                      <p className="text-xs sm:text-sm text-slate-200 max-w-lg leading-relaxed">
+                        {locale === 'bn'
+                          ? 'একই প্ল্যাটফর্মে হোয়াইট-লেবেল ISP OSS/BSS, FTTx GIS, IPTSP ভয়েস ট্রাঙ্ক, IIG গেটওয়ে, লাইভ টিভি এবং অটোমেটেড বিলিং।'
+                          : 'White-label ISP OSS/BSS, FTTx GIS, IPTSP voice trunks, IIG gateway, Live TV, and automated billing under one platform.'}
+                      </p>
+                    </div>
+                  </div>
+                </div>
+              </div>
 
-                <p className="max-w-xl text-sm sm:text-base text-slate-300 leading-relaxed">
-                  {t.heroSubtitle}{' '}
-                  <span className="font-mono text-amber-200">{cleanSubdomain}.alobd.com</span>
-                </p>
+              {/* Clean 4-Column Quantitative Proof Row */}
+              <div className="mt-10 grid grid-cols-2 gap-4 lg:grid-cols-4 border-t border-slate-800/80 pt-7">
+                <div className="space-y-0.5">
+                  <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-white">
+                    <AnimatedMetricCounter value={activeTenantsCount} suffix="+" />
+                  </div>
+                  <div className="text-xs text-slate-400">
+                    {locale === 'bn' ? 'সক্রিয় হোয়াইট-লেবেল ISP টেন্যান্ট' : 'Active White-Label ISP Tenants'}
+                  </div>
+                </div>
+                <div className="space-y-0.5">
+                  <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-amber-300">
+                    <AnimatedMetricCounter value={managedOnuCapacity} />
+                  </div>
+                  <div className="text-xs text-slate-400">
+                    {locale === 'bn' ? 'GPON / EPON / XGS-PON ক্যাপাসিটি' : 'GPON / EPON / XGS-PON Capacity'}
+                  </div>
+                </div>
+                <div className="space-y-0.5">
+                  <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-white">
+                    {locale === 'bn' ? '১২ + ৪ রোল' : '12 + 4 Roles'}
+                  </div>
+                  <div className="text-xs text-slate-400">
+                    {locale === 'bn' ? 'ISP ও ভেন্ডর পোর্টাল আর্কিটেকচার' : 'ISP & Vendor Portal Architecture'}
+                  </div>
+                </div>
+                <div className="space-y-0.5">
+                  <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-white">
+                    {locale === 'bn' ? '< ৭২ ঘণ্টা' : '< 72 hrs'}
+                  </div>
+                  <div className="text-xs text-slate-400">
+                    {locale === 'bn' ? 'হোয়াইট-লেবেল ও MikroTik গো-লাইভ' : 'White-Label & MikroTik Go-Live'}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </section>
 
-                <div className="flex flex-wrap items-center gap-3 pt-1">
+          {/* Short Service List, Company Details & Company Features */}
+          <PublicHomeExecutiveSections
+            vendorCompany={vendorCompany}
+            supportEmail={supportEmail}
+            supportHotline={supportHotline}
+            locale={locale}
+            onSelectSection={(section) => openHubTab(section)}
+            onOpenPortalLogin={onOpenPortalLogin}
+            onOpenPublicStatus={onOpenPublicStatus}
+            onOpenCorporateClient={onOpenCorporateClient}
+            onOpenStaffErp={onOpenStaffErp}
+            onOpenIigPortal={onOpenIigPortal}
+            onRequestDemo={(serviceLabel) => openDemoModalWithService(serviceLabel as DemoServiceInterest)}
+          />
+        </>
+      ) : (
+        <section id="platform-hub" className="scroll-mt-24 border-b border-slate-800/80 min-h-[68vh]">
+          <div className="border-b border-slate-800/80 bg-[#070b15]">
+            <div className="mx-auto max-w-7xl px-4 pt-24 pb-6 sm:px-6">
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+                <div className="max-w-2xl space-y-2">
                   <button
                     type="button"
-                    onClick={() => openDemoModalWithService('Full Enterprise OSS/BSS + ERP Suite')}
-                    className="inline-flex items-center gap-2 rounded-xl bg-amber-400 px-5 py-3 text-xs sm:text-sm font-bold text-slate-950 hover:bg-amber-300 transition whitespace-nowrap"
+                    onClick={() => openHubTab('home')}
+                    className="inline-flex items-center gap-1.5 text-xs font-medium text-amber-300 hover:text-amber-200 transition-colors cursor-pointer"
                   >
-                    <Mail className="h-4 w-4" />
-                    <span>{t.heroPrimaryCta}</span>
+                    <ArrowLeft className="h-3.5 w-3.5" />
+                    <span>{locale === 'bn' ? 'হোম পেজে ফিরুন' : 'Back to Home'}</span>
                   </button>
-                  {onOpenStaffErp ? (
-                    <button
-                      type="button"
-                      onClick={onOpenStaffErp}
-                      className="theme-black-surface inline-flex items-center gap-2 rounded-xl border border-[#c99b2e]/45 bg-[#14120e] px-5 py-3 text-xs sm:text-sm font-semibold text-[#faf7ee] hover:border-amber-300 transition whitespace-nowrap"
-                    >
-                      <Briefcase className="h-4 w-4 text-[#f5d061]" />
-                      <span>{t.heroSecondaryCta}</span>
-                    </button>
-                  ) : (
-                    <a
-                      href="#modular-services"
-                      className="theme-black-surface inline-flex items-center gap-2 rounded-xl border border-[#c99b2e]/45 bg-[#14120e] px-5 py-3 text-xs sm:text-sm font-semibold text-[#faf7ee] hover:border-amber-300 transition whitespace-nowrap"
-                    >
-                      <span>Order FTTx Map / Reseller Portal</span>
-                      <ArrowRight className="h-4 w-4 text-[#f5d061]" />
-                    </a>
-                  )}
-                  <PWAInstallButton />
-                </div>
-              </div>
-
-              {/* Interactive White-Label Subdomain Previewer */}
-              <div className="rounded-xl border border-slate-800 bg-[#0c111e]/90 backdrop-blur p-4 space-y-3">
-                <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
-                  <span className="font-medium text-slate-200">{t.subdomainPreviewTitle}</span>
-                  <span className="font-mono text-[11px] text-amber-300">{t.subdomainPreviewBadge}</span>
-                </div>
-                <div className="flex flex-wrap items-center gap-2">
-                  <div className="flex flex-1 min-w-[220px] items-center rounded-lg border border-slate-700 bg-[#060912] px-3 py-2 font-mono text-xs">
-                    <Globe className="mr-2 h-3.5 w-3.5 shrink-0 text-amber-300" />
-                    <span className="text-slate-500">https://</span>
-                    <input
-                      type="text"
-                      value={previewBrandSlug}
-                      onChange={(e) => setPreviewBrandSlug(e.target.value)}
-                      aria-label="Preview your ISP subdomain"
-                      className="mx-1 w-28 rounded border border-slate-700/60 bg-transparent px-2 py-0.5 font-semibold text-white focus:outline-none"
-                    />
-                    <span className="text-slate-400">.alobd.com</span>
-                  </div>
-                  <div className="font-mono text-[11px] text-slate-400">
-                    /head · /system · /noc · /engr · /staff-erp
-                  </div>
-                </div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-x-4 gap-y-2 border-t border-slate-800/80 pt-3 text-xs text-slate-400">
-                  <a
-                    href="#workspace-preview"
-                    className="font-medium text-slate-300 hover:text-amber-300 transition-colors whitespace-nowrap truncate"
+                  <p className="text-xs font-medium text-slate-400">
+                    {locale === 'bn' ? currentHubMeta.bnEyebrow : currentHubMeta.eyebrow}
+                  </p>
+                  <h1
+                    className="text-2xl sm:text-3xl font-bold tracking-tight text-white"
+                    style={{ textWrap: 'balance' }}
                   >
-                    5 Role Workspaces →
-                  </a>
-                  <a
-                    href="#service-directory"
-                    className="font-medium text-slate-300 hover:text-amber-300 transition-colors whitespace-nowrap truncate"
-                  >
-                    12 Service Modules →
-                  </a>
-                  <a
-                    href="#iig-gateway"
-                    className="font-medium text-amber-300 hover:text-amber-200 transition-colors whitespace-nowrap truncate"
-                  >
-                    {locale === 'bn' ? 'IIG গেটওয়ে ও BGP' : 'IIG Gateway & BGP'} →
-                  </a>
-                  {onOpenCorporateClient && (
-                    <button
-                      type="button"
-                      onClick={onOpenCorporateClient}
-                      className="text-left font-medium text-cyan-300 hover:text-cyan-200 transition-colors cursor-pointer whitespace-nowrap truncate"
-                    >
-                      Corporate B2B Portal →
-                    </button>
-                  )}
-                  {onOpenIigPortal && (
-                    <button
-                      type="button"
-                      onClick={onOpenIigPortal}
-                      className="text-left font-medium text-emerald-300 hover:text-emerald-200 transition-colors cursor-pointer whitespace-nowrap truncate"
-                    >
-                      Multinational IIG Portal →
-                    </button>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            {/* Right Dominant 16:9 Architectural NOC Visual + Clean Scrim Typography */}
-            <div className="lg:col-span-6">
-              <div className="theme-preserve-dark relative h-full min-h-[360px] overflow-hidden rounded-2xl border border-[#c99b2e]/40 bg-[#0c111e] shadow-[0_24px_54px_-16px_rgba(14,12,8,0.45)]">
-                <img
-                  src={heroTelecomNocImg}
-                  alt="ALOBD Ltd Enterprise Telecom Network Operations Center"
-                  referrerPolicy="no-referrer"
-                  className="h-full w-full object-cover"
-                />
-                <div className="absolute inset-0 bg-gradient-to-t from-[#060912] via-[#060912]/48 to-[#060912]/30" />
-
-                <div className="absolute inset-x-0 top-0 flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#060912]/55 px-5 py-3 backdrop-blur-sm font-mono text-[11px] text-slate-200">
-                  <span className="text-amber-300 font-semibold">OLT &amp; BNG Telemetry</span>
-                  <span className="text-slate-300">bKash · Nagad CoA 1.2s</span>
-                </div>
-
-                <div className="absolute inset-x-0 bottom-0 p-6 space-y-2.5">
-                  <div className="flex flex-wrap items-center justify-between gap-2 font-mono text-[11px] text-amber-300">
-                    <span>https://{cleanSubdomain}.alobd.com</span>
-                    <span className="text-slate-300">12 ISP Roles · 4 Vendor Roles</span>
-                  </div>
-                  <p className="text-sm text-slate-100 max-w-lg leading-relaxed">
-                    Isolated tenant database, custom domain SSL, Live RADIUS/MikroTik Sandbox Tester, MAC &amp; Corporate DIA division, Office CCTV archive, BDIX Movie Server &amp; /staff-erp deployed together.
+                    {locale === 'bn' ? currentHubMeta.bnLabel : currentHubMeta.label}
+                  </h1>
+                  <p className="text-sm text-slate-400">
+                    {locale === 'bn' ? currentHubMeta.bnSubtitle : currentHubMeta.subtitle}
                   </p>
                 </div>
+
+                <div className="overflow-x-auto pb-1 -mx-1 px-1">
+                  <div
+                    role="tablist"
+                    aria-label="Dedicated platform sections"
+                    className="glass-neu-dock inline-flex min-w-max items-center gap-1 rounded-2xl p-1.5"
+                  >
+                    {HOME_HUB_TABS.map((tab) => {
+                      const Icon = tab.icon;
+                      const isActive = activeHubTab === tab.id;
+                      return (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          role="tab"
+                          aria-selected={isActive}
+                          onClick={() => openHubTab(tab.id)}
+                          className={`relative inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/70 ${
+                            isActive
+                              ? 'text-slate-950 font-bold'
+                              : 'text-slate-300 hover:text-white'
+                          }`}
+                        >
+                          {isActive && (
+                            <motion.span
+                              layoutId="homePlatformHubTab"
+                              transition={{ type: 'spring', stiffness: 400, damping: 32 }}
+                              className="absolute inset-0 rounded-xl bg-gradient-to-b from-amber-300 to-amber-500 shadow-[0_6px_16px_rgba(245,158,11,0.34),inset_0_1px_0_rgba(255,255,255,0.55)]"
+                            />
+                          )}
+                          <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" />
+                          <span className="relative z-10">{locale === 'bn' ? tab.bnLabel : tab.label}</span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
               </div>
             </div>
           </div>
 
-          {/* Full-Width 4-Column Quantitative Proof Row below Hero Split (Animated Count-Up) */}
-          <div className="mt-10 grid grid-cols-2 gap-4 lg:grid-cols-4 border-t border-slate-800/80 pt-8">
+          <AnimatePresence mode="wait">
             <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.3 }}
-              transition={{ duration: 0.3 }}
-              className="space-y-1"
+              key={activeHubTab}
+              role="tabpanel"
+              initial={{ opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -8 }}
+              transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
             >
-              <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-white">
-                <AnimatedMetricCounter value={activeTenantsCount} suffix="+" />
-              </div>
-              <div className="text-xs text-slate-400">Active White-Label ISP Tenants Live</div>
-            </motion.div>
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.3 }}
-              transition={{ duration: 0.3, delay: 0.06 }}
-              className="space-y-1"
-            >
-              <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-amber-300">
-                <AnimatedMetricCounter value={managedOnuCapacity} />
-              </div>
-              <div className="text-xs text-slate-400">GPON / EPON / XGS-PON ONU Capacity</div>
-            </motion.div>
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.3 }}
-              transition={{ duration: 0.3, delay: 0.12 }}
-              className="space-y-1"
-            >
-              <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-white">
-                12 + 4 Roles
-              </div>
-              <div className="text-xs text-slate-400">12 ISP Roles (incl. MAC &amp; Corporate) + 4 Vendor Team Roles</div>
-            </motion.div>
-            <motion.div
-              initial={{ opacity: 0, y: 10 }}
-              whileInView={{ opacity: 1, y: 0 }}
-              viewport={{ once: true, amount: 0.3 }}
-              transition={{ duration: 0.3, delay: 0.18 }}
-              className="space-y-1"
-            >
-              <div className="font-mono text-2xl sm:text-3xl font-bold tabular-nums text-white">
-                &lt; 72 hrs
-              </div>
-              <div className="text-xs text-slate-400">White-Label Subdomain, Migration &amp; MikroTik Go-Live</div>
-            </motion.div>
-          </div>
-
-          {/* Carrier Infrastructure & Payment Gateway Ecosystem Trust Strip */}
-          <div className="mt-8 rounded-2xl border border-slate-800/80 bg-[#0b101d]/70 px-5 py-4">
-            <div className="flex flex-wrap items-center justify-between gap-4">
-              <span className="font-mono text-[11px] font-semibold uppercase tracking-wider text-amber-300">
-                Verified Hardware &amp; Payment Ecosystem
-              </span>
-              <div className="flex flex-wrap items-center gap-x-6 gap-y-2 font-mono text-xs text-slate-300">
-                <span className="inline-flex items-center gap-1.5">
-                  <Router className="h-3.5 w-3.5 text-amber-400" />
-                  MikroTik RouterOS v6/v7
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Server className="h-3.5 w-3.5 text-cyan-400" />
-                  Juniper MX/BNG + FreeRADIUS
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Network className="h-3.5 w-3.5 text-emerald-400" />
-                  VSOL · BDCOM · Huawei · ZTE OLT
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Receipt className="h-3.5 w-3.5 text-rose-400" />
-                  bKash · Nagad · SSLCommerz
-                </span>
-                <span className="inline-flex items-center gap-1.5">
-                  <Tv className="h-3.5 w-3.5 text-amber-300" />
-                  BDIX · IIG · GGC · HLS IPTV
-                </span>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Unified Tabbed Platform Showcase Hub — Keeps Home Page Short & Executive */}
-      <section id="platform-hub" className="scroll-mt-24 border-b border-slate-800/80">
-        <div className="mx-auto max-w-7xl px-4 pt-12 pb-6 sm:px-6">
-          <div className="flex flex-col gap-5 lg:flex-row lg:items-end lg:justify-between">
-            <div className="max-w-xl space-y-1.5">
-              <p className="text-xs font-medium text-amber-300">{currentHubMeta.eyebrow}</p>
-              <h2
-                className="text-2xl sm:text-3xl font-bold tracking-tight text-white"
-                style={{ textWrap: 'balance' }}
-              >
-                Explore the Entire ISP Platform
-              </h2>
-              <p className="text-sm text-slate-400">{currentHubMeta.subtitle}</p>
-            </div>
-
-            <div className="overflow-x-auto pb-1 -mx-1 px-1">
-              <div
-                role="tablist"
-                aria-label="Platform showcase sections"
-                className="glass-neu-dock inline-flex min-w-max items-center gap-1 rounded-2xl p-1.5"
-              >
-                {HOME_HUB_TABS.map((tab) => {
-                  const Icon = tab.icon;
-                  const isActive = activeHubTab === tab.id;
-                  return (
-                    <button
-                      key={tab.id}
-                      type="button"
-                      role="tab"
-                      aria-selected={isActive}
-                      onClick={() => setActiveHubTab(tab.id)}
-                      className={`relative inline-flex items-center gap-2 rounded-xl px-3.5 py-2.5 text-xs font-semibold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus:outline-none focus-visible:ring-2 focus-visible:ring-amber-300/70 ${
-                        isActive
-                          ? 'text-slate-950 font-bold'
-                          : 'text-slate-300 hover:text-white'
-                      }`}
-                    >
-                      {isActive && (
-                        <motion.span
-                          layoutId="homePlatformHubTab"
-                          transition={{ type: 'spring', stiffness: 400, damping: 32 }}
-                          className="absolute inset-0 rounded-xl bg-gradient-to-b from-amber-300 to-amber-500 shadow-[0_6px_16px_rgba(245,158,11,0.34),inset_0_1px_0_rgba(255,255,255,0.55)]"
-                        />
-                      )}
-                      <Icon className="relative z-10 h-3.5 w-3.5 shrink-0" />
-                      <span className="relative z-10">{tab.label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-            </div>
-          </div>
-        </div>
-
-        <AnimatePresence mode="wait">
-          <motion.div
-            key={activeHubTab}
-            role="tabpanel"
-            initial={{ opacity: 0, y: 12 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -8 }}
-            transition={{ duration: 0.22, ease: [0.16, 1, 0.3, 1] }}
-          >
-            {activeHubTab === 'overview' && (
-              <div>
-                {/* Flagship Interactive 3D Orbital Service Motion Showcase */}
-                <OrbitalServiceShowcase
-                  vendorCompany={vendorCompany}
-                  onSelectService={(service, prefillNote) => openDemoModalWithService(service, prefillNote)}
-                  onJumpToPricing={() => openHubTab('pricing', 'modular-services')}
+              {activeHubTab === 'fttx' && (
+                <PublicFttxSection
+                  locale={locale}
+                  onRequestDemo={(serviceLabel) => openDemoModalWithService(serviceLabel as DemoServiceInterest)}
+                  onOpenPortalLogin={onOpenPortalLogin}
                 />
+              )}
 
-                {/* Interactive Multi-Department Workspace Explorer & ROI Calculator */}
-                <HomeWorkspaceAndRoiShowcase
-                  cleanSubdomain={cleanSubdomain}
-                  onRequestDemo={(service, prefillNote) => openDemoModalWithService(service, prefillNote)}
-                  onOpenCorporateClient={onOpenCorporateClient}
-                  onOpenStaffErp={onOpenStaffErp}
-                  onOpenMasterOwner={onOpenMasterOwner}
+              {activeHubTab === 'iptsp' && (
+                <PublicIptspSection
+                  locale={locale}
+                  onRequestDemo={(serviceLabel) => openDemoModalWithService(serviceLabel as DemoServiceInterest)}
+                  onOpenPortalLogin={onOpenPortalLogin}
                 />
-              </div>
-            )}
+              )}
 
-            {activeHubTab === 'coverage' && (
-              <div id="coverage">
-                {/* Interactive Zone / Thana Coverage Checker & Speed-vs-Budget Package Explorer */}
-                <CoverageAndSpeedFinder onRequestAction={openDemoModalWithService} />
-              </div>
-            )}
+              {activeHubTab === 'isp' && (
+                <div>
+                  {/* Flagship Interactive 3D Orbital Service Motion Showcase */}
+                  <OrbitalServiceShowcase
+                    vendorCompany={vendorCompany}
+                    locale={locale}
+                    onSelectService={(service, prefillNote) => openDemoModalWithService(service, prefillNote)}
+                    onJumpToPricing={() => openHubTab('packages', 'modular-services')}
+                  />
 
-            {activeHubTab === 'modules' && (
-              <div>
+                  {/* Interactive Multi-Department Workspace Explorer & ROI Calculator */}
+                  <HomeWorkspaceAndRoiShowcase
+                    cleanSubdomain={cleanSubdomain}
+                    locale={locale}
+                    onRequestDemo={(service, prefillNote) => openDemoModalWithService(service, prefillNote)}
+                    onOpenCorporateClient={onOpenCorporateClient}
+                    onOpenStaffErp={onOpenStaffErp}
+                    onOpenMasterOwner={onOpenMasterOwner}
+                  />
+                </div>
+              )}
+
+              {activeHubTab === 'coverage' && (
+                <div id="coverage">
+                  {/* Interactive Zone / Thana Coverage Checker & Speed-vs-Budget Package Explorer */}
+                  <CoverageAndSpeedFinder locale={locale} onRequestAction={openDemoModalWithService} />
+                </div>
+              )}
+
+              {activeHubTab === 'isp' && (
+                <div>
                 {/* Section 2: Why Choose Us Over Legacy ISP Software */}
                 <section id="comparison" className="scroll-mt-24 border-b border-slate-800/80 bg-[#080d19]">
         <div className="mx-auto max-w-7xl px-4 py-16 sm:px-6 space-y-8">
           <div className="max-w-2xl space-y-2">
-            <p className="text-xs font-medium text-amber-300">Architecture Comparison</p>
+            <p className="text-xs font-medium text-amber-300">
+              {locale === 'bn' ? 'আর্কিটেকচার তুলনা' : 'Architecture Comparison'}
+            </p>
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              Why Choose Us Over Legacy ISP Software
+              {locale === 'bn'
+                ? 'সাধারণ ISP সফটওয়্যারের চেয়ে কেন আমরা এগিয়ে'
+                : 'Why Choose Us Over Legacy ISP Software'}
             </h2>
             <p className="text-sm text-slate-400">
-              Built for modern Bangladeshi FTTx operators replacing fragile PHP billing panels and manual router scripts.
+              {locale === 'bn'
+                ? 'আধুনিক বাংলাদেশি FTTx অপারেটরদের জন্য নির্মিত—পুরোনো PHP বিলিং প্যানেল ও ম্যানুয়াল স্ক্রিপ্টের বিকল্প।'
+                : 'Built for modern Bangladeshi FTTx operators replacing fragile PHP billing panels and manual router scripts.'}
             </p>
           </div>
 
@@ -1425,8 +1403,12 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
             <table className="w-full min-w-[740px] border-collapse text-left text-xs sm:text-sm">
               <thead>
                 <tr className="theme-black-surface border-b border-[#c99b2e]/40 bg-[#14120e] text-xs text-slate-300">
-                  <th className="px-5 py-4 font-semibold text-[#faf7ee]">Operational Layer</th>
-                  <th className="px-5 py-4 font-semibold text-[#d6cdb8]">Legacy ISP Billing Tools</th>
+                  <th className="px-5 py-4 font-semibold text-[#faf7ee]">
+                    {locale === 'bn' ? 'অপারেশনাল স্তর' : 'Operational Layer'}
+                  </th>
+                  <th className="px-5 py-4 font-semibold text-[#d6cdb8]">
+                    {locale === 'bn' ? 'সাধারণ ISP বিলিং টুল' : 'Legacy ISP Billing Tools'}
+                  </th>
                   <th className="px-5 py-4 font-semibold text-[#f5d061]">{vendorCompany}</th>
                 </tr>
               </thead>
@@ -1595,18 +1577,26 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
               </div>
             )}
 
-            {activeHubTab === 'pricing' && (
+            {activeHubTab === 'packages' && (
               <div>
                 {/* Section 3: Core ISP Plans (+ ABX Toggle), Super Bundles & Modular Services */}
                 <section id="modular-services" className="scroll-mt-24 mx-auto max-w-7xl px-4 py-12 sm:px-6 space-y-10">
         <div className="flex flex-wrap items-end justify-between gap-4">
           <div className="max-w-3xl space-y-2">
-            <p className="text-xs font-medium text-amber-300">Transparent Carrier Pricing &amp; Super Bundles</p>
+            <p className="text-xs font-medium text-amber-300">
+              {locale === 'bn' ? 'স্বচ্ছ ক্যারিয়ার প্রাইসিং ও সুপার বান্ডেল' : 'Transparent Carrier Pricing & Super Bundles'}
+            </p>
             <h2 className="text-2xl sm:text-3xl font-bold tracking-tight text-white">
-              3 Core ISP Plans with Optional ABX Biometric &amp; CBAS ERP Add-On
+              {locale === 'bn'
+                ? 'ABX বায়োমেট্রিক ও CBAS ERP অ্যাড-অনসহ ৩টি কোর ISP প্ল্যান'
+                : '3 Core ISP Plans with Optional ABX Biometric & CBAS ERP Add-On'}
             </h2>
             <p className="text-sm text-slate-400">
-              Toggle <strong className="text-slate-200">+ Add ABX ERP &amp; Biometric Attendance</strong> on any plan or switch between <strong className="text-slate-200">Monthly</strong>, <strong className="text-slate-200">Annual</strong>, and <strong className="text-amber-300">One-Time Lifetime License</strong> buyout.
+              {locale === 'bn' ? (
+                <>যেকোনো প্ল্যানে <strong className="text-slate-200">+ ABX ERP ও বায়োমেট্রিক অ্যাটেন্ডেন্স</strong> যোগ করুন অথবা <strong className="text-slate-200">মাসিক</strong>, <strong className="text-slate-200">বার্ষিক</strong> ও <strong className="text-amber-300">ওয়ান-টাইম লাইফটাইম লাইসেন্স</strong> বেছে নিন।</>
+              ) : (
+                <>Toggle <strong className="text-slate-200">+ Add ABX ERP &amp; Biometric Attendance</strong> on any plan or switch between <strong className="text-slate-200">Monthly</strong>, <strong className="text-slate-200">Annual</strong>, and <strong className="text-amber-300">One-Time Lifetime License</strong> buyout.</>
+              )}
             </p>
           </div>
 
@@ -1618,16 +1608,16 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
           >
             {(
               [
-                { key: 'Monthly', label: 'Monthly' },
-                { key: 'Annual', label: 'Annual (Save 17%)' },
-                { key: 'Lifetime', label: 'One-Time Lifetime License' },
+                { key: 'Monthly', label: locale === 'bn' ? 'মাসিক' : 'Monthly' },
+                { key: 'Annual', label: locale === 'bn' ? 'বার্ষিক (১৭% ছাড়)' : 'Annual (Save 17%)' },
+                { key: 'Lifetime', label: locale === 'bn' ? 'ওয়ান-টাইম লাইফটাইম' : 'One-Time Lifetime License' },
               ] as const
             ).map((opt) => (
               <button
                 key={opt.key}
                 type="button"
                 onClick={() => setLicenseCadence(opt.key)}
-                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap ${
+                className={`rounded-lg px-3 py-1.5 text-xs font-semibold transition-colors whitespace-nowrap cursor-pointer ${
                   licenseCadence === opt.key
                     ? opt.key === 'Lifetime'
                       ? 'bg-amber-400 text-slate-950'
@@ -2672,23 +2662,30 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
           <div className="flex flex-col gap-3 md:flex-row md:items-end md:justify-between">
             <div className="max-w-2xl space-y-2">
               <p className="text-xs font-medium text-amber-300">
-                BDIX Live TV &amp; Smart TV Remote Experience
+                {locale === 'bn'
+                  ? 'BDIX লাইভ টিভি ও স্মার্ট টিভি রিমোট অভিজ্ঞতা'
+                  : 'BDIX Live TV & Smart TV Remote Experience'}
               </p>
               <h2 className="flex items-center gap-2.5 text-2xl font-bold tracking-tight text-white sm:text-3xl">
                 <Tv className="h-7 w-7 text-amber-400" />
-                <span>Watch Free-to-Air Live TV Streams Instant</span>
+                <span>
+                  {locale === 'bn'
+                    ? 'ফ্রি-টু-এয়ার লাইভ টিভি সরাসরি দেখুন'
+                    : 'Watch Free-to-Air Live TV Streams Instant'}
+                </span>
               </h2>
               <p className="text-sm text-slate-400">
-                Plays HLS (.m3u8) and YouTube Live feeds smoothly with category filters, channel
-                search, custom M3U playlist import, favorites, and interactive TV Remote controls.
+                {locale === 'bn'
+                  ? 'ক্যাটাগরি ফিল্টার, চ্যানেল সার্চ, কাস্টম M3U প্লেলিস্ট ইমপোর্ট, ফেভারিট এবং স্মার্ট টিভি রিমোটসহ HLS (.m3u8) ও ইউটিউব লাইভ প্লেব্যাক।'
+                  : 'Plays HLS (.m3u8) and YouTube Live feeds smoothly with category filters, channel search, custom M3U playlist import, favorites, and interactive TV Remote controls.'}
               </p>
             </div>
             <button
               type="button"
               onClick={onOpenPortalLogin}
-              className="inline-flex items-center gap-2 self-start rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-amber-300 whitespace-nowrap"
+              className="inline-flex items-center gap-2 self-start rounded-xl bg-amber-400 px-4 py-2.5 text-xs font-bold text-slate-950 transition hover:bg-amber-300 whitespace-nowrap cursor-pointer"
             >
-              <span>Unlock Full BDIX TV Portal</span>
+              <span>{locale === 'bn' ? 'পূর্ণ BDIX টিভি পোর্টাল খুলুন' : 'Unlock Full BDIX TV Portal'}</span>
               <ArrowRight className="h-3.5 w-3.5" />
             </button>
           </div>
@@ -2700,26 +2697,38 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
           </motion.div>
         </AnimatePresence>
       </section>
+      )}
 
-      {/* Section 5: Live Demo Sandbox & Automated Email Dispatch */}
+      {/* Section 5: Live Demo Sandbox & Automated Email Dispatch (Shown under ISP section to keep Home short) */}
+      {activeHubTab === 'isp' && (
       <section id="demo-sandbox" className="scroll-mt-24 mx-auto max-w-6xl px-4 py-14 sm:px-6">
         <SoftGoldSplitCard
           crestIcon={<ShieldCheck className="h-5 w-5" />}
-          eyebrow="Live Demo Sandbox · Auto-Email"
-          title="Test /head & /system Live Before You Deploy"
-          subtitle="Submit your ISP details to receive temporary 48-hour /head and /system sandbox credentials via automated email, plus immediate 1-click sandbox launch."
-          formHeaderEyebrow="Instant Sandbox Request"
-          formHeaderTitle="Generate 48-Hour ISP Demo Credentials"
+          eyebrow={locale === 'bn' ? 'লাইভ ডেমো স্যান্ডবক্স · অটো-ইমেইল' : 'Live Demo Sandbox · Auto-Email'}
+          title={locale === 'bn' ? 'ডিপ্লয়ের আগেই /head ও /system লাইভ যাচাই করুন' : 'Test /head & /system Live Before You Deploy'}
+          subtitle={
+            locale === 'bn'
+              ? 'আপনার ISP তথ্য জমা দিয়ে অটোমেটেড ইমেইলে ৪৮-ঘণ্টার /head ও /system স্যান্ডবক্স ক্রেডেনশিয়াল এবং ১-ক্লিক লঞ্চ নিন।'
+              : 'Submit your ISP details to receive temporary 48-hour /head and /system sandbox credentials via automated email, plus immediate 1-click sandbox launch.'
+          }
+          formHeaderEyebrow={locale === 'bn' ? 'তাৎক্ষণিক স্যান্ডবক্স রিকোয়েস্ট' : 'Instant Sandbox Request'}
+          formHeaderTitle={locale === 'bn' ? '৪৮-ঘণ্টার ISP ডেমো ক্রেডেনশিয়াল তৈরি করুন' : 'Generate 48-Hour ISP Demo Credentials'}
           highlights={[
             {
               icon: <Server className="h-3.5 w-3.5" />,
-              title: 'Live RADIUS Sandbox, FTTx GIS, CCTV & Media Server',
-              description: 'Test FreeRADIUS UDP 1812, MikroTik/OLT, MAC & Corporate Hub, ABX ERP, CCTV archive, BDIX Movie Server & CPE Inventory.',
+              title: locale === 'bn' ? 'লাইভ RADIUS স্যান্ডবক্স, FTTx GIS, CCTV ও মিডিয়া সার্ভার' : 'Live RADIUS Sandbox, FTTx GIS, CCTV & Media Server',
+              description:
+                locale === 'bn'
+                  ? 'FreeRADIUS UDP 1812, MikroTik/OLT, MAC ও কর্পোরেট হাব, ABX ERP, CCTV আর্কাইভ ও BDIX মুভি সার্ভার টেস্ট করুন।'
+                  : 'Test FreeRADIUS UDP 1812, MikroTik/OLT, MAC & Corporate Hub, ABX ERP, CCTV archive, BDIX Movie Server & CPE Inventory.',
             },
             {
               icon: <Lock className="h-3.5 w-3.5" />,
-              title: 'Isolated 48-Hour Sandbox + 1-Click License Order',
-              description: 'Instant /head & /system launch—ready to buy? Submit your bKash/Nagad/Bank TrxID directly inside the demo.',
+              title: locale === 'bn' ? 'আলাদা ৪৮-ঘণ্টার স্যান্ডবক্স ও ১-ক্লিক অর্ডার' : 'Isolated 48-Hour Sandbox + 1-Click License Order',
+              description:
+                locale === 'bn'
+                  ? 'তাৎক্ষণিক /head ও /system লঞ্চ—কিনতে প্রস্তুত হলে ডেমো থেকেই বিকাশ/নগদ/ব্যাংক TrxID জমা দিন।'
+                  : 'Instant /head & /system launch—ready to buy? Submit your bKash/Nagad/Bank TrxID directly inside the demo.',
             },
           ]}
           asideFooter={
@@ -2738,6 +2747,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
           {renderDemoFormContent(false)}
         </SoftGoldSplitCard>
       </section>
+      )}
 
       {/* Signature Obsidian Black & Gold Architectural Multi-Column Footer */}
       <footer className="theme-black-surface border-t border-[#c99b2e]/35 bg-[#0e0c09] py-12">
@@ -2749,18 +2759,20 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                 {vendorCompany}
               </div>
               <p className="text-xs leading-relaxed text-[#cfc6b2] max-w-sm">
-                Unified carrier ISP OSS/BSS, BTRC-ready IIG gateway engineering, 64-district FTTx fiber GIS mapping, and multi-tenant enterprise ERP built for regional and multinational operators.
+                {locale === 'bn'
+                  ? 'আঞ্চলিক ও মাল্টিন্যাশনাল অপারেটরদের জন্য ক্যারিয়ার ISP OSS/BSS, BTRC-সম্মত IIG গেটওয়ে, ৬৪-জেলা FTTx ফাইবার GIS ম্যাপ ও মাল্টি-টেন্যান্ট ERP প্ল্যাটফর্ম।'
+                  : 'Unified carrier ISP OSS/BSS, BTRC-ready IIG gateway engineering, 64-district FTTx fiber GIS mapping, and multi-tenant enterprise ERP built for regional and multinational operators.'}
               </p>
               <div className="pt-1 space-y-1 font-mono text-xs text-[#e5dcc6]">
-                <div>Hotline: {supportHotline}</div>
-                <div>Email: {supportEmail}</div>
+                <div>{locale === 'bn' ? 'হটলাইন' : 'Hotline'}: {supportHotline}</div>
+                <div>{locale === 'bn' ? 'ইমেইল' : 'Email'}: {supportEmail}</div>
               </div>
             </div>
 
             {/* Column 2: Dedicated Portals */}
             <div className="lg:col-span-3 space-y-3">
               <div className="text-xs font-bold uppercase tracking-wider text-[#f5d061]">
-                Dedicated Portals
+                {locale === 'bn' ? 'ডেডিকেটেড পোর্টালসমূহ' : 'Dedicated Portals'}
               </div>
               <ul className="space-y-2 text-xs text-[#cfc6b2]">
                 <li>
@@ -2769,7 +2781,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                     onClick={onOpenPortalLogin}
                     className="hover:text-white transition-colors cursor-pointer"
                   >
-                    Tenant Portal Sign In (/login)
+                    {locale === 'bn' ? 'টেন্যান্ট পোর্টাল সাইন ইন (/login)' : 'Tenant Portal Sign In (/login)'}
                   </button>
                 </li>
                 {onOpenCorporateClient && (
@@ -2779,7 +2791,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                       onClick={onOpenCorporateClient}
                       className="hover:text-[#f5d061] transition-colors cursor-pointer"
                     >
-                      Corporate B2B Portal (/corporate-client)
+                      {locale === 'bn' ? 'কর্পোরেট B2B পোর্টাল (/corporate-client)' : 'Corporate B2B Portal (/corporate-client)'}
                     </button>
                   </li>
                 )}
@@ -2790,7 +2802,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                       onClick={onOpenIigPortal}
                       className="hover:text-[#f5d061] transition-colors cursor-pointer"
                     >
-                      Multinational IIG Portal (/iig-portal)
+                      {locale === 'bn' ? 'মাল্টিন্যাশনাল IIG পোর্টাল (/iig-portal)' : 'Multinational IIG Portal (/iig-portal)'}
                     </button>
                   </li>
                 )}
@@ -2801,7 +2813,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                       onClick={onOpenStaffErp}
                       className="hover:text-[#f5d061] transition-colors cursor-pointer"
                     >
-                      Internal Staff ERP (/staff-erp)
+                      {locale === 'bn' ? 'ইন্টারনাল স্টাফ ERP (/staff-erp)' : 'Internal Staff ERP (/staff-erp)'}
                     </button>
                   </li>
                 )}
@@ -2812,7 +2824,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                       onClick={onOpenMasterOwner}
                       className="hover:text-[#f5d061] transition-colors cursor-pointer"
                     >
-                      Vendor Console (/master-owner)
+                      {locale === 'bn' ? 'ভেন্ডর কনসোল (/master-owner)' : 'Vendor Console (/master-owner)'}
                     </button>
                   </li>
                 )}
@@ -2822,43 +2834,16 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
             {/* Column 3: Showcase Sections */}
             <div className="lg:col-span-2 space-y-3">
               <div className="text-xs font-bold uppercase tracking-wider text-[#f5d061]">
-                Architecture
+                {locale === 'bn' ? 'সেকশনসমূহ' : 'Sections'}
               </div>
               <ul className="space-y-2 text-xs text-[#cfc6b2]">
                 <li>
                   <button
                     type="button"
-                    onClick={() => openHubTab('overview', 'workspace-preview')}
+                    onClick={() => openHubTab('packages')}
                     className="hover:text-white transition-colors cursor-pointer"
                   >
-                    5 Role Workspaces
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => openHubTab('modules', 'service-directory')}
-                    className="hover:text-white transition-colors cursor-pointer"
-                  >
-                    12 Service Modules
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => openHubTab('pricing', 'modular-services')}
-                    className="hover:text-white transition-colors cursor-pointer"
-                  >
-                    Plans &amp; Super Bundles
-                  </button>
-                </li>
-                <li>
-                  <button
-                    type="button"
-                    onClick={() => openHubTab('iig', 'iig-gateway')}
-                    className="hover:text-white transition-colors cursor-pointer"
-                  >
-                    IIG &amp; Looking Glass
+                    {locale === 'bn' ? 'প্যাকেজ ও স্টোর' : 'Packages & Store'}
                   </button>
                 </li>
                 <li>
@@ -2867,7 +2852,52 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                     onClick={() => openHubTab('coverage')}
                     className="hover:text-white transition-colors cursor-pointer"
                   >
-                    64-District Coverage
+                    {locale === 'bn' ? 'কাভারেজ ম্যাপ' : 'Coverage Map'}
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openHubTab('fttx')}
+                    className="hover:text-white transition-colors cursor-pointer"
+                  >
+                    {locale === 'bn' ? 'FTTX ও OLT' : 'FTTX & OLT'}
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openHubTab('livetv')}
+                    className="hover:text-white transition-colors cursor-pointer"
+                  >
+                    {locale === 'bn' ? 'লাইভ টিভি (BDIX)' : 'Live TV (BDIX)'}
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openHubTab('iptsp')}
+                    className="hover:text-white transition-colors cursor-pointer"
+                  >
+                    {locale === 'bn' ? 'IPTSP ও SIP' : 'IPTSP & SIP'}
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openHubTab('iig')}
+                    className="hover:text-white transition-colors cursor-pointer"
+                  >
+                    {locale === 'bn' ? 'IIG ও BGP' : 'IIG & BGP'}
+                  </button>
+                </li>
+                <li>
+                  <button
+                    type="button"
+                    onClick={() => openHubTab('isp')}
+                    className="hover:text-white transition-colors cursor-pointer"
+                  >
+                    {locale === 'bn' ? 'ISP প্ল্যাটফর্ম সুইট' : 'ISP Platform Suite'}
                   </button>
                 </li>
                 <li>
@@ -2876,7 +2906,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
                     onClick={onOpenPublicStatus}
                     className="hover:text-white transition-colors cursor-pointer"
                   >
-                    Network Status (/status)
+                    {locale === 'bn' ? 'নেটওয়ার্ক স্ট্যাটাস (/status)' : 'Network Status (/status)'}
                   </button>
                 </li>
               </ul>
@@ -2885,7 +2915,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
             {/* Column 4: Locale, Appearance & App Install */}
             <div className="lg:col-span-3 space-y-3">
               <div className="text-xs font-bold uppercase tracking-wider text-[#f5d061]">
-                Display &amp; App
+                {locale === 'bn' ? 'ভাষা, থিম ও অ্যাপ' : 'Display & App'}
               </div>
               <div className="flex flex-wrap items-center gap-2.5">
                 <div className="inline-flex items-center rounded-lg border border-slate-700 bg-[#14120e] p-0.5 text-[11px] font-bold">
@@ -2918,7 +2948,8 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
 
           <div className="flex flex-col sm:flex-row items-center justify-between gap-3 border-t border-[#c99b2e]/20 pt-6 text-xs text-[#b5ab95]">
             <div>
-              © {new Date().getFullYear()} <span className="font-semibold text-[#f5d061]">{vendorCompany}</span> · Carrier OSS/BSS &amp; FTTx Automation
+              © {new Date().getFullYear()} <span className="font-semibold text-[#f5d061]">{vendorCompany}</span> ·{' '}
+              {locale === 'bn' ? 'ক্যারিয়ার OSS/BSS ও FTTx অটোমেশন' : 'Carrier OSS/BSS & FTTx Automation'}
             </div>
             <button
               type="button"
@@ -2926,7 +2957,7 @@ export const PublicSaasShowcasePage: React.FC<PublicSaasShowcasePageProps> = ({
               className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#f5d061] hover:text-white transition-colors cursor-pointer"
             >
               <ArrowUp className="h-3.5 w-3.5" />
-              <span>Back to Top</span>
+              <span>{locale === 'bn' ? 'উপরে ফিরুন' : 'Back to Top'}</span>
             </button>
           </div>
         </div>

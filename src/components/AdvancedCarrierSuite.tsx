@@ -9,6 +9,7 @@ import {
   FileDiff,
   Flame,
   Fuel,
+  Lock,
   Network,
   PhoneCall,
   Plus,
@@ -23,6 +24,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { ispApi } from '../api/client';
+import { IpsecVpnSuitePanel } from './IpsecVpnSuitePanel';
 import {
   CgnatMappingSession,
   DdosAttackIncident,
@@ -44,9 +46,9 @@ interface AdvancedCarrierSuiteProps {
   onNotify: (msg: string) => void;
 }
 
-type CarrierTab = 'ddos' | 'ipam' | 'iptv-voip' | 'energy' | 'drift';
+type CarrierTab = 'ddos' | 'ipam' | 'iptv-voip' | 'energy' | 'drift' | 'ipsec-vpn';
 
-const TAB_FLAG_MAP: Record<CarrierTab, FeatureFlagKey> = {
+const TAB_FLAG_MAP: Partial<Record<CarrierTab, FeatureFlagKey>> = {
   ddos: 'ddosBgpShieldEnabled',
   ipam: 'ipamCgnatManagerEnabled',
   'iptv-voip': 'iptvVoipMonitorEnabled',
@@ -302,17 +304,18 @@ export const AdvancedCarrierSuite: React.FC<AdvancedCarrierSuiteProps> = ({
     id: CarrierTab;
     label: string;
     icon: React.ComponentType<{ className?: string }>;
-    flagKey: FeatureFlagKey;
+    flagKey?: FeatureFlagKey;
   }> = [
     { id: 'ddos', label: 'DDoS & BGP RTBH Shield', icon: ShieldAlert, flagKey: 'ddosBgpShieldEnabled' },
     { id: 'ipam', label: 'IPv4/IPv6 IPAM & CGNAT', icon: Network, flagKey: 'ipamCgnatManagerEnabled' },
     { id: 'iptv-voip', label: 'IPTV Multicast & VoIP SIP', icon: Tv, flagKey: 'iptvVoipMonitorEnabled' },
     { id: 'energy', label: 'POP Solar / DG Fuel', icon: BatteryCharging, flagKey: 'popEnergyFuelEnabled' },
     { id: 'drift', label: 'MikroTik Config Drift', icon: FileDiff, flagKey: 'configDriftAuditorEnabled' },
+    { id: 'ipsec-vpn', label: 'IPsec Site-to-Site VPN', icon: Lock },
   ];
 
   const activeFlagKey = TAB_FLAG_MAP[activeTab];
-  const isCurrentEnabled = flags ? flags[activeFlagKey] : true;
+  const isCurrentEnabled = activeFlagKey && flags ? flags[activeFlagKey] : true;
 
   const activeAttacksCount = ddosIncidents.filter((d) => d.status === 'Active Attack').length;
   const lowFuelPopsCount = popEnergyUnits.filter(
@@ -362,7 +365,7 @@ export const AdvancedCarrierSuite: React.FC<AdvancedCarrierSuiteProps> = ({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {canManageFlags && flags && (
+          {canManageFlags && flags && activeFlagKey && (
             <button
               type="button"
               disabled={togglingKey === activeFlagKey}
@@ -454,7 +457,7 @@ export const AdvancedCarrierSuite: React.FC<AdvancedCarrierSuiteProps> = ({
         {tabs.map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
-          const enabled = flags ? flags[tab.flagKey] : true;
+          const enabled = tab.flagKey && flags ? flags[tab.flagKey] : true;
           return (
             <button
               key={tab.id}
@@ -1278,6 +1281,10 @@ export const AdvancedCarrierSuite: React.FC<AdvancedCarrierSuiteProps> = ({
             </div>
           </div>
         ))}
+
+      {activeTab === 'ipsec-vpn' && (
+        <IpsecVpnSuitePanel popStations={popStations} onNotify={onNotify} />
+      )}
     </div>
   );
 };

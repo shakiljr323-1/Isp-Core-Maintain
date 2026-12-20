@@ -216,6 +216,11 @@ import {
   WhatsappDispatchLog,
   WhatsappQrSession,
 } from '../types';
+import {
+  decodeDemoToken,
+  handleStaticDemoRequest,
+  isStaticDemoResponseFailure,
+} from './staticDemoFallback';
 
 export interface AuthSession {
   token: string;
@@ -467,12 +472,30 @@ async function apiFetch<T>(
     }
   }
 
+  const isDemoApiPath =
+    !path.startsWith('http') && path.startsWith('/api/');
+
+  // If the user is already authenticated inside a local static demo session,
+  // fulfill subsequent /api/* calls straight from localStorage without 401/405 noise.
+  if (isDemoApiPath && token && decodeDemoToken(token)) {
+    return handleStaticDemoRequest<T>(path, options, token);
+  }
+
   let res: Response;
   try {
     res = await fetch(url, { ...options, headers, signal: controller.signal });
   } catch (err) {
     if (timedOut) {
+      if (isDemoApiPath) {
+        return handleStaticDemoRequest<T>(path, options, token);
+      }
       throw new Error(`Request timeout (${path})`);
+    }
+    if (callerSignal?.aborted) {
+      throw err;
+    }
+    if (isDemoApiPath) {
+      return handleStaticDemoRequest<T>(path, options, token);
     }
     throw err;
   } finally {
@@ -484,11 +507,21 @@ async function apiFetch<T>(
     }
   }
   const text = await res.text();
+
+  // Cloudflare static hosting (workers.dev / pages.dev) without a backend returns
+  // 404 / 405 or SPA index.html (text/html) for /api/* calls — switch transparently to Demo Mode.
+  if (isDemoApiPath && isStaticDemoResponseFailure(res, text)) {
+    return handleStaticDemoRequest<T>(path, options, token);
+  }
+
   let parsed: unknown = {};
   if (text) {
     try {
       parsed = JSON.parse(text);
     } catch {
+      if (isDemoApiPath) {
+        return handleStaticDemoRequest<T>(path, options, token);
+      }
       parsed = { error: text };
     }
   }
@@ -581,8 +614,12 @@ async function instantPublicFetch<T>(path: string, ttlMs = 45000): Promise<T> {
     }
 
     if (cached) {
+      const isBadErrorPayload =
+        typeof cached.data === 'object' &&
+        cached.data !== null &&
+        'error' in (cached.data as Record<string, unknown>);
       const age = now - cached.storedAt;
-      if (age >= ttlMs && age < 15 * 60_000 && !inflightRevalidations.has(path)) {
+      if (!isBadErrorPayload && age >= ttlMs && age < 15 * 60_000 && !inflightRevalidations.has(path)) {
         const refreshPromise = apiFetch<T>(path)
           .then((fresh) => {
             const stamp = { data: fresh, storedAt: Date.now() };
@@ -596,7 +633,7 @@ async function instantPublicFetch<T>(path: string, ttlMs = 45000): Promise<T> {
           });
         inflightRevalidations.set(path, refreshPromise);
       }
-      if (age < 15 * 60_000) {
+      if (!isBadErrorPayload && age < 15 * 60_000) {
         return cached.data as T;
       }
     }
@@ -1092,6 +1129,13 @@ export const ispApi = {
 
   updatePop: (token: string, id: string, payload: Partial<PopStation>) =>
     apiFetch<PopStation>(`/api/ops/pops/${id}`, { method: 'PUT', body: JSON.stringify(payload) }, token),
+
+  mergePop: (token: string, sourcePopId: string, targetPopId: string) =>
+    apiFetch<{ target: PopStation; movedRouters: number; movedOlts: number; message: string }>(
+      '/api/ops/pops/merge',
+      { method: 'POST', body: JSON.stringify({ sourcePopId, targetPopId }) },
+      token
+    ),
 
   updateBillingCycle: (token: string, payload: Partial<BillingCycleConfig>) =>
     apiFetch<BillingCycleConfig>('/api/ops/billing-cycle', { method: 'PUT', body: JSON.stringify(payload) }, token),
@@ -2303,6 +2347,43 @@ export const ispApi = {
   ) =>
     apiFetch<{ olt: OltDevice; message: string }>(
       '/api/multi-pop/olts',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  snmpDiscover: (
+    token: string | null,
+    payload: {
+      cidr: string;
+      snmpVersion: 'v2c' | 'v3';
+      community?: string;
+      defaultPopId?: string;
+    }
+  ) =>
+    apiFetch<{
+      cidr: string;
+      snmpVersion: 'v2c' | 'v3';
+      mode: 'live-api' | 'demo-local';
+      scannedAt: string;
+      devices: Array<{
+        id: string;
+        ip: string;
+        kind: 'router' | 'olt';
+        vendor: 'MikroTik' | 'VSOL' | 'BDCOM' | 'C-Data' | 'Huawei';
+        model: string;
+        ponType?: OltDevice['ponType'];
+        totalPonPorts?: number;
+        sysName: string;
+        sysDescr: string;
+        uptime: string;
+        latencyMs: number;
+        snmpVersion: 'v2c' | 'v3';
+        suggestedPopId: string;
+        suggestedPopName: string;
+      }>;
+      message?: string;
+    }>(
+      '/api/network/snmp-discover',
       { method: 'POST', body: JSON.stringify(payload) },
       token
     ),

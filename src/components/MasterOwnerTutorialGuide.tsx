@@ -17,6 +17,7 @@ import {
   FileText,
   GitCompare,
   Globe,
+  Headphones,
   HelpCircle,
   KeyRound,
   Layers,
@@ -28,12 +29,14 @@ import {
   Router,
   Search,
   Server,
+  Shield,
   ShieldCheck,
   Sliders,
   Sparkles,
   Store,
   Terminal,
   TrendingUp,
+  Users,
   Wrench,
 } from 'lucide-react';
 import { downloadCompleteSetupGuidePdf } from '../utils/deploymentGuidePdf';
@@ -41,6 +44,10 @@ import { PrintableSetupGuideModal } from './PrintableSetupGuideModal';
 
 export type TutorialTargetTab =
   | 'tenants'
+  | 'team-access'
+  | 'accounts-desk'
+  | 'installer-desk'
+  | 'helpdesk-desk'
   | 'demo-leads'
   | 'single-resellers'
   | 'sales-hub'
@@ -51,6 +58,9 @@ export type TutorialTargetTab =
   | 'whitelabel'
   | 'presentation'
   | 'growth-control'
+  | 'iig-control'
+  | 'edge-shield'
+  | 'security-governance'
   | 'secrets-vault';
 
 interface MasterOwnerTutorialGuideProps {
@@ -470,6 +480,242 @@ const TAB_GUIDES: TabGuideItem[] = [
       'Enter POP capex and expected subscriber count to forecast break-even timeline.',
     ],
   },
+  {
+    id: 'team-access',
+    category: 'licensing-security',
+    icon: Users,
+    tabLabel: 'Team Access & Credentials',
+    titleBn: 'ভেন্ডর টিম রোল, পাসওয়ার্ড ও অ্যাক্টিভিটি লগ',
+    titleEn: 'Vendor Team Accounts, Roles & Audit Log',
+    summaryBn:
+      'আপনার নিজস্ব সফটওয়্যার কোম্পানির Accounts, Marketing, Installer এবং Helpdesk টিমের জন্য আলাদা আলাদা লগইন আইডি ও পাসওয়ার্ড তৈরি, এডিট ও রিমুভ করার কন্ট্রোল রুম। প্রতিটি রোল শুধু তার অনুমোদিত ট্যাবই দেখতে পাবে।',
+    summaryEn:
+      'Create, update, and revoke role-scoped logins for your Accounts, Marketing, Installer, and Helpdesk staff. Each role only sees the Master Owner tabs authorized for its job.',
+    whenToUseBn: 'নতুন টিম মেম্বার নিয়োগ করলে, পাসওয়ার্ড রিসেট করতে হলে বা কে কোন কাজ করেছে তা অডিট করতে হলে।',
+    whenToUseEn: 'When onboarding internal staff, rotating passwords, or auditing vendor team activity.',
+    capabilitiesBn: [
+      'Accounts, Marketing, Installer ও Helpdesk — ৪টি আলাদা টিম রোলের জন্য ইউজার তৈরি',
+      'পাসওয়ার্ড পরিবর্তন, অ্যাকাউন্ট সাসপেন্ড বা ডিলিট করার ফুল সুপার-ওনার কন্ট্রোল',
+      'Vendor Team Audit & Activity Log থেকে প্রতিটি কাজের সময় ও বিবরণ ট্র্যাকিং',
+    ],
+    capabilitiesEn: [
+      'Create role-scoped accounts for Accounts, Marketing, Installer, and Helpdesk teams',
+      'Rotate passwords, suspend, or remove staff credentials immediately',
+      'Inspect every staff action inside the Vendor Team Audit & Activity Log',
+    ],
+    stepsBn: [
+      'Team Access & Credentials ট্যাবে গিয়ে Create New Staff Account ফর্মে নাম, ইমেইল/ইউজারনেম, পাসওয়ার্ড ও রোল নির্বাচন করুন।',
+      'অ্যাকাউন্ট তৈরি হলে সংশ্লিষ্ট টিম মেম্বারকে /master-owner লিংক ও তার নিজস্ব ক্রেডেনশিয়াল দিন।',
+      'মাঝে মাঝে Audit & Activity Log চেক করে নিশ্চিত করুন কে কোন অর্ডার বা সেটিংস আপডেট করেছে।',
+    ],
+    stepsEn: [
+      'Open Create New Staff Account, enter name, login credentials, password, and select the staff role.',
+      'Share the /master-owner URL and credentials privately with that team member.',
+      'Review the Vendor Team Audit & Activity Log regularly to monitor sensitive changes.',
+    ],
+  },
+  {
+    id: 'accounts-desk',
+    category: 'licensing-security',
+    icon: CreditCard,
+    tabLabel: 'Accounts & License Orders',
+    titleBn: 'SaaS লাইসেন্স অর্ডার ভেরিফিকেশন ও ইনভয়েস ডেস্ক',
+    titleEn: 'Accounts Verification & Subscription Invoices Desk',
+    summaryBn:
+      'ওয়েবসাইট বা ডেমো পোর্টাল থেকে আসা নতুন ISP SaaS লাইসেন্স অর্ডার (bKash/Nagad/Bank TrxID) যাচাই, পেমেন্ট অ্যাপ্রুভাল এবং মাসিক সাবস্ক্রিপশন ইনভয়েস পরিচালনার জন্য Accounts টিমের ডেডিকেটেড ওয়ার্কস্পেস।',
+    summaryEn:
+      'Dedicated workspace for the Accounts team to verify incoming SaaS license payments (bKash/Nagad/Bank TrxID), approve subscription orders, and manage tenant invoices.',
+    whenToUseBn: 'নতুন ক্লায়েন্ট পেমেন্ট করে TrxID সাবমিট করলে বা মাসিক রিনিউয়াল পেমেন্ট মিলিয়ে নিতে।',
+    whenToUseEn: 'Whenever a new ISP submits a license payment TrxID or renews a monthly/annual plan.',
+    capabilitiesBn: [
+      'পেন্ডিং লাইসেন্স অর্ডার তালিকা দেখে TrxID ও টাকার পরিমাণ যাচাই',
+      'অনুমোদন দেওয়ার পর স্বয়ংক্রিয়ভাবে ইনভয়েস ও টেন্যান্ট সাবস্ক্রিপশন অ্যাক্টিভেশন ফ্লো',
+      'Tenant SaaS Subscription Invoices তালিকায় বকেয়া ও পরিশোধিত অবস্থা ট্র্যাকিং',
+    ],
+    capabilitiesEn: [
+      'Review pending license orders with submitted gateway references and payment amounts',
+      'Verify payments before approving subscription activation and invoice records',
+      'Track paid vs pending Tenant SaaS Subscription Invoices in one ledger',
+    ],
+    stepsBn: [
+      'পেন্ডিং অর্ডারের TrxID আপনার bKash/Nagad/ব্যাংক স্টেটমেন্টে মিলিয়ে নিন।',
+      'মিল থাকলে Approve/Verify করে ইনভয়েস স্ট্যাটাস আপডেট করুন এবং Installer টিমকে সেটআপ শুরু করতে বলুন।',
+    ],
+    stepsEn: [
+      'Match each pending order TrxID and amount against your bKash/Nagad/bank statement.',
+      'Verify and approve the invoice, then notify the Installer team to begin onboarding.',
+    ],
+  },
+  {
+    id: 'installer-desk',
+    category: 'network-ops',
+    icon: Wrench,
+    tabLabel: 'Installer Onboarding',
+    titleBn: 'নতুন ISP ইন্সটলেশন জব ও অনবোর্ডিং কিউ',
+    titleEn: 'Installer Onboarding & Go-Live Commission Queue',
+    summaryBn:
+      'পেমেন্ট ভেরিফাই হওয়া প্রতিটি নতুন ISP ক্লায়েন্টের MikroTik, OLT, কাস্টম ডোমেইন, লোগো ও ডেটা মাইগ্রেশন কাজ ধাপে ধাপে ট্র্যাক করার জন্য Installer টিমের ডেডিকেটেড কিউ।',
+    summaryEn:
+      'Dedicated onboarding queue for the Installer team to track each new ISP tenant deployment—from custom domain and branding setup to MikroTik/OLT commissioning and go-live.',
+    whenToUseBn: 'নতুন ISP ক্লায়েন্টের সার্ভার/রাউটার সেটআপ শুরু করতে ও স্ট্যাটাস আপডেট রাখতে।',
+    whenToUseEn: 'When provisioning a newly sold ISP tenant and tracking technical commissioning.',
+    capabilitiesBn: [
+      'New ISP Installation Job তৈরি করে টেকনিশিয়ান ও কাজের অগ্রগতি সেট করা',
+      'Active ISP Onboarding Queue-তে কোন ক্লায়েন্ট কোন ধাপে আছে তা লাইভ দেখা',
+      'Migration ও White-Label ট্যাবের সাথে সমন্বয় করে ৭২ ঘণ্টার মধ্যে গো-লাইভ নিশ্চিত করা',
+    ],
+    capabilitiesEn: [
+      'Create installation jobs with assigned engineer, notes, and target go-live steps',
+      'Monitor active onboarding queue progress across all pending ISP tenants',
+      'Coordinate Express Migration and White-Label setup for rapid go-live',
+    ],
+    stepsBn: [
+      'Accounts ডেস্ক থেকে কনফার্মেশন পাওয়ার পর New ISP Installation Job তৈরি করুন।',
+      'কাস্টম ডোমেইন, লোগো, MikroTik ও OLT টেস্ট শেষ হলে জবের স্ট্যাটাস Completed করুন।',
+    ],
+    stepsEn: [
+      'Create a new installation job once payment is verified by Accounts.',
+      'Verify domain, branding, MikroTik, and OLT checks, then mark the job completed.',
+    ],
+  },
+  {
+    id: 'helpdesk-desk',
+    category: 'clients-sales',
+    icon: Headphones,
+    tabLabel: 'Vendor Helpdesk',
+    titleBn: 'B2B ISP অপারেটর সাপোর্ট টিকেট কিউ',
+    titleEn: 'Vendor B2B ISP Helpdesk Ticket Queue',
+    summaryBn:
+      'আপনার কাছ থেকে সফটওয়্যার কেনা ISP মালিক বা অ্যাডমিনদের টেকনিক্যাল সমস্যা, বিলিং প্রশ্ন বা ফিচার রিকোয়েস্ট আলাদা টিকেট হিসেবে লগ ও সমাধান করার ডেডিকেটেড হেল্পডেস্ক।',
+    summaryEn:
+      'Central B2B support queue for logging, prioritizing, and resolving technical, billing, or configuration tickets raised by your ISP operator clients.',
+    whenToUseBn: 'যেকোনো টেন্যান্ট ISP সাপোর্ট চাইলে বা এসকেলেশন ট্র্যাক করতে।',
+    whenToUseEn: 'Whenever an ISP tenant requests technical assistance, bug fixes, or account help.',
+    capabilitiesBn: [
+      'Log B2B ISP Support Ticket দিয়ে প্রায়োরিটি ও সমস্যার বিবরণ সংরক্ষণ',
+      'B2B ISP Helpdesk Queue থেকে ওপেন বনাম সমাধান হওয়া টিকেট ফিল্টার করা',
+      'শুধু Helpdesk রোলের জন্য আলাদা সীমিত অ্যাক্সেস যাতে সংবেদনশীল বিলিং বা সিক্রেট সুরক্ষিত থাকে',
+    ],
+    capabilitiesEn: [
+      'Log structured B2B tickets linked to the tenant ISP with priority levels',
+      'Track open, in-progress, and resolved issues in one organized helpdesk queue',
+      'Restrict Helpdesk staff strictly to support duties without exposing secrets or billing',
+    ],
+    stepsBn: [
+      'কল বা হোয়াটসঅ্যাপে রিপোর্ট পেলে Log B2B ISP Support Ticket ফর্মে এন্ট্রি করুন।',
+      'সমাধান শেষ হলে নোট লিখে স্ট্যাটাস Resolved করুন যাতে হিস্ট্রি সংরক্ষিত থাকে।',
+    ],
+    stepsEn: [
+      'Log incoming tenant requests immediately via Log B2B ISP Support Ticket.',
+      'Record the root cause/fix note and mark the ticket resolved once verified.',
+    ],
+  },
+  {
+    id: 'iig-control',
+    category: 'network-ops',
+    icon: Globe,
+    tabLabel: 'IIG Access, Packages & Quotes',
+    titleBn: 'IIG অ্যাক্সেস পলিসি, প্যাকেজ ও কোটেশন কন্ট্রোল',
+    titleEn: 'IIG Portal Access, Package Requests & Quotes',
+    summaryBn:
+      'Multinational IIG Portal (/iig-portal) ও Head Portal-এর মধ্যকার ক্রস-পোর্টাল অ্যাক্সেস, ইনস্ট্যান্ট ডেমো ট্রায়াল ডিউরেশন, IIG প্যাকেজ রিকোয়েস্ট এবং কর্পোরেট BGP কোটেশন এক জায়গা থেকে নিয়ন্ত্রণ করুন।',
+    summaryEn:
+      'Govern cross-portal access between the Multinational IIG Portal (/iig-portal) and ISP Head Portals, instant demo trial durations, tenant IIG package grants, and BGP quotes.',
+    whenToUseBn: 'IIG পোর্টাল চালু/বন্ধ করতে, কোনো ISP-কে IIG মডিউল দিতে বা BGP কোটেশন অনুমোদন করতে।',
+    whenToUseEn: 'When enabling IIG access for tenants, configuring self-service demos, or reviewing BGP quotes.',
+    capabilitiesBn: [
+      '৩টি গ্লোবাল সুইচ: IIG -> Head Portal Access, Head -> IIG Package Requests ও Self-Service Instant Demo',
+      'Default Demo Trial Duration (১–৩০ দিন) নির্ধারণ ও Save Policy Settings',
+      'টেন্যান্ট-ভিত্তিক IIG মডিউল অনুমোদন ও আগত BGP/IIG কোটেশন ম্যানেজমেন্ট',
+    ],
+    capabilitiesEn: [
+      'Toggle 3 global switches: IIG -> Head Access, Head -> IIG Requests, and Instant Demo',
+      'Set the default demo trial duration (1–30 days) with instant policy save',
+      'Approve per-tenant IIG access grants and manage incoming carrier BGP quotes',
+    ],
+    stepsBn: [
+      'Global Platform Access Switches অংশে প্রয়োজনীয় সুইচগুলো ON/OFF করে Save Policy Settings চাপুন।',
+      'Default Demo Trial Duration (যেমন ৭ দিন) সেট করে রাখুন।',
+      'কোনো ISP IIG অ্যাড-অন চাইলে নিচের লিস্ট থেকে যাচাই করে অ্যাক্সেস অনুমোদন দিন।',
+    ],
+    stepsEn: [
+      'Toggle the three Global Platform Access Switches and click Save Policy Settings.',
+      'Configure your default demo trial duration (1–30 days).',
+      'Review tenant IIG package requests and grant access once approved.',
+    ],
+  },
+  {
+    id: 'edge-shield',
+    category: 'licensing-security',
+    icon: ShieldCheck,
+    tabLabel: 'Edge Cache & Anti-Bot WAF',
+    titleBn: 'ইন্সট্যান্ট এজ ক্যাশ ও অ্যান্টি-বট WAF শিল্ড',
+    titleEn: 'Instant Edge Cache Server & Anti-Bot WAF',
+    summaryBn:
+      'পাবলিক পেজ ও API-কে দ্রুত লোড করানোর জন্য Instant Edge Cache Server এবং ব্রুট-ফোর্স বা বট অ্যাটাক ঠেকাতে Anti-Hack & Bot Attack WAF চালু ও কনফিগার করার সিকিউরিটি কনসোল।',
+    summaryEn:
+      'Speed up public pages with the Instant Edge Cache Server and protect login/API endpoints from bots and brute-force traffic using the built-in Anti-Hack & Bot Attack WAF.',
+    whenToUseBn: 'হঠাৎ বেশি ট্রাফিক এলে, রেট-লিমিট বা বট অ্যাটাক দেখা দিলে অথবা ক্যাশ পরিষ্কার (purge) করতে।',
+    whenToUseEn: 'When tuning caching performance, purging stale responses, or hardening anti-bot WAF rules.',
+    capabilitiesBn: [
+      'Instant Edge Cache Server কনফিগারেশন ও ১-ক্লিক ক্যাশ Purge',
+      'Anti-Hack & Bot Attack WAF রুলস, রেট-লিমিটিং ও সন্দেহজনক IP ব্লকিং',
+      'সার্ভার-সাইড রেট লিমিট ও রিয়েল-টাইম ব্লকড রিকোয়েস্ট মনিটরিং',
+    ],
+    capabilitiesEn: [
+      'Configure Instant Edge Cache Server settings and purge cached entries in one click',
+      'Control Anti-Hack & Bot Attack WAF rules and automated rate-limiting protection',
+      'Monitor blocked bot bursts without exposing sensitive internals publicly',
+    ],
+    stepsBn: [
+      'Instant Edge Cache Server সেকশনে ক্যাশ চালু রেখে বড় আপডেটের পর Purge বাটন ব্যবহার করুন।',
+      'Anti-Hack & Bot Attack WAF-এ রেট-লিমিট ও প্রোটেকশন সেটিংস চালু রাখুন।',
+      'লাইভ সাইট স্লো বা বট হিট বেশি হলে এখান থেকে সাথে সাথে ব্লকিং ও ক্যাশ স্ট্যাটাস যাচাই করুন।',
+    ],
+    stepsEn: [
+      'Keep Instant Edge Cache enabled and purge cache after publishing major pricing or page changes.',
+      'Enable Anti-Hack & Bot Attack WAF rules with sensible rate-limit thresholds.',
+      'Inspect blocked request counts whenever investigating unexpected traffic spikes.',
+    ],
+  },
+  {
+    id: 'security-governance',
+    category: 'licensing-security',
+    icon: Shield,
+    tabLabel: 'Security Governance & Roles',
+    titleBn: 'সিকিউরিটি পলিসি, সেশন, API কী ও রোল স্টুডিও',
+    titleEn: 'Security Governance, API Keys & Cross-Panel Role Studio',
+    summaryBn:
+      'পুরো প্ল্যাটফর্মের সিকিউরিটি পলিসি, অ্যাক্টিভ সেশন ও লকআউট, স্কোপড অটোমেশন API কী এবং যেকোনো প্যানেলের (Master Owner, Head/ISP, IIG, MAC Reseller) জন্য কাস্টম রোল তৈরি ও কন্ট্রোলের কেন্দ্রীয় হাব।',
+    summaryEn:
+      'Central governance hub for platform-wide security policies, active sessions and lockouts, scoped automation API keys, and custom role creation across all panels.',
+    whenToUseBn: 'লক হয়ে যাওয়া অ্যাকাউন্ট আনলক করতে, বাইরের অটোমেশনের জন্য API Key দিতে বা নতুন কাস্টম রোল বানাতে।',
+    whenToUseEn: 'When reviewing hardening policies, unlocking sessions, issuing API keys, or creating custom roles.',
+    capabilitiesBn: [
+      'Security Score & Policies — অটোমেটেড হার্ডেনিং চেকলিস্ট ও গ্লোবাল সিকিউরিটি পলিসি',
+      'Live Sessions & Lockouts — চালু লগইন সেশন দেখা, ফোর্স-লগআউট ও লকআউট ক্লিয়ার করা',
+      'Scoped API Keys — সীমিত অনুমতির অটোমেশন কী তৈরি ও বাতিল (Revoke) করা',
+      'All-Panel Role Studio — Master Owner, Head/ISP, Multinational IIG ও MAC Reseller প্যানেলের কাস্টম রোল তৈরি',
+    ],
+    capabilitiesEn: [
+      'Security Score & Policies — automated hardening checklist and platform-wide policy toggles',
+      'Live Sessions & Lockouts — inspect active sessions, revoke access, or clear lockouts',
+      'Scoped API Keys — issue and revoke least-privilege keys for external automations',
+      'All-Panel Role Studio — build custom roles for Master Owner, Head/ISP, IIG, and MAC Reseller',
+    ],
+    stepsBn: [
+      'Security Score & Policies ট্যাবে গিয়ে Automated Security Hardening Checklist-এর সব অপশন সেট করুন।',
+      'কেউ ভুল পাসওয়ার্ড দিয়ে লক হয়ে গেলে Live Sessions & Lockouts ট্যাব থেকে আনলক করুন।',
+      'থার্ড-পার্টি ইন্টিগ্রেশন লাগলে Scoped API Keys থেকে সীমিত পারমিশনের কী ইস্যু করুন।',
+      'নতুন কাস্টম ডিপার্টমেন্ট রোল লাগলে All-Panel Role Studio থেকে প্যানেল বেছে রোল তৈরি করুন।',
+    ],
+    stepsEn: [
+      'Open Security Score & Policies to review and save platform hardening defaults.',
+      'Use Live Sessions & Lockouts to clear failed-attempt lockouts or kick suspicious sessions.',
+      'Issue least-privilege Scoped API Keys for external scripts and revoke unused ones promptly.',
+      'Use All-Panel Role Studio to create custom roles tailored to any panel.',
+    ],
+  },
 ];
 
 const SELLABLE_PRODUCTS = [
@@ -705,59 +951,75 @@ const PRO_COMMISSIONING_PHASES = [
 const PORTAL_ARCHITECTURE = [
   {
     route: '/',
-    name: 'Public SaaS Website',
+    name: 'Public SaaS Website (6-Tab Hub)',
     whoBn: 'ভিজিটর ও নতুন ISP কাস্টমার',
     whoEn: 'Visitors & Prospective ISPs',
-    workBn: 'প্রাইসিং প্ল্যান (+ Add ABX Option), ২টি Super Bundle, সিঙ্গেল মডিউল অর্ডার এবং অটো-ইমেইল ডেমো রিকোয়েস্ট ফর্ম।',
-    workEn: 'Public pricing cards (+ Add ABX Option), 2 Super Bundles, single-module orders, and automated Demo Request form.',
+    workBn: 'সংক্ষিপ্ত Hero ও ৬টি ট্যাব হাব (Overview, Modules, Plans & Store, Coverage, IIG & BGP, Live TV) — সাথে অটো-ইমেইল ডেমো রিকোয়েস্ট।',
+    workEn: 'Compact Hero plus 6-tab Platform Hub (Overview, Modules, Plans & Store, Coverage, IIG & BGP, Live TV) and automated Demo Request form.',
   },
   {
-    route: '/Master-Owner',
-    name: 'Master Owner Control Plane',
-    whoBn: 'সফটওয়্যার মালিক (আপনি)',
-    whoEn: 'Software Owner (You)',
-    workBn: 'সব ISP টেন্যান্ট, মডিউল লাইসেন্সিং, অ্যান্টি-পাইরেসি কী, ৭-দিনের ডেমো, সেলস CRM এবং গ্লোবাল API Secret Vault কন্ট্রোল।',
-    workEn: 'Full multi-tenant governance, module licensing, anti-piracy keys, 7-day demos, Sales CRM, and Global API Secret Vault.',
+    route: '/master-owner',
+    name: 'Master Owner Control Plane (19 Tabs)',
+    whoBn: 'সফটওয়্যার মালিক ও ভেন্ডর টিম',
+    whoEn: 'Software Owner & Vendor Team',
+    workBn: 'টেন্যান্ট, টিম রোল (Accounts/Marketing/Installer/Helpdesk), IIG কন্ট্রোল, Edge Cache/WAF, Security Governance, লাইসেন্স কী ও API ভল্ট।',
+    workEn: 'Tenants, team roles, IIG control, Edge Cache/WAF, Security Governance, license keys, sales CRM, and Global API Secret Vault.',
   },
   {
     route: '/head & /system',
     name: 'Head of Operations & System Admin',
     whoBn: 'ISP মালিক / সিস্টেম অ্যাডমিন',
     whoEn: 'ISP MD / System Administrator',
-    workBn: 'POP & Zone Summary Matrix, Subscriber Directory (Excel/DOCX/PDF এক্সপোর্ট), Core BNG & Zone Mapping, MikroTik/OLT, বিলিং, Finance ERP, Office CCTV ও Tenant Secrets Vault।',
-    workEn: 'POP & Zone Matrix, Subscriber Directory (with Excel/DOCX/PDF export), Core BNG & Zone Mapping, Billing, Finance ERP, CCTV Archive, and Tenant Secrets Vault.',
+    workBn: 'রোল-ভিত্তিক Approval Chain, Role Features Studio (/head → User Management), POP Fiber Map ও Daily Movement Track, বিলিং, Finance ERP ও CCTV।',
+    workEn: 'Enforced approval chains, dynamic Role Features Studio (/head → User Management), POP Fiber Map & daily movement tracks, billing, ERP, and CCTV.',
+  },
+  {
+    route: '/iig-portal',
+    name: 'Multinational IIG Portal (3D Glass White)',
+    whoBn: 'IIG ক্যারিয়ার ও BGP ক্লায়েন্ট',
+    whoEn: 'IIG Carriers & BGP Clients',
+    workBn: '3D গ্লাসি হোয়াইট UI, সাবসি ক্যাবল ম্যাপ, BGP/LOA ডকুমেন্ট, ক্যারিয়ার কোটেশন ও রিয়েল-টাইম লিংক ক্যাপাসিটি ড্যাশবোর্ড।',
+    workEn: '3D glassy white UI with architectural subsea map, BGP/LOA generator, carrier quotes, and live link capacity dashboard.',
+  },
+  {
+    route: '/corporate-client',
+    name: 'Corporate / B2B Client Portal (3D Glass White)',
+    whoBn: 'কর্পোরেট ও ব্যাংকিং/RMG ক্লায়েন্ট',
+    whoEn: 'Enterprise DIA & Banking Clients',
+    workBn: '3D গ্লাসি হোয়াইট সেলফ-সার্ভিস পোর্টাল, ২৪-ঘণ্টা MRTG ব্যান্ডউইথ গ্রাফ, SLA আপটাইম, বাংলা/ইংরেজি মূসক ৬.৩ ভ্যাট চালান ও L2 NOC টিকেট।',
+    workEn: '3D glassy white self-service portal with 24h MRTG graphs, SLA uptime, bilingual Mushak 6.3 VAT invoices, and L2 NOC tickets.',
   },
   {
     route: '/noc',
     name: '24/7 NOC Engineering Console',
     whoBn: 'NOC ইঞ্জিনিয়ার',
     whoEn: 'NOC Engineers',
-    workBn: '২২+ ব্র্যান্ড Multi-Brand OLT EMS (1-Click Console, Auto-Sync ONU, ONU Radar), POP Summary Matrix, Subscriber Directory, লাইভ ট্রাফিক গ্রাফ, রিয়েল IP (1:1 NAT) ও VIP Postpaid।',
-    workEn: '22+ Brand OLT EMS (1-Click Console, Auto-Sync, ONU Radar), POP Matrix, Subscriber Directory, Traffic-Split graphs (IIG/GGC/FNA/CDN/BDIX), 1:1 NAT, and VIP Postpaid.',
+    workBn: '২২+ ব্র্যান্ড Multi-Brand OLT EMS (1-Click Console, Auto-Sync ONU, ONU Radar), POP Summary Matrix, লাইভ ট্রাফিক গ্রাফ ও রিয়েল IP (1:1 NAT)।',
+    workEn: '22+ Brand OLT EMS, POP Matrix, Subscriber Directory, Traffic-Split graphs (IIG/GGC/FNA/CDN/BDIX), 1:1 NAT, and VIP Postpaid.',
   },
   {
     route: '/engr',
     name: 'Field Technician & FTTx Suite',
     whoBn: 'ফিল্ড ইঞ্জিনিয়ার / লাইনম্যান',
     whoEn: 'Field Technicians',
-    workBn: 'Optical Power Budget ও PLC/FBT Splitter ক্যালকুলেটর, OLT/ONU ডায়াগনস্টিক, পেন্ডিং ইন্সটলেশন, GPS রুট ও পিন-লকড ডিউটি চেক-আউট।',
-    workEn: 'Optical Power Budget & PLC/FBT Splitter Calculators, ONU diagnostics, pending installs, and GPS-tracked field tasks.',
+    workBn: 'ম্যানুয়াল Fiber Map ড্রয়িং (Backbone → Summit → TJ/Splitter → Client), দৈনিক GPS মুভমেন্ট ট্র্যাক, Optical Power ক্যালকুলেটর ও পেন্ডিং ইন্সটল।',
+    workEn: 'Manual fiber route drawing (Backbone to Client), daily GPS movement track, optical power calculators, and field installation tasks.',
   },
   {
     route: '/marketing & /reseller',
     name: 'Marketing CRM & MAC Reseller',
     whoBn: 'সেলস টিম ও এরিয়া রিসেলার',
     whoEn: 'Field Sales & MAC Resellers',
-    workBn: 'নতুন কানেকশন অর্ডার, কর্পোরেট কোটেশন PDF, রিসেলার ওয়ালেট রিচার্জ, ফিক্সড বিলিং ডেট (১–২৮) এবং এলাকা-ভিত্তিক গ্রাহক ব্যবস্থাপনা।',
-    workEn: 'New connection orders, corporate PDF quotations, reseller wallet top-ups, fixed billing dates (1–28), and zone subscribers.',
+    workBn: 'নতুন কানেকশন অর্ডার, কর্পোরেট কোটেশন PDF, অ্যাকাউন্টস ভেরিফায়েড রিসেলার ওয়ালেট রিচার্জ ও ফিক্সড বিলিং ডেট (১–২৮)।',
+    workEn: 'New connection orders, corporate PDF quotations, Account-verified reseller wallet top-ups, and fixed billing dates (1–28).',
   },
   {
     route: '/staff-erp & /callcenter',
-    name: 'ABX Staff ERP & SIP AI Call Center',
+    name: 'ABX Staff ERP & 3D Call Center',
     whoBn: 'HR, অ্যাকাউন্টস ও কল সেন্টার',
     whoEn: 'HR, Payroll & Call Center',
-    workBn: 'ZKTeco/Hikvision ADMS বায়োমেট্রিক হাজিরা, GPS-Off রেড অ্যালার্ট, Admin PIN Clock-out, CBAS ভাউচার অ্যাপ্রুভাল এবং বাংলা AI কল সেন্টার + WhatsApp গ্রুপ অটো-ডিসপ্যাচ।',
-    workEn: 'ZKTeco/Hikvision ADMS attendance, GPS-Off red alerts, Admin PIN lock, CBAS approvals, and Bengali SIP AI Call Center with WhatsApp group ticket dispatch.',
+    workBn: 'ZKTeco/Hikvision হাজিরা, Approval-locked ছুটি/কাজ/পে-রোল, 3D গ্লাস কল সেন্টার হেল্পডেস্ক ও বাংলা SIP AI + WhatsApp অটো-ডিসপ্যাচ।',
+    workEn: 'Biometric attendance, approval-locked leave/work-log/payroll, 3D glass call center desk, and Bengali SIP AI with WhatsApp dispatch.',
   },
   {
     route: '/client',
@@ -810,6 +1072,22 @@ const QUICK_START_STEPS = [
     bnDesc: 'Demo Leads, Sales CRM ও Migration Wizard দিয়ে নতুন ক্লায়েন্ট কনভার্ট করুন এবং /noc থেকে লাইভ নেটওয়ার্ক দেখুন।',
     enDesc: 'Convert inbound website leads, issue monthly SaaS invoices, and supervise live NOC operations.',
   },
+  {
+    id: 'step-team-security',
+    tab: 'team-access' as TutorialTargetTab,
+    bnTitle: '৬. টিম রোল (Accounts/Installer/Helpdesk) ও Security Governance সেট করুন',
+    enTitle: '6. Assign Vendor Team Roles & Security Governance Policies',
+    bnDesc: 'নিজের সুপার-ওনার পাসওয়ার্ড শেয়ার না করে Team Access থেকে প্রতিটি টিমের আলাদা আইডি দিন এবং Security Governance ও Edge Cache/WAF চালু রাখুন।',
+    enDesc: 'Create dedicated logins for Accounts, Marketing, Installer, and Helpdesk staff, then verify WAF and Security Governance policies.',
+  },
+  {
+    id: 'step-iig-setup',
+    tab: 'iig-control' as TutorialTargetTab,
+    bnTitle: '৭. IIG অ্যাক্সেস পলিসি ও ডেমো ট্রায়াল মেয়াদ কনফিগার করুন',
+    enTitle: '7. Configure IIG Access Switches & Demo Trial Duration',
+    bnDesc: 'IIG Access, Packages & Quotes ট্যাবে গিয়ে ক্রস-পোর্টাল সুইচ ও ডিফল্ট ট্রায়াল দিন (১–৩০) সেট করে Save Policy Settings চাপুন।',
+    enDesc: 'Set cross-portal IIG switches, instant demo options, and default trial duration in IIG Access, Packages & Quotes.',
+  },
 ];
 
 const FAQ_ITEMS = [
@@ -836,6 +1114,18 @@ const FAQ_ITEMS = [
     aBn: 'কখনই না! প্রথমত, ডেমো পোর্টাল বাই-ডিফল্ট Safe Sandbox মোডে কাজ করে তাই রিয়েল রাউটার ছাড়াই সব ফিচার টেস্ট করা যায়। দ্বিতীয়ত, কেউ যদি রিয়েল MikroTik টেস্ট করতে চায়, আমাদের `/system`-এর "1-Click Idempotent RouterOS v6/v7 Script" কখনোই চলমান PPPoE সেশন বা ফায়ারওয়াল ভাঙে না — এটি শুধু একটি আলাদা API গ্রুপ ও ইউজার তৈরি করে।',
     qEn: 'Can a prospect accidentally break their live MikroTik router while testing a self-service demo?',
     aEn: 'No! Demos run safely in full Sandbox mode out of the box without touching any live hardware. If a prospect opts to test their live MikroTik, our 1-Click Idempotent RouterOS v6/v7 script only adds a dedicated API user/group and locks `/ip service api`—never disconnecting active PPPoE sessions.',
+  },
+  {
+    qBn: 'Master Owner-এর Accounts, Marketing, Installer বা Helpdesk টিমকে কি সব ট্যাব দেখাতে হবে?',
+    aBn: 'না! "Team Access & Credentials" ট্যাবে গিয়ে প্রতিটি মেম্বারের জন্য আলাদা রোল নির্বাচন করলে তারা শুধু তাদের কাজের ট্যাবই দেখতে পাবে (যেমন Accounts শুধু অর্ডার ও বিলিং, Installer শুধু ইন্সটলেশন ও মাইগ্রেশন, Helpdesk শুধু সাপোর্ট টিকেট)। এতে আপনার API ভল্ট, সিকিউরিটি ও টেন্যান্ট লাইসেন্স সম্পূর্ণ নিরাপদ থাকে।',
+    qEn: 'Do Accounts, Marketing, Installer, or Helpdesk staff see every Master Owner tab?',
+    aEn: 'No. Assigning a role in "Team Access & Credentials" automatically restricts each staff login strictly to its own tabs—protecting secrets, tenant controls, and owner-only settings.',
+  },
+  {
+    qBn: 'ISP-র Head পোর্টাল থেকে নতুন ফিচার বা পারমিশন যেকোনো রোলে কীভাবে যোগ করব?',
+    aBn: '`/head` পোর্টালে লগইন করে User Management → "Role Features" ট্যাবে যান। সেখানে `admin`, `accounts`, `noc`, `engineer`, `marketing`, `callcenter`, `reseller` বা `client` — যেকোনো রোলের সাইডবার ট্যাব ও অতিরিক্ত পারমিশন তাৎক্ষণিকভাবে যোগ, হাইড বা রিসেট করতে পারবেন।',
+    qEn: 'How can an ISP Head dynamically add or hide features for any role?',
+    aEn: 'Sign in to `/head`, open User Management → "Role Features", pick any of the 8 non-Head roles, toggle sidebar tabs or extra permissions, and save—or reset to defaults anytime.',
   },
 ];
 
@@ -1077,7 +1367,7 @@ When you are ready to go live on your own domain (portal.yourisp.com), I will ha
             >
               <Layers className="h-3.5 w-3.5" />
               <span>
-                {isBn ? '৩. ১২টি অপশন গাইড, পোর্টাল ম্যাপ ও FAQ' : '3. 12-Tab Guide, Portal Map & FAQ'}
+                {isBn ? '৩. ১৯টি অপশন গাইড, নতুন ফিচার ও পোর্টাল ম্যাপ' : '3. 19-Tab Guide, New Features & Portal Map'}
               </span>
             </button>
           </div>
@@ -1562,14 +1852,14 @@ When you are ready to go live on your own domain (portal.yourisp.com), I will ha
             </div>
           </div>
 
-          {/* COMPLETE 12-TAB DIRECTORY & TUTORIAL CARDS */}
+          {/* COMPLETE 19-TAB DIRECTORY & TUTORIAL CARDS */}
           <div className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-lg font-bold text-slate-100">
                   {isBn
-                    ? 'মাস্টার ওনার প্যানেলের ১২টি অপশনের বিস্তারিত টিউটোরিয়াল'
-                    : 'Complete Guide to All 12 Master Owner Control Tabs'}
+                    ? 'মাস্টার ওনার প্যানেলের ১৯টি অপশনের বিস্তারিত টিউটোরিয়াল'
+                    : 'Complete Guide to All 19 Master Owner Control Tabs'}
                 </h3>
                 <p className="text-xs text-slate-400">
                   {isBn
@@ -1693,6 +1983,83 @@ When you are ready to go live on your own domain (portal.yourisp.com), I will ha
                   </div>
                 );
               })}
+            </div>
+          </div>
+
+          {/* NEW PLATFORM FEATURES & SETUP QUICK GUIDE */}
+          <div className="glass-noc-card rounded-2xl p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800/80 pb-3.5">
+              <div className="space-y-1">
+                <p className="text-xs font-semibold text-amber-300">
+                  {isBn ? 'সর্বশেষ আপডেট ও নতুন ফিচার সেটআপ' : 'Latest Platform Upgrades & Setup'}
+                </p>
+                <h3 className="text-base sm:text-lg font-bold text-slate-100">
+                  {isBn
+                    ? 'নতুন যেসব ফিচার যুক্ত হয়েছে ও যেভাবে ব্যবহার করবেন'
+                    : 'What Is New Across the Platform & How to Set It Up'}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => onNavigateTab('security-governance')}
+                className="glass-noc-btn inline-flex items-center gap-1.5 whitespace-nowrap rounded-lg px-3.5 py-1.5 text-xs font-semibold text-amber-300 hover:text-amber-200"
+              >
+                <Shield className="h-3.5 w-3.5" />
+                <span>{isBn ? 'Security Governance খুলুন' : 'Open Security Governance'}</span>
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {[
+                {
+                  titleBn: '১. Head Dynamic Role Features Studio',
+                  titleEn: '1. Head Dynamic Role Features Studio',
+                  descBn: '/head → User Management → Role Features ট্যাব থেকে যেকোনো ৮টি রোলের (Admin, Accounts, NOC, Engineer, Marketing, Call Center, Reseller, Client) সাইডবার ট্যাব ও অতিরিক্ত পারমিশন যেকোনো সময় যোগ, হাইড বা রিসেট করা যায়।',
+                  descEn: 'From /head → User Management → Role Features, dynamically add, hide, or reset sidebar tabs and extra permissions for any of the 8 non-Head roles.',
+                },
+                {
+                  titleBn: '২. কঠোর Approval Chain ও Anti-Bypass লক',
+                  titleEn: '2. Full Approval Chains & Anti-Bypass Locks',
+                  descBn: 'Salary Disburse, Upstream IIG/NTTN বিল, Mushak 6.3, Billing Override, Reseller Top-Up (Accounts যাচাই), Staff Wallet, Inventory Ref, Cash Out, ছুটি (System → Admin → Head), Work Log ও Field/NOC ইন্সটল লক সক্রিয় আছে।',
+                  descEn: 'Payroll, upstream bills, Mushak 6.3, billing overrides, reseller top-ups, staff wallets, inventory refs, cash outs, leave, work logs, and Field vs NOC installation stages now enforce strict role approvals.',
+                },
+                {
+                  titleBn: '৩. POP Fiber Map ও Daily Movement Track',
+                  titleEn: '3. POP Fiber Map & Daily Movement Track',
+                  descBn: 'POP সেকশনে ইঞ্জিনিয়াররা ম্যানুয়ালি Backbone → Summit → Primary Link → TJ/Splitter → Client ফাইবার ম্যাপ আঁকতে পারবেন। Head/System তা দেখতে পারবেন ও নতুন দৈনিক GPS মুভমেন্ট দেখলেও মূল ফাইবার ম্যাপ অপরিবর্তিত থাকবে।',
+                  descEn: 'Engineers manually draw fiber routes from backbone to client inside POP. Head and System view both the locked fiber layout and daily movement trails separately.',
+                },
+                {
+                  titleBn: '৪. 3D Glassy White /iig-portal ও /corporate-client',
+                  titleEn: '4. 3D Glassy White /iig-portal & /corporate-client',
+                  descBn: 'IIG ও কর্পোরেট B2B ক্লায়েন্ট পোর্টাল দুটিতে হালকা 3D গ্লাসি হোয়াইট নিওমরফিজম ডিজাইন, MRTG গ্রাফ ও বাংলা/ইংরেজি মূসক ৬.৩ প্রিন্ট যুক্ত হয়েছে। /callcenter-ও 3D গ্লাস কার্ডে আপগ্রেড করা হয়েছে।',
+                  descEn: 'Both standalone IIG and Corporate B2B portals now use the crisp 3D glassy white neumorphism design, alongside upgraded 3D glass styling across /callcenter.',
+                },
+                {
+                  titleBn: '৫. সংক্ষিপ্ত ৬-ট্যাব Home Page (/)',
+                  titleEn: '5. Short 6-Tab Home Page (/)',
+                  descBn: 'মেইন হোম পেজকে ছোট ও প্রিমিয়াম করতে নিচের সব সেকশন Overview, Modules, Plans & Store, Coverage, IIG & BGP ও Live TV — এই ৬টি ট্যাবে একত্র করা হয়েছে।',
+                  descEn: 'All below-the-fold sections on the home page are organized into 6 clean tabs: Overview, Modules, Plans & Store, Coverage, IIG & BGP, and Live TV.',
+                },
+                {
+                  titleBn: '৬. নতুন ৭টি Master Owner কন্ট্রোল ট্যাব',
+                  titleEn: '6. Seven New Master Owner Control Tabs',
+                  descBn: 'Team Access, Accounts Desk, Installer Desk, Helpdesk Desk, IIG Access & Quotes, Edge Cache/WAF এবং Security Governance — উপরের ১৯-ট্যাব গাইড থেকে প্রতিটির সেটআপ ও "Open Tab" বাটন ব্যবহার করুন।',
+                  descEn: 'Team Access, Accounts, Installer, Helpdesk, IIG Control, Edge Cache/WAF, and Security Governance are all documented above with direct Open Tab shortcuts.',
+                },
+              ].map((item) => (
+                <div
+                  key={item.titleEn}
+                  className="rounded-xl border border-slate-800/80 bg-[#060a14] p-4 space-y-1.5"
+                >
+                  <div className="text-xs font-bold text-cyan-300">
+                    {isBn ? item.titleBn : item.titleEn}
+                  </div>
+                  <p className="text-xs leading-relaxed text-slate-300">
+                    {isBn ? item.descBn : item.descEn}
+                  </p>
+                </div>
+              ))}
             </div>
           </div>
 
