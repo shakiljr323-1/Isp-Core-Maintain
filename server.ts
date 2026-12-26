@@ -12,6 +12,14 @@ import {
   putCarrierSyncedState,
 } from './server/carrierStateStore.ts';
 import {
+  computeAutoSalaryFromSummary,
+  computeMonthlyAttendanceSheet,
+  evaluateIpWhitelist,
+  normalizeIp,
+} from './server/attendanceMath.ts';
+import { registerHrmsEnterpriseRoutes } from './server/hrmsEnterpriseRoutes.ts';
+import { appendHrmsAuditLog, ensureHrmsEnterpriseState } from './server/hrmsEnterprise.ts';
+import {
   evaluateBillingSchedulerPreview,
   loadBillingSchedulerConfig,
   saveBillingSchedulerConfig,
@@ -538,6 +546,8 @@ import type {
   ApprovalChainStepConfig,
   ErpApprovalRequest,
   ErpAttendanceRecord,
+  ErpAttendanceRequest,
+  ErpAttendanceRequestType,
   ErpCashBookEntry,
   ErpDailyWorkLog,
   ErpDisbursementChannel,
@@ -545,6 +555,7 @@ import type {
   ErpInstallationTask,
   ErpLeaveRequest,
   ErpVoucherType,
+  ErpWebPunchRecord,
   ExpressMigrationState,
   MigrationDeltaLogEntry,
   MigrationRollbackEvent,
@@ -20540,6 +20551,806 @@ async function startServer() {
       record: openRec,
       message: `Checked out ${openRec.employeeName} at ${nowTime}${staffSecurityPolicy.pinLockEnabled ? ' (Admin PIN verified)' : ''}.`,
     });
+  });
+
+  // ---------------------------------------------------------------------------
+  // SMART SELFIE WEBATTENDANCE, CIDR IP GUARD, MONTHLY SHEET, POP VIEW & AUTO-PAYROLL
+  // ---------------------------------------------------------------------------
+  const DEFAULT_EMPLOYEE_ATTENDANCE_DEFAULTS: Record<
+    string,
+    { allowedIps: string[]; dutyShift: string; assignedPopId: string; monthlyBaseSalaryBdt: number }
+  > = {
+    'emp-01': {
+      allowedIps: ['202.4.103.100/30', '202.4.103.96/30', '118.179.168.101', '127.0.0.1'],
+      dutyShift: 'General Shift (09:30–18:00)',
+      assignedPopId: 'pop-mirpur-01',
+      monthlyBaseSalaryBdt: 36000,
+    },
+    'emp-02': {
+      allowedIps: ['202.4.103.96/28', '103.148.72.0/24', '127.0.0.1'],
+      dutyShift: 'NOC Core Shift (09:00–17:30)',
+      assignedPopId: 'pop-banani-01',
+      monthlyBaseSalaryBdt: 52000,
+    },
+    'emp-03': {
+      allowedIps: ['202.4.103.96/28', '127.0.0.1'],
+      dutyShift: 'Finance Shift (09:30–18:00)',
+      assignedPopId: 'pop-banani-01',
+      monthlyBaseSalaryBdt: 48000,
+    },
+    'emp-04': {
+      allowedIps: ['*'],
+      dutyShift: 'Executive Shift (09:30–18:00)',
+      assignedPopId: 'pop-gulshan-01',
+      monthlyBaseSalaryBdt: 85000,
+    },
+    'emp-05': {
+      allowedIps: ['202.4.103.100/30', '118.179.0.0/16', '127.0.0.1'],
+      dutyShift: 'Field Shift (09:30–18:00)',
+      assignedPopId: 'pop-uttara-01',
+      monthlyBaseSalaryBdt: 24000,
+    },
+  };
+
+  function getClientRequestIp(req: Request): string {
+    const xff = req.headers['x-forwarded-for'];
+    const raw = Array.isArray(xff) ? xff[0] : xff || req.socket?.remoteAddress || req.ip || '127.0.0.1';
+    return normalizeIp(String(raw));
+  }
+
+  function hasSuspiciousProxyHeader(req: Request): boolean {
+    const hdr = (name: string) => String(req.headers[name] || '').trim();
+    const via = hdr('via').toLowerCase();
+    const vpnFlag = hdr('x-vpn-detected').toLowerCase();
+    return vpnFlag === 'true' || vpnFlag === '1' || via.includes('vpn') || via.includes('tor');
+  }
+
+  function makeInitialsAvatarSvgDataUrl(initials: string, bgHex: string, subtitle: string): string {
+    const safeInit = initials.replace(/[^A-Za-z0-9]/g, '').slice(0, 3) || 'ST';
+    const safeSub = subtitle.replace(/[^A-Za-z0-9: -]/g, '').slice(0, 18);
+    const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="240" height="180" viewBox="0 0 240 180"><defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0%" stop-color="${bgHex}"/><stop offset="100%" stop-color="#0f172a"/></linearGradient></defs><rect width="240" height="180" fill="url(#g)"/><circle cx="120" cy="70" r="34" fill="rgba(255,255,255,0.16)"/><text x="120" y="79" text-anchor="middle" font-family="system-ui,sans-serif" font-size="24" font-weight="700" fill="#f8fafc">${safeInit}</text><rect x="20" y="130" width="200" height="28" rx="8" fill="rgba(2,6,23,0.6)"/><text x="120" y="148" text-anchor="middle" font-family="monospace" font-size="11" fill="#67e8f9">${safeSub}</text></svg>`;
+    return `data:image/svg+xml;utf8,${encodeURIComponent(svg)}`;
+  }
+
+  function ensureSmartAttendanceState(db: IspDatabase) {
+    ensureTenantLicensingAndErp(db);
+    const erp = db.staffErp!;
+    let dirty = false;
+
+    for (const emp of erp.employees) {
+      const defaults = DEFAULT_EMPLOYEE_ATTENDANCE_DEFAULTS[emp.id];
+      if (!emp.allowedIps) {
+        emp.allowedIps = defaults ? [...defaults.allowedIps] : ['127.0.0.1'];
+        dirty = true;
+      }
+      if (emp.allowedWebAttendance === undefined) {
+        emp.allowedWebAttendance = true;
+        dirty = true;
+      }
+      if (!emp.dutyShift) {
+        emp.dutyShift = defaults?.dutyShift || 'General Shift (09:30–18:00)';
+        dirty = true;
+      }
+      if (!emp.assignedPopId) {
+        if (defaults?.assignedPopId) {
+          emp.assignedPopId = defaults.assignedPopId;
+        } else {
+          const matchedPop = (db.popStations || []).find((p) =>
+            emp.popLocation.toLowerCase().includes(p.name.toLowerCase().split(' ')[0])
+          );
+          emp.assignedPopId = matchedPop?.id || db.popStations?.[0]?.id || 'pop-mirpur-01';
+        }
+        dirty = true;
+      }
+      if (!emp.monthlyBaseSalaryBdt) {
+        const payrollMatch = (db.staffPayroll || []).find(
+          (p) =>
+            p.staffName.toLowerCase().includes(emp.fullName.toLowerCase().split(' ')[1] || emp.fullName.toLowerCase())
+        );
+        emp.monthlyBaseSalaryBdt =
+          defaults?.monthlyBaseSalaryBdt || payrollMatch?.baseSalaryBdt || 32000;
+        dirty = true;
+      }
+    }
+
+    if (!Array.isArray(erp.webPunches)) {
+      const now = new Date();
+      const y = now.getFullYear();
+      const m = String(now.getMonth() + 1).padStart(2, '0');
+      const todayDay = now.getDate();
+      const punches: ErpWebPunchRecord[] = [];
+      const emp01 = erp.employees[0];
+      if (emp01) {
+        for (let d = 1; d <= Math.min(todayDay, 24); d++) {
+          const dayStr = String(d).padStart(2, '0');
+          const date = `${y}-${m}-${dayStr}`;
+          const dow = new Date(Date.UTC(y, now.getMonth(), d)).getUTCDay();
+          // Skip Fridays (weekend) and leave 1 sample absent day and 1 holiday
+          if (dow === 5 || d === 5 || d === 16) continue;
+          const isLateSample = d === 7;
+          const inHour = isLateSample ? '10' : '09';
+          const inMin = isLateSample ? '49' : String(10 + (d % 9)).padStart(2, '0');
+          const inIso = `${date}T${inHour}:${inMin}:18.000Z`;
+          punches.push({
+            id: `wp-seed-in-${emp01.id}-${date}`,
+            employeeId: emp01.id,
+            employeeCode: emp01.employeeCode,
+            employeeName: emp01.fullName,
+            department: emp01.department,
+            popLocation: emp01.popLocation,
+            assignedPopId: emp01.assignedPopId,
+            date,
+            punchTimeIso: inIso,
+            punchTimeDisplay: `${inHour}:${inMin} AM`,
+            fromIp: d === 7 ? '118.179.0.204' : '202.4.103.101',
+            ipAllowed: d !== 7,
+            ipMatchedRule: d === 7 ? null : '202.4.103.100/30',
+            vpnWarning: d === 7,
+            geoLat: 23.87178,
+            geoLng: 90.38858,
+            submittedBy: emp01.email,
+            photoDataUrl: makeInitialsAvatarSvgDataUrl(
+              emp01.avatarInitials,
+              isLateSample ? '#b45309' : '#0e7490',
+              `${dayStr}-${m} IN ${inHour}:${inMin}`
+            ),
+            processStatus: d === todayDay ? 'Pending' : 'Processed',
+            processedBy: d === todayDay ? undefined : 'System Admin',
+          });
+          if (d < todayDay || now.getHours() >= 18) {
+            const outHour = 18 + (d % 3);
+            const outMin = String(15 + (d % 30)).padStart(2, '0');
+            const outIso = `${date}T${String(outHour).padStart(2, '0')}:${outMin}:42.000Z`;
+            punches.push({
+              id: `wp-seed-out-${emp01.id}-${date}`,
+              employeeId: emp01.id,
+              employeeCode: emp01.employeeCode,
+              employeeName: emp01.fullName,
+              department: emp01.department,
+              popLocation: emp01.popLocation,
+              assignedPopId: emp01.assignedPopId,
+              date,
+              punchTimeIso: outIso,
+              punchTimeDisplay: `${String(outHour - 12).padStart(2, '0')}:${outMin} PM`,
+              fromIp: '202.4.103.101',
+              ipAllowed: true,
+              ipMatchedRule: '202.4.103.100/30',
+              vpnWarning: false,
+              geoLat: 23.87178,
+              geoLng: 90.38858,
+              submittedBy: emp01.email,
+              photoDataUrl: makeInitialsAvatarSvgDataUrl(
+                emp01.avatarInitials,
+                '#065f46',
+                `${dayStr}-${m} OUT ${outHour}:${outMin}`
+              ),
+              processStatus: 'Processed',
+              processedBy: 'System Admin',
+            });
+          }
+        }
+      }
+      // Give other employees realistic punches for POP inspection & payroll demo
+      for (const emp of erp.employees.slice(1)) {
+        for (let d = 1; d <= Math.min(todayDay, 20); d++) {
+          const dayStr = String(d).padStart(2, '0');
+          const date = `${y}-${m}-${dayStr}`;
+          const dow = new Date(Date.UTC(y, now.getMonth(), d)).getUTCDay();
+          if (dow === 5 || d === 16) continue;
+          const lateDemo = (emp.id === 'emp-05' && (d === 4 || d === 9 || d === 13)) || (emp.id === 'emp-02' && d === 8);
+          const inHour = lateDemo ? '10' : '09';
+          const inMin = lateDemo ? '35' : String(5 + (d % 15)).padStart(2, '0');
+          punches.push({
+            id: `wp-seed-in-${emp.id}-${date}`,
+            employeeId: emp.id,
+            employeeCode: emp.employeeCode,
+            employeeName: emp.fullName,
+            department: emp.department,
+            popLocation: emp.popLocation,
+            assignedPopId: emp.assignedPopId,
+            date,
+            punchTimeIso: `${date}T${inHour}:${inMin}:05.000Z`,
+            punchTimeDisplay: `${inHour}:${inMin} AM`,
+            fromIp: '202.4.103.97',
+            ipAllowed: true,
+            ipMatchedRule: '202.4.103.96/28',
+            vpnWarning: false,
+            geoLat: 23.7937,
+            geoLng: 90.4066,
+            submittedBy: emp.email,
+            photoDataUrl: makeInitialsAvatarSvgDataUrl(
+              emp.avatarInitials,
+              lateDemo ? '#9a3412' : '#1d4ed8',
+              `${dayStr}-${m} IN ${inHour}:${inMin}`
+            ),
+            processStatus: d === todayDay ? 'Pending' : 'Processed',
+          });
+        }
+      }
+      erp.webPunches = punches.sort((a, b) => b.punchTimeIso.localeCompare(a.punchTimeIso));
+      dirty = true;
+    }
+
+    if (!Array.isArray(erp.attendanceRequests)) {
+      const now = new Date();
+      const ym = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const emp01 = erp.employees[0];
+      erp.attendanceRequests = emp01
+        ? [
+            {
+              id: 'ar-seed-01',
+              employeeId: emp01.id,
+              employeeCode: emp01.employeeCode,
+              employeeName: emp01.fullName,
+              department: emp01.department,
+              requestType: 'outstation',
+              targetDate: `${ym}-19`,
+              endDate: `${ym}-19`,
+              location: 'Gazipur Core POP Fiber Cut Survey',
+              reason: 'Emergency 48-core backbone OTDR restoration duty.',
+              status: 'Approved',
+              decidedBy: 'Engr. Tanvir Hasan',
+              decidedAt: new Date().toISOString(),
+              createdAt: new Date().toISOString(),
+            },
+          ]
+        : [];
+      dirty = true;
+    }
+
+    if (dirty) {
+      saveDatabase(db);
+    }
+    return erp;
+  }
+
+  function isAttendanceAdminCaller(role: PortalRole | 'master-owner', staffTier?: StaffTier): boolean {
+    return role === 'master-owner' || role === 'system' || role === 'admin' || staffTier === 'hr-payroll-admin';
+  }
+
+  // 1. WebAttendance live context (IP, server time, VPN warning, employees & punches)
+  app.get('/api/abx/attendance/context', requireStaffErpAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const erp = ensureSmartAttendanceState(db);
+    const clientIp = getClientRequestIp(req);
+    const vpnHeader = hasSuspiciousProxyHeader(req);
+    const employeeIdQuery = String(req.query.employeeId || '').trim();
+    const selectedEmp =
+      erp.employees.find((e) => e.id === employeeIdQuery) || erp.employees[0] || null;
+    const ipCheck = evaluateIpWhitelist(clientIp, selectedEmp?.allowedIps, {
+      hasProxyVpnHeader: vpnHeader,
+    });
+    const now = new Date();
+    const filterEmpId = String(req.query.filterEmployeeId || '').trim();
+    const punches = (erp.webPunches || [])
+      .filter((p) => (filterEmpId ? p.employeeId === filterEmpId : true))
+      .slice(0, 60);
+
+    res.json({
+      clientIp,
+      serverTimeIso: now.toISOString(),
+      serverTimeDisplay: now.toLocaleString('en-US', {
+        year: 'numeric',
+        month: 'short',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true,
+      }),
+      vpnWarning: ipCheck.vpnWarning,
+      ipCheck,
+      employees: erp.employees.map((e) => ({
+        id: e.id,
+        employeeCode: e.employeeCode,
+        fullName: e.fullName,
+        designation: e.designation,
+        department: e.department,
+        email: e.email,
+        popLocation: e.popLocation,
+        assignedPopId: e.assignedPopId,
+        dutyShift: e.dutyShift,
+        allowedIps: e.allowedIps || [],
+        allowedWebAttendance: e.allowedWebAttendance !== false,
+        monthlyBaseSalaryBdt: e.monthlyBaseSalaryBdt || 32000,
+      })),
+      punches,
+    });
+  });
+
+  // 2. Submit selfie WebAttendance punch with CIDR IP check & photo validation
+  app.post('/api/abx/attendance/punch', requireStaffErpAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const erp = ensureSmartAttendanceState(db);
+    const caller = req.session!;
+    const employeeId = String(req.body?.employeeId || erp.employees[0]?.id || '').trim();
+    const emp = erp.employees.find((e) => e.id === employeeId);
+    if (!emp) {
+      res.status(404).json({ error: 'Selected employee profile not found.' });
+      return;
+    }
+    if (emp.allowedWebAttendance === false) {
+      res.status(403).json({ error: `${emp.fullName} is not permitted to use WebAttendance.` });
+      return;
+    }
+
+    const rawPhoto = String(req.body?.photoDataUrl || '').trim();
+    const isValidPhoto = /^data:image\/(jpeg|jpg|png|webp|svg\+xml);base64,/i.test(rawPhoto) ||
+      rawPhoto.startsWith('data:image/svg+xml;utf8,');
+    if (!rawPhoto || !isValidPhoto) {
+      res.status(400).json({ error: 'Capture or upload a valid selfie photo before submitting.' });
+      return;
+    }
+    if (rawPhoto.length > 1_300_000) {
+      res.status(413).json({ error: 'Captured image exceeds maximum size limit (~950 KB).' });
+      return;
+    }
+
+    const clientIp = getClientRequestIp(req);
+    const vpnHeader = hasSuspiciousProxyHeader(req);
+    const ipCheck = evaluateIpWhitelist(clientIp, emp.allowedIps, {
+      hasProxyVpnHeader: vpnHeader,
+    });
+
+    const lat = Number(req.body?.geoLat);
+    const lng = Number(req.body?.geoLng);
+    const safeLat = Number.isFinite(lat) && lat >= -90 && lat <= 90 ? Number(lat.toFixed(6)) : 23.87178;
+    const safeLng = Number.isFinite(lng) && lng >= -180 && lng <= 180 ? Number(lng.toFixed(6)) : 90.38858;
+    const now = new Date();
+    const date = now.toISOString().slice(0, 10);
+    const punchTimeDisplay = now.toLocaleTimeString('en-US', {
+      hour: '2-digit',
+      minute: '2-digit',
+      hour12: true,
+    });
+
+    const punch: ErpWebPunchRecord = {
+      id: `wp-${Date.now()}-${Math.floor(Math.random() * 900 + 100)}`,
+      employeeId: emp.id,
+      employeeCode: emp.employeeCode,
+      employeeName: emp.fullName,
+      department: emp.department,
+      popLocation: String(req.body?.locationLabel || emp.popLocation || 'HQ POP').trim().slice(0, 90),
+      assignedPopId: emp.assignedPopId,
+      date,
+      punchTimeIso: now.toISOString(),
+      punchTimeDisplay,
+      fromIp: clientIp,
+      ipAllowed: ipCheck.allowed,
+      ipMatchedRule: ipCheck.matchedRule,
+      vpnWarning: ipCheck.vpnWarning,
+      geoLat: safeLat,
+      geoLng: safeLng,
+      submittedBy: caller.actorName || emp.email,
+      photoDataUrl: rawPhoto,
+      processStatus: 'Pending',
+      notes: ipCheck.allowed ? undefined : ipCheck.reason,
+    };
+
+    erp.webPunches = [punch, ...(erp.webPunches || [])].slice(0, 400);
+
+    // Sync into main GPS attendance register for seamless legacy continuity
+    const existingAtt = erp.attendance.find((a) => a.employeeId === emp.id && a.date === date);
+    if (!existingAtt) {
+      erp.attendance.unshift({
+        id: `att-wp-${Date.now()}`,
+        employeeId: emp.id,
+        employeeName: emp.fullName,
+        employeeCode: emp.employeeCode,
+        department: emp.department,
+        date,
+        checkInTime: punchTimeDisplay,
+        geoLat: safeLat,
+        geoLng: safeLng,
+        locationLabel: `${punch.popLocation} (Selfie)`,
+        workMode: 'Office POP',
+        status: 'Present',
+      });
+    } else {
+      existingAtt.checkOutTime = punchTimeDisplay;
+      existingAtt.status = 'Checked Out';
+    }
+
+    saveDatabase(db);
+    res.status(201).json({
+      punch,
+      ipCheck,
+      message: ipCheck.allowed
+        ? `Selfie attendance recorded for ${emp.fullName} at ${punchTimeDisplay} (IP verified).`
+        : `Selfie recorded as Pending review (${emp.fullName}) — ${ipCheck.reason}`,
+    });
+  });
+
+  // 3. Admin approve/flag submitted selfie punch (Pending -> Processed / Flagged)
+  app.patch(
+    '/api/abx/attendance/punches/:id/process',
+    requireStaffErpAuth,
+    (req: AuthenticatedRequest, res) => {
+      const caller = req.session!;
+      if (!isAttendanceAdminCaller(caller.role, caller.staffTier)) {
+        res.status(403).json({ error: 'Only Admin, Head, or HR can approve attendance punches.' });
+        return;
+      }
+      const db = loadDatabase();
+      const erp = ensureSmartAttendanceState(db);
+      const id = String(req.params.id || '').trim();
+      const nextStatus: 'Processed' | 'Flagged' =
+        req.body?.status === 'Flagged' ? 'Flagged' : 'Processed';
+      const punch = (erp.webPunches || []).find((p) => p.id === id);
+      if (!punch) {
+        res.status(404).json({ error: 'Punch record not found.' });
+        return;
+      }
+      punch.processStatus = nextStatus;
+      punch.processedBy = caller.actorName || caller.role;
+      punch.processedAt = new Date().toISOString();
+      if (req.body?.notes) {
+        punch.notes = String(req.body.notes).trim().slice(0, 200);
+      }
+      saveDatabase(db);
+      res.json({
+        punch,
+        message: `Punch for ${punch.employeeName} marked as ${nextStatus}.`,
+      });
+    }
+  );
+
+  // 4. Monthly 01..31 attendance sheet + 14-metric summary + requests
+  app.get('/api/abx/attendance/monthly', requireStaffErpAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const erp = ensureSmartAttendanceState(db);
+    const now = new Date();
+    const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const month = /^\d{4}-\d{2}$/.test(String(req.query.month || ''))
+      ? String(req.query.month)
+      : defaultMonth;
+    const requestedEmpId = String(req.query.employeeId || '').trim();
+    const emp = erp.employees.find((e) => e.id === requestedEmpId) || erp.employees[0];
+    if (!emp) {
+      res.status(404).json({ error: 'No employee profiles available.' });
+      return;
+    }
+
+    const sheet = computeMonthlyAttendanceSheet({
+      employeeId: emp.id,
+      month,
+      dutyShift: emp.dutyShift,
+      punches: erp.webPunches || [],
+      attendanceRecords: erp.attendance || [],
+      leaves: erp.leaves || [],
+      requests: erp.attendanceRequests || [],
+      todayYmd: now.toISOString().slice(0, 10),
+    });
+
+    const autoSalary = computeAutoSalaryFromSummary({
+      baseSalaryBdt: emp.monthlyBaseSalaryBdt || 32000,
+      summary: sheet.summary,
+    });
+
+    const requests = (erp.attendanceRequests || []).filter((r) => r.employeeId === emp.id);
+
+    res.json({
+      employee: {
+        id: emp.id,
+        employeeCode: emp.employeeCode,
+        fullName: emp.fullName,
+        designation: emp.designation,
+        department: emp.department,
+        popLocation: emp.popLocation,
+        dutyShift: emp.dutyShift,
+        monthlyBaseSalaryBdt: emp.monthlyBaseSalaryBdt || 32000,
+      },
+      month: sheet.summary.month,
+      rows: sheet.rows,
+      summary: sheet.summary,
+      autoSalary,
+      requests,
+      canApprove: isAttendanceAdminCaller(req.session!.role, req.session!.staffTier),
+    });
+  });
+
+  // 5. Submit Outstation / Regular Adjustment / Work Requisition / Adjust Late request
+  app.post('/api/abx/attendance/requests', requireStaffErpAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const erp = ensureSmartAttendanceState(db);
+    const employeeId = String(req.body?.employeeId || erp.employees[0]?.id || '').trim();
+    const emp = erp.employees.find((e) => e.id === employeeId);
+    if (!emp) {
+      res.status(404).json({ error: 'Employee not found.' });
+      return;
+    }
+    const allowedTypes: ErpAttendanceRequestType[] = [
+      'outstation',
+      'regular_adjustment',
+      'work_requisition',
+      'late_adjustment',
+    ];
+    const reqType = String(req.body?.requestType || '') as ErpAttendanceRequestType;
+    if (!allowedTypes.includes(reqType)) {
+      res.status(400).json({ error: 'Invalid attendance request type.' });
+      return;
+    }
+    const targetDate = String(req.body?.targetDate || '').trim();
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(targetDate)) {
+      res.status(400).json({ error: 'Valid target date (YYYY-MM-DD) is required.' });
+      return;
+    }
+    const reason = String(req.body?.reason || '').trim().slice(0, 300);
+    if (!reason) {
+      res.status(400).json({ error: 'Please provide a reason or justification.' });
+      return;
+    }
+
+    const requestRecord: ErpAttendanceRequest = {
+      id: `ar-${Date.now()}-${Math.floor(Math.random() * 900 + 100)}`,
+      employeeId: emp.id,
+      employeeCode: emp.employeeCode,
+      employeeName: emp.fullName,
+      department: emp.department,
+      requestType: reqType,
+      targetDate,
+      endDate: /^\d{4}-\d{2}-\d{2}$/.test(String(req.body?.endDate || ''))
+        ? String(req.body.endDate)
+        : targetDate,
+      requestedInTime: String(req.body?.requestedInTime || '').trim().slice(0, 16) || undefined,
+      requestedOutTime: String(req.body?.requestedOutTime || '').trim().slice(0, 16) || undefined,
+      location: String(req.body?.location || '').trim().slice(0, 120) || undefined,
+      reason,
+      status: 'Pending',
+      createdAt: new Date().toISOString(),
+    };
+
+    erp.attendanceRequests = [requestRecord, ...(erp.attendanceRequests || [])];
+    saveDatabase(db);
+    res.status(201).json({
+      request: requestRecord,
+      message: `${reqType.replace('_', ' ')} request submitted for ${targetDate}.`,
+    });
+  });
+
+  // 6. Approve or Reject attendance request
+  app.patch(
+    '/api/abx/attendance/requests/:id',
+    requireStaffErpAuth,
+    (req: AuthenticatedRequest, res) => {
+      const caller = req.session!;
+      if (!isAttendanceAdminCaller(caller.role, caller.staffTier)) {
+        res.status(403).json({ error: 'Only Admin, Head, or HR can decide attendance requests.' });
+        return;
+      }
+      const db = loadDatabase();
+      const erp = ensureSmartAttendanceState(db);
+      const id = String(req.params.id || '').trim();
+      const nextStatus: 'Approved' | 'Rejected' =
+        req.body?.status === 'Rejected' ? 'Rejected' : 'Approved';
+      const item = (erp.attendanceRequests || []).find((r) => r.id === id);
+      if (!item) {
+        res.status(404).json({ error: 'Attendance request not found.' });
+        return;
+      }
+      item.status = nextStatus;
+      item.decidedBy = caller.actorName || caller.role;
+      item.decidedAt = new Date().toISOString();
+      saveDatabase(db);
+      res.json({
+        request: item,
+        message: `Request ${item.id} marked as ${nextStatus}. Monthly salaryable days updated.`,
+      });
+    }
+  );
+
+  // 7. POP Portal Attendance & Estimated Auto-Salary View
+  app.get('/api/pop/:popId/attendance', requireStaffErpAuth, (req: AuthenticatedRequest, res) => {
+    const db = loadDatabase();
+    const erp = ensureSmartAttendanceState(db);
+    const popId = String(req.params.popId || '').trim();
+    const pop = (db.popStations || []).find((p) => p.id === popId);
+    const now = new Date();
+    const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+    const month = /^\d{4}-\d{2}$/.test(String(req.query.month || ''))
+      ? String(req.query.month)
+      : defaultMonth;
+
+    // Match employees assigned to this POP, or fall back to name match; if none, show closest team
+    let staff = erp.employees.filter(
+      (e) =>
+        e.assignedPopId === popId ||
+        (pop && e.popLocation.toLowerCase().includes(pop.name.toLowerCase().split(' ')[0]))
+    );
+    const fallbackApplied = staff.length === 0;
+    if (fallbackApplied) {
+      staff = erp.employees.slice(0, 3);
+    }
+
+    const staffSummaries = staff.map((emp) => {
+      const sheet = computeMonthlyAttendanceSheet({
+        employeeId: emp.id,
+        month,
+        dutyShift: emp.dutyShift,
+        punches: erp.webPunches || [],
+        attendanceRecords: erp.attendance || [],
+        leaves: erp.leaves || [],
+        requests: erp.attendanceRequests || [],
+        todayYmd: now.toISOString().slice(0, 10),
+      });
+      const autoSalary = computeAutoSalaryFromSummary({
+        baseSalaryBdt: emp.monthlyBaseSalaryBdt || 32000,
+        summary: sheet.summary,
+      });
+      const recentPunches = (erp.webPunches || [])
+        .filter((p) => p.employeeId === emp.id)
+        .slice(0, 6);
+      return {
+        employeeId: emp.id,
+        employeeCode: emp.employeeCode,
+        fullName: emp.fullName,
+        designation: emp.designation,
+        popLocation: emp.popLocation,
+        summary: sheet.summary,
+        autoSalary,
+        recentPunches,
+      };
+    });
+
+    const punchFeed = (erp.webPunches || [])
+      .filter((p) => staff.some((s) => s.id === p.employeeId))
+      .slice(0, 20);
+
+    res.json({
+      popId,
+      popName: pop?.name || popId,
+      month,
+      fallbackApplied,
+      staffCount: staffSummaries.length,
+      totalEstimatedSalaryBdt: staffSummaries.reduce(
+        (acc, s) => acc + s.autoSalary.estimatedNetSalaryBdt,
+        0
+      ),
+      staffSummaries,
+      punchFeed,
+    });
+  });
+
+  // 8. Auto-Salary Run from Attendance (3 Late = 1 day deduction, Absent/LWP)
+  app.post(
+    '/api/hrms/payroll/run',
+    requireAuth(['system', 'admin', 'accounts']),
+    (req: AuthenticatedRequest, res) => {
+      const db = loadDatabase();
+      const erp = ensureSmartAttendanceState(db);
+      const now = new Date();
+      const defaultMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+      const month = /^\d{4}-\d{2}$/.test(String(req.body?.month || ''))
+        ? String(req.body.month)
+        : defaultMonth;
+
+      if (!Array.isArray(db.staffPayroll)) {
+        db.staffPayroll = [];
+      }
+
+      const generated = erp.employees.map((emp) => {
+        const sheet = computeMonthlyAttendanceSheet({
+          employeeId: emp.id,
+          month,
+          dutyShift: emp.dutyShift,
+          punches: erp.webPunches || [],
+          attendanceRecords: erp.attendance || [],
+          leaves: erp.leaves || [],
+          requests: erp.attendanceRequests || [],
+          todayYmd: now.toISOString().slice(0, 10),
+        });
+        const baseSalary = emp.monthlyBaseSalaryBdt || 32000;
+        const calc = computeAutoSalaryFromSummary({
+          baseSalaryBdt: baseSalary,
+          summary: sheet.summary,
+        });
+
+        const existing = db.staffPayroll!.find(
+          (p) => p.staffId === emp.employeeCode || p.staffName.toLowerCase() === emp.fullName.toLowerCase()
+        );
+        if (existing) {
+          if (existing.payrollStatus !== 'Disbursed') {
+            existing.month = month;
+            existing.baseSalaryBdt = baseSalary;
+            existing.daysPresent = sheet.summary.totalPresence;
+            existing.daysTotal = sheet.summary.totalDaysInMonth;
+            existing.salaryableDays = calc.salaryableDays;
+            existing.daysInMonth = calc.daysInMonth;
+            existing.attendanceDeductionBdt = calc.attendanceDeductionBdt;
+            existing.lateCount = calc.lateCount;
+            existing.absentCount = calc.absentDays;
+            existing.lateDeductionDays = calc.lateDeductionDays;
+            existing.deductionsBdt = calc.attendanceDeductionBdt;
+            existing.netPayableBdt = Math.max(
+              0,
+              baseSalary + (existing.fieldAllowanceBdt || 0) + (existing.overtimeBdt || 0) - calc.attendanceDeductionBdt
+            );
+            existing.autoCalculatedAt = now.toISOString();
+          }
+          return {
+            payrollId: existing.id,
+            employeeCode: emp.employeeCode,
+            fullName: emp.fullName,
+            ...calc,
+          };
+        }
+
+        const newId = `pay-abx-${emp.id}`;
+        const lastPunch = (erp.webPunches || []).find((p) => p.employeeId === emp.id);
+        db.staffPayroll!.push({
+          id: newId,
+          staffId: emp.employeeCode,
+          staffName: emp.fullName,
+          role: emp.roleView === 'system_admin' ? 'admin' : 'engineer',
+          zone: emp.popLocation,
+          month,
+          baseSalaryBdt: baseSalary,
+          fieldAllowanceBdt: 0,
+          overtimeBdt: 0,
+          deductionsBdt: calc.attendanceDeductionBdt,
+          netPayableBdt: calc.estimatedNetSalaryBdt,
+          daysPresent: sheet.summary.totalPresence,
+          daysTotal: sheet.summary.totalDaysInMonth,
+          salaryableDays: calc.salaryableDays,
+          daysInMonth: calc.daysInMonth,
+          attendanceDeductionBdt: calc.attendanceDeductionBdt,
+          lateCount: calc.lateCount,
+          absentCount: calc.absentDays,
+          lateDeductionDays: calc.lateDeductionDays,
+          autoCalculatedAt: now.toISOString(),
+          lastCheckInAt: lastPunch?.punchTimeIso || now.toISOString(),
+          lastCheckInLat: lastPunch?.geoLat || 23.8069,
+          lastCheckInLng: lastPunch?.geoLng || 90.3687,
+          lastCheckInLocation: emp.popLocation,
+          payrollStatus: 'Pending',
+        });
+
+        return {
+          payrollId: newId,
+          employeeCode: emp.employeeCode,
+          fullName: emp.fullName,
+          ...calc,
+        };
+      });
+
+      const totalNetPayableBdt = generated.reduce((acc, g) => acc + g.estimatedNetSalaryBdt, 0);
+      const totalAttendanceDeductionBdt = generated.reduce(
+        (acc, g) => acc + g.attendanceDeductionBdt,
+        0
+      );
+      const { enterprise } = ensureHrmsEnterpriseState(db);
+      appendHrmsAuditLog(enterprise, {
+        actorName: req.session?.actorName || 'Payroll Operator',
+        actorRole: req.session?.role || 'accounts',
+        module: 'Payroll',
+        action: 'AUTO_PAYROLL_RUN',
+        targetId: month,
+        summary: `Auto-calculated ${generated.length} payslips for ${month} (Net ${totalNetPayableBdt}, Att. Ded ${totalAttendanceDeductionBdt}).`,
+        changes: [
+          { field: 'processedCount', from: '0', to: String(generated.length) },
+          { field: 'totalNetPayableBdt', from: '0', to: String(totalNetPayableBdt) },
+        ],
+        ipAddress: getClientRequestIp(req),
+      });
+      saveDatabase(db);
+      res.json({
+        month,
+        processedCount: generated.length,
+        totalNetPayableBdt,
+        totalAttendanceDeductionBdt,
+        payslips: generated,
+        staffPayroll: db.staffPayroll,
+        message: `Auto-calculated ${generated.length} payslips for ${month} from attendance (3 Late = 1 day deduction).`,
+      });
+    }
+  );
+
+  // Enterprise HRMS, Payroll Studio, Compliance, Immutable Audit Trail & White-Label APIs
+  registerHrmsEnterpriseRoutes(app, {
+    loadDatabase,
+    saveDatabase,
+    requireAuth,
+    getClientRequestIp,
   });
 
   // Daily Work Log: Create & System Admin Verify

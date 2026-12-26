@@ -24,6 +24,7 @@ import {
 import { ispApi, pop360Api, type Pop360SummaryPayload } from '../api/client';
 import type { ConnectionOrder, FiberCoreColor, MarketingLead, PortalRole } from '../types';
 import { PopFiberMapPanel } from './PopFiberMapPanel';
+import { PopAttendanceSalaryTab } from './PopAttendanceSalaryTab';
 
 interface PopDetailSummaryDrawerProps {
   popId: string | null;
@@ -60,7 +61,7 @@ export const PopDetailSummaryDrawer: React.FC<PopDetailSummaryDrawerProps> = ({
   const [summary, setSummary] = useState<Pop360SummaryPayload | null>(null);
   const [loading, setLoading] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
-  const [tab, setTab] = useState<'overview' | 'fiber-map' | 'camera' | 'tracking' | 'sales' | 'activate'>('overview');
+  const [tab, setTab] = useState<'overview' | 'fiber-map' | 'camera' | 'tracking' | 'attendance' | 'sales' | 'activate'>('overview');
   const [busyKey, setBusyKey] = useState<string | null>(null);
 
   // Camera auto-connect state (System / Admin / Head)
@@ -334,6 +335,7 @@ export const PopDetailSummaryDrawer: React.FC<PopDetailSummaryDrawerProps> = ({
             { id: 'fiber-map', label: 'Fiber Map & TJ', icon: Cable },
             { id: 'camera', label: `Live Camera (${summary?.cameras.length || 0})`, icon: Video },
             { id: 'tracking', label: `Staff Tracking (${summary?.assignedStaff.length || 0})`, icon: Navigation },
+            { id: 'attendance', label: 'Attendance & Salary', icon: Users },
             { id: 'sales', label: `Sales Queries (${summary?.salesQueries.length || 0})`, icon: Target },
             { id: 'activate', label: `IP Assign & Go Live (${pendingOrders.length})`, icon: Zap },
           ] as const).map((t) => {
@@ -972,6 +974,15 @@ export const PopDetailSummaryDrawer: React.FC<PopDetailSummaryDrawerProps> = ({
                     </form>
                   )}
                 </div>
+              )}
+
+              {/* TAB: POP ATTENDANCE & ESTIMATED AUTO-SALARY */}
+              {tab === 'attendance' && (
+                <PopAttendanceSalaryTab
+                  popId={summary.pop.id}
+                  token={token}
+                  onNotify={onNotify}
+                />
               )}
             </>
           ) : null}

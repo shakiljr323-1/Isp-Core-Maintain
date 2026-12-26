@@ -176,6 +176,7 @@ export const FreeAdvancedSuiteHub: React.FC<FreeAdvancedSuiteHubProps> = ({
   // Tab 4: Optical Power Budget Calculator (100% Free Client-Side)
   const [oltTxDbm, setOltTxDbm] = useState<number>(5.0);
   const [fiberKm, setFiberKm] = useState<number>(3.2);
+  const [budgetWavelength, setBudgetWavelength] = useState<1310 | 1490 | 1550 | 1625>(1490);
   const [stage1Splitter, setStage1Splitter] = useState<string>('1:8 (10.5 dB)');
   const [stage2Splitter, setStage2Splitter] = useState<string>('1:8 (10.5 dB)');
   const [fusionSplices, setFusionSplices] = useState<number>(4);
@@ -248,9 +249,16 @@ export const FreeAdvancedSuiteHub: React.FC<FreeAdvancedSuiteHubProps> = ({
     );
   }, [subscribers]);
 
-  // Optical Power Budget Calculation (1310/1490nm SMF standard: 0.35 dB/km, 0.1 dB/splice, 0.5 dB/connector)
+  // Optical Power Budget Calculation (ITU-T SMF attenuation presets: 1310 / 1490 / 1550 / 1625 nm)
+  const wavelengthLossMap: Record<1310 | 1490 | 1550 | 1625, number> = {
+    1310: 0.35,
+    1490: 0.25,
+    1550: 0.20,
+    1625: 0.22,
+  };
+  const activeAttnRate = wavelengthLossMap[budgetWavelength];
   const opticalBudget = useMemo(() => {
-    const fiberLoss = Number((fiberKm * 0.35).toFixed(2));
+    const fiberLoss = Number((fiberKm * activeAttnRate).toFixed(2));
     const s1Loss = SPLITTER_LOSS_DB[stage1Splitter] ?? 0;
     const s2Loss = SPLITTER_LOSS_DB[stage2Splitter] ?? 0;
     const spliceLoss = Number((fusionSplices * 0.1).toFixed(2));
@@ -265,7 +273,7 @@ export const FreeAdvancedSuiteHub: React.FC<FreeAdvancedSuiteHubProps> = ({
           ? { label: 'Marginal — Check Splices', tone: 'text-amber-300 border-amber-500/40 bg-amber-500/10' }
           : { label: 'Too Weak (LOS Risk < -27 dBm)', tone: 'text-rose-300 border-rose-500/40 bg-rose-500/10' };
     return { fiberLoss, s1Loss, s2Loss, spliceLoss, connLoss, totalLoss, expectedRx, marginToFail, verdict };
-  }, [oltTxDbm, fiberKm, stage1Splitter, stage2Splitter, fusionSplices, connectors]);
+  }, [oltTxDbm, fiberKm, activeAttnRate, stage1Splitter, stage2Splitter, fusionSplices, connectors]);
 
   const decodedOnu = useMemo(() => decodeOnuPrefix(onuQuery), [onuQuery]);
 
@@ -1136,7 +1144,30 @@ export const FreeAdvancedSuiteHub: React.FC<FreeAdvancedSuiteHubProps> = ({
           <div className="noc-card rounded-xl border border-slate-800 bg-[#0b1220] p-5 lg:col-span-6 space-y-4">
             <div className="flex items-center gap-2 text-sm font-bold text-slate-100">
               <Calculator className="h-4 w-4 text-cyan-400" />
-              <span>Optical Power Budget Calculator (EPON / GPON 1310–1490nm)</span>
+              <span>Optical Power Budget Calculator ({budgetWavelength}nm SMF)</span>
+            </div>
+
+            <div>
+              <label className="mb-1 block font-mono text-[10px] uppercase text-slate-400">
+                Wavelength Presets
+              </label>
+              <div className="grid grid-cols-4 gap-1.5">
+                {([1310, 1490, 1550, 1625] as const).map((wl) => (
+                  <button
+                    key={wl}
+                    type="button"
+                    onClick={() => setBudgetWavelength(wl)}
+                    className={`rounded-lg border px-2 py-1.5 text-center font-mono text-[11px] tabular-nums transition ${
+                      budgetWavelength === wl
+                        ? 'border-cyan-400/60 bg-cyan-500/20 font-semibold text-cyan-200'
+                        : 'border-slate-700 bg-[#080d18] text-slate-400 hover:border-slate-500 hover:text-slate-200'
+                    }`}
+                  >
+                    <div>{wl}nm</div>
+                    <div className="text-[9px] opacity-75">{wavelengthLossMap[wl].toFixed(2)} dB/km</div>
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="grid gap-3 sm:grid-cols-2">
@@ -1154,7 +1185,7 @@ export const FreeAdvancedSuiteHub: React.FC<FreeAdvancedSuiteHubProps> = ({
               </div>
               <div>
                 <label className="mb-1 block font-mono text-[10px] uppercase text-slate-400">
-                  Fiber Distance (km @ 0.35 dB/km)
+                  Fiber Distance (km @ {activeAttnRate.toFixed(2)} dB/km)
                 </label>
                 <input
                   type="number"

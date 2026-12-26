@@ -9,15 +9,16 @@ import {
   Trash2,
 } from 'lucide-react';
 
-type WavelengthKey = '1310nm' | '1490nm' | '1550nm';
+type WavelengthKey = '1310nm' | '1490nm' | '1550nm' | '1625nm';
 
 const WAVELENGTH_ATTENUATION: Record<
   WavelengthKey,
-  { lossPerKm: number; usageLabel: string }
+  { lossPerKm: number; band: string; usageLabel: string }
 > = {
-  '1310nm': { lossPerKm: 0.35, usageLabel: 'Upstream (ONU → OLT)' },
-  '1490nm': { lossPerKm: 0.25, usageLabel: 'Downstream Data (OLT → ONU)' },
-  '1550nm': { lossPerKm: 0.20, usageLabel: 'CATV / RF Overlay / Long-Haul' },
+  '1310nm': { lossPerKm: 0.35, band: 'O-Band', usageLabel: 'Upstream (ONU → OLT)' },
+  '1490nm': { lossPerKm: 0.25, band: 'S-Band', usageLabel: 'Downstream Data (OLT → ONU)' },
+  '1550nm': { lossPerKm: 0.20, band: 'C-Band', usageLabel: 'CATV / RF Overlay / Long-Haul' },
+  '1625nm': { lossPerKm: 0.22, band: 'L-Band', usageLabel: 'OTDR / Live Fiber Monitoring' },
 };
 
 const PLC_EVEN_SPLITTERS: Array<{ ratio: string; ports: number; lossDb: number }> = [
@@ -242,7 +243,7 @@ export const FieldOpticalCalculatorsSuite: React.FC = () => {
               <span>Optical Power Budget Calculator</span>
             </div>
             <p className="mt-0.5 text-xs text-slate-400">
-              Calculate expected ONU Rx power (dBm) across 1310nm, 1490nm &amp; 1550nm wavelengths.
+              Calculate expected ONU Rx power (dBm) across 1310nm, 1490nm, 1550nm &amp; 1625nm wavelengths.
             </p>
           </div>
           <button
@@ -263,26 +264,30 @@ export const FieldOpticalCalculatorsSuite: React.FC = () => {
           </button>
         </div>
 
-        {/* Wavelength Selector */}
+        {/* Wavelength Selector Presets */}
         <div>
           <label className="mb-1.5 block text-xs font-semibold text-slate-300">
-            Operating Wavelength
+            Operating Wavelength Presets
           </label>
-          <div className="grid grid-cols-3 gap-1.5 rounded-lg border border-slate-800 bg-[#070b14] p-1">
-            {(['1310nm', '1490nm', '1550nm'] as WavelengthKey[]).map((wl) => (
+          <div className="grid grid-cols-2 gap-1.5 rounded-lg border border-slate-800 bg-[#070b14] p-1 sm:grid-cols-4">
+            {(['1310nm', '1490nm', '1550nm', '1625nm'] as WavelengthKey[]).map((wl) => (
               <button
                 key={wl}
                 type="button"
                 onClick={() => setWavelength(wl)}
+                title={WAVELENGTH_ATTENUATION[wl].usageLabel}
                 className={`rounded-md px-2 py-1.5 text-center transition-colors ${
                   wavelength === wl
-                    ? 'bg-cyan-500/20 text-cyan-200 font-bold'
+                    ? 'bg-cyan-500/20 text-cyan-200 font-bold ring-1 ring-cyan-400/40'
                     : 'text-slate-400 hover:text-slate-200'
                 }`}
               >
                 <div className="font-mono text-xs">{wl}</div>
+                <div className="text-[9px] uppercase tracking-wider opacity-70">
+                  {WAVELENGTH_ATTENUATION[wl].band}
+                </div>
                 <div className="font-mono text-[10px] opacity-80">
-                  {WAVELENGTH_ATTENUATION[wl].lossPerKm} dB/km
+                  {WAVELENGTH_ATTENUATION[wl].lossPerKm.toFixed(2)} dB/km
                 </div>
               </button>
             ))}

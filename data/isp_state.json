@@ -52,7 +52,7 @@
       "maxOnuLimit": 50000,
       "activeOnuCount": 19420,
       "activeUsersCount": 18910,
-      "licenseStatus": "Active",
+      "licenseStatus": "Grace Period",
       "expiryDate": "2026-12-20",
       "lastPaymentDate": "2025-12-20",
       "serverIp": "103.84.172.10",
@@ -65,7 +65,7 @@
       "contactPhone": "01819-900112",
       "notes": "64-District NTTN DWDM & Wholesale Carrier cluster (renewal due in 18 days)",
       "createdAt": "2025-01-18T10:00:00.000Z",
-      "updatedAt": "2026-12-02T18:53:58.512Z"
+      "updatedAt": "2026-12-25T08:20:13.234Z"
     },
     {
       "id": "tnt-metronet-03",
@@ -81,7 +81,7 @@
       "maxOnuLimit": 10000,
       "activeOnuCount": 6150,
       "activeUsersCount": 5980,
-      "licenseStatus": "Grace Period",
+      "licenseStatus": "Suspended",
       "expiryDate": "2026-12-06",
       "lastPaymentDate": "2026-10-30",
       "serverIp": "202.53.168.92",
@@ -94,7 +94,7 @@
       "contactPhone": "01755-882100",
       "notes": "Invoice pending settlement — 4 days left in payment grace period",
       "createdAt": "2025-06-04T09:15:00.000Z",
-      "updatedAt": "2026-12-02T18:53:58.512Z"
+      "updatedAt": "2026-12-25T08:20:13.234Z"
     },
     {
       "id": "tnt-sylhet-04",
@@ -8826,244 +8826,6 @@
       "createdAt": "2025-07-18T09:00:00.000Z"
     }
   ],
-  "tenantLicensingProfiles": {
-    "tnt-alobd-01": {
-      "tenantId": "tnt-alobd-01",
-      "modules": {
-        "networkOss": true,
-        "coreBngZoneMapping": true,
-        "autoBilling": true,
-        "resellerPortal": true,
-        "fttxGisMap": true,
-        "expressMigrationWizard": true,
-        "ottVoucherAddons": true,
-        "hotspotVoucherEngine": true,
-        "whatsappQrOmnichannel": true,
-        "installationWorkflow": true,
-        "hrWebAttendance": true,
-        "abxBiometricAttendance": true,
-        "cbasSequentialApproval": true,
-        "submarineCableMonitor": false
-      },
-      "approvalChain": [
-        {
-          "stepOrder": 1,
-          "roleKey": "system_admin",
-          "label": "System",
-          "description": "Verifies technical completion, field work logs, GPS proof & hardware/fiber serials.",
-          "required": true,
-          "canAdjustAmount": false,
-          "canOverride": false
-        },
-        {
-          "stepOrder": 2,
-          "roleKey": "admin_ops",
-          "label": "Admin",
-          "description": "Validates operational policy, department allocation, and supporting documentation.",
-          "required": true,
-          "canAdjustAmount": false,
-          "canOverride": false
-        },
-        {
-          "stepOrder": 3,
-          "roleKey": "accounts",
-          "label": "Account",
-          "description": "Mandatory Account Team verification: audits vouchers, checks cash/advance ledger & adjusts approved BDT.",
-          "required": true,
-          "canAdjustAmount": true,
-          "canOverride": false
-        },
-        {
-          "stepOrder": 4,
-          "roleKey": "head_ops",
-          "label": "Head",
-          "description": "Head of Operations final executive sign-off prior to Cash/bKash/Bank disbursement.",
-          "required": true,
-          "canAdjustAmount": false,
-          "canOverride": true
-        }
-      ],
-      "calculatedMonthlyBdt": 81500,
-      "updatedAt": "2026-12-19T11:36:55.721Z"
-    },
-    "tnt-summit-02": {
-      "tenantId": "tnt-summit-02",
-      "modules": {
-        "networkOss": true,
-        "coreBngZoneMapping": true,
-        "autoBilling": true,
-        "resellerPortal": true,
-        "fttxGisMap": true,
-        "expressMigrationWizard": true,
-        "ottVoucherAddons": true,
-        "hotspotVoucherEngine": true,
-        "whatsappQrOmnichannel": true,
-        "installationWorkflow": true,
-        "hrWebAttendance": true,
-        "abxBiometricAttendance": true,
-        "cbasSequentialApproval": true,
-        "submarineCableMonitor": false
-      },
-      "approvalChain": [
-        {
-          "stepOrder": 1,
-          "roleKey": "system_admin",
-          "label": "System",
-          "description": "Verifies technical completion, field work logs, GPS proof & hardware/fiber serials.",
-          "required": true,
-          "canAdjustAmount": false,
-          "canOverride": false
-        },
-        {
-          "stepOrder": 2,
-          "roleKey": "admin_ops",
-          "label": "Admin",
-          "description": "Validates operational policy, department allocation, and supporting documentation.",
-          "required": true,
-          "canAdjustAmount": false,
-          "canOverride": false
-        },
-        {
-          "stepOrder": 3,
-          "roleKey": "accounts",
-          "label": "Account",
-          "description": "Mandatory Account Team verification: audits vouchers, checks cash/advance ledger & adjusts approved BDT.",
-          "required": true,
-          "canAdjustAmount": true,
-          "canOverride": false
-        },
-        {
-          "stepOrder": 4,
-          "roleKey": "head_ops",
-          "label": "Head",
-          "description": "Head of Operations final executive sign-off prior to Cash/bKash/Bank disbursement.",
-          "required": true,
-          "canAdjustAmount": false,
-          "canOverride": true
-        }
-      ],
-      "calculatedMonthlyBdt": 81500,
-      "updatedAt": "2026-12-19T11:36:55.721Z"
-    },
-    "tnt-metronet-03": {
-      "tenantId": "tnt-metronet-03",
-      "modules": {
-        "networkOss": true,
-        "coreBngZoneMapping": true,
-        "autoBilling": true,
-        "resellerPortal": true,
-        "fttxGisMap": true,
-        "expressMigrationWizard": true,
-        "ottVoucherAddons": true,
-        "hotspotVoucherEngine": true,
-        "whatsappQrOmnichannel": true,
-        "installationWorkflow": true,
-        "hrWebAttendance": true,
-        "abxBiometricAttendance": true,
-        "cbasSequentialApproval": true,
-        "submarineCableMonitor": false
-      },
-      "approvalChain": [
-        {
-          "stepOrder": 1,
-          "roleKey": "system_admin",
-          "label": "System",
-          "description": "Verifies technical completion, field work logs, GPS proof & hardware/fiber serials.",
-          "required": true,
-          "canAdjustAmount": false,
-          "canOverride": false
-        },
-        {
-          "stepOrder": 2,
-          "roleKey": "admin_ops",
-          "label": "Admin",
-          "description": "Validates operational policy, department allocation, and supporting documentation.",
-          "required": true,
-          "canAdjustAmount": false,
-          "canOverride": false
-        },
-        {
-          "stepOrder": 3,
-          "roleKey": "accounts",
-          "label": "Account",
-          "description": "Mandatory Account Team verification: audits vouchers, checks cash/advance ledger & adjusts approved BDT.",
-          "required": true,
-          "canAdjustAmount": true,
-          "canOverride": false
-        },
-        {
-          "stepOrder": 4,
-          "roleKey": "head_ops",
-          "label": "Head",
-          "description": "Head of Operations final executive sign-off prior to Cash/bKash/Bank disbursement.",
-          "required": true,
-          "canAdjustAmount": false,
-          "canOverride": true
-        }
-      ],
-      "calculatedMonthlyBdt": 81500,
-      "updatedAt": "2026-12-19T11:36:55.721Z"
-    },
-    "tnt-sylhet-04": {
-      "tenantId": "tnt-sylhet-04",
-      "modules": {
-        "networkOss": true,
-        "coreBngZoneMapping": true,
-        "autoBilling": true,
-        "resellerPortal": true,
-        "fttxGisMap": true,
-        "expressMigrationWizard": true,
-        "ottVoucherAddons": true,
-        "hotspotVoucherEngine": true,
-        "whatsappQrOmnichannel": true,
-        "installationWorkflow": true,
-        "hrWebAttendance": true,
-        "abxBiometricAttendance": true,
-        "cbasSequentialApproval": true,
-        "submarineCableMonitor": false
-      },
-      "approvalChain": [
-        {
-          "stepOrder": 1,
-          "roleKey": "system_admin",
-          "label": "System",
-          "description": "Verifies technical completion, field work logs, GPS proof & hardware/fiber serials.",
-          "required": true,
-          "canAdjustAmount": false,
-          "canOverride": false
-        },
-        {
-          "stepOrder": 2,
-          "roleKey": "admin_ops",
-          "label": "Admin",
-          "description": "Validates operational policy, department allocation, and supporting documentation.",
-          "required": true,
-          "canAdjustAmount": false,
-          "canOverride": false
-        },
-        {
-          "stepOrder": 3,
-          "roleKey": "accounts",
-          "label": "Account",
-          "description": "Mandatory Account Team verification: audits vouchers, checks cash/advance ledger & adjusts approved BDT.",
-          "required": true,
-          "canAdjustAmount": true,
-          "canOverride": false
-        },
-        {
-          "stepOrder": 4,
-          "roleKey": "head_ops",
-          "label": "Head",
-          "description": "Head of Operations final executive sign-off prior to Cash/bKash/Bank disbursement.",
-          "required": true,
-          "canAdjustAmount": false,
-          "canOverride": true
-        }
-      ],
-      "calculatedMonthlyBdt": 81500,
-      "updatedAt": "2026-12-19T11:36:55.721Z"
-    }
-  },
   "staffErp": {
     "employees": [
       {
@@ -9149,7 +8911,7 @@
         "employeeName": "Md. Shakil Ahmed",
         "employeeCode": "SKL-ENG-104",
         "department": "FTTx Field & Core Operations",
-        "date": "2026-12-19",
+        "date": "2026-12-25",
         "checkInTime": "09:04 AM",
         "geoLat": 23.8069,
         "geoLng": 90.3687,
@@ -9163,7 +8925,7 @@
         "employeeName": "Engr. Tanvir Hasan",
         "employeeCode": "SKL-SYS-002",
         "department": "System & NOC Engineering",
-        "date": "2026-12-19",
+        "date": "2026-12-25",
         "checkInTime": "08:52 AM",
         "geoLat": 23.7937,
         "geoLng": 90.4066,
@@ -9177,7 +8939,7 @@
         "employeeName": "Rakibul Islam",
         "employeeCode": "SKL-ENG-112",
         "department": "FTTx Field & Core Operations",
-        "date": "2026-12-19",
+        "date": "2026-12-25",
         "checkInTime": "09:38 AM",
         "geoLat": 23.8728,
         "geoLng": 90.3984,
@@ -9191,7 +8953,7 @@
         "employeeName": "Md. Shakil Ahmed",
         "employeeCode": "SKL-ENG-104",
         "department": "FTTx Field & Core Operations",
-        "date": "2026-12-18",
+        "date": "2026-12-24",
         "checkInTime": "09:01 AM",
         "checkOutTime": "06:25 PM",
         "geoLat": 23.8069,
@@ -9206,7 +8968,7 @@
         "employeeName": "Md. Shakil Ahmed",
         "employeeCode": "SKL-ENG-104",
         "department": "FTTx Field & Core Operations",
-        "date": "2026-12-17",
+        "date": "2026-12-23",
         "checkInTime": "08:56 AM",
         "checkOutTime": "06:10 PM",
         "geoLat": 23.8103,
@@ -9223,14 +8985,14 @@
         "employeeName": "Md. Shakil Ahmed",
         "employeeCode": "SKL-ENG-104",
         "department": "FTTx Field & Core Operations",
-        "date": "2026-12-19",
+        "date": "2026-12-25",
         "summary": "Completed 12-core trunk restoration at Mirpur-10 TJ-08 and verified 3 GPON ONU activations.",
         "tasksCompleted": "Spliced 12C armored backbone; calibrated SPL-M10-A (-18.4 dBm); provisioned 3 corporate PPPoE VLANs.",
         "hoursSpent": 7.5,
         "verifiedByAdmin": true,
         "adminVerifiedBy": "Engr. Tanvir Hasan",
         "adminRemarks": "Optical power levels verified in OLT telemetry (-18.4 dBm nominal).",
-        "createdAt": "2026-12-19T11:36:55.722Z"
+        "createdAt": "2026-12-25T08:52:17.734Z"
       },
       {
         "id": "wl-02",
@@ -9238,12 +9000,12 @@
         "employeeName": "Rakibul Islam",
         "employeeCode": "SKL-ENG-112",
         "department": "FTTx Field & Core Operations",
-        "date": "2026-12-19",
+        "date": "2026-12-25",
         "summary": "Pulled 420m 2-core FTTH drop cable across Uttara Sector-7 Road 12 and mounted 1:16 splitter box.",
         "tasksCompleted": "Installed Pole P-UTT-44 clamp, mounted SPL-UTT-09, terminated 4 SC/APC pigtails.",
         "hoursSpent": 6.5,
         "verifiedByAdmin": false,
-        "createdAt": "2026-12-19T11:36:55.722Z"
+        "createdAt": "2026-12-25T08:52:17.734Z"
       },
       {
         "id": "wl-03",
@@ -9251,14 +9013,14 @@
         "employeeName": "Md. Shakil Ahmed",
         "employeeCode": "SKL-ENG-104",
         "department": "FTTx Field & Core Operations",
-        "date": "2026-12-18",
+        "date": "2026-12-24",
         "summary": "Audited MikroTik CCR2116 BGP peering latency and migrated 48 subscribers onto VLAN 204.",
         "tasksCompleted": "Zero packet-loss migration; documented Juniper MX204 uplink utilization.",
         "hoursSpent": 8,
         "verifiedByAdmin": true,
         "adminVerifiedBy": "Engr. Tanvir Hasan",
         "adminRemarks": "BDIX latency reduced by 4ms.",
-        "createdAt": "2026-12-18T17:45:00.000Z"
+        "createdAt": "2026-12-24T17:45:00.000Z"
       }
     ],
     "leaves": [
@@ -9273,7 +9035,7 @@
         "days": 2,
         "reason": "Family medical appointment in Gazipur; standby handed over to Rakibul Islam.",
         "status": "Pending",
-        "createdAt": "2026-12-18T11:20:00.000Z"
+        "createdAt": "2026-12-24T11:20:00.000Z"
       },
       {
         "id": "lv-02",
@@ -9287,7 +9049,7 @@
         "reason": "Viral fever with medical prescription attached.",
         "status": "Approved",
         "decidedBy": "Engr. Tanvir Hasan",
-        "createdAt": "2026-12-17T08:00:00.000Z"
+        "createdAt": "2026-12-23T08:00:00.000Z"
       }
     ],
     "installations": [
@@ -9309,7 +9071,7 @@
         "dropCableTagged": true,
         "opticalSpliceTested": true,
         "physicalCompleted": true,
-        "physicalCompletedAt": "2026-12-18T14:20:00.000Z",
+        "physicalCompletedAt": "2026-12-24T14:20:00.000Z",
         "mikrotikRouter": "CCR2116-Core-01",
         "pppoeOrStaticIp": "103.145.120.44/30 (Static)",
         "vlanId": 308,
@@ -9320,11 +9082,11 @@
         "pppoeAuthVerified": true,
         "bdixSpeedVerified": true,
         "logicalCompleted": true,
-        "logicalCompletedAt": "2026-12-18T16:05:00.000Z",
+        "logicalCompletedAt": "2026-12-24T16:05:00.000Z",
         "signOffRequestId": "req-cbas-1004",
         "signOffCostBdt": 3850,
         "status": "Sign-Off Submitted",
-        "updatedAt": "2026-12-19T11:36:55.722Z"
+        "updatedAt": "2026-12-25T08:52:17.734Z"
       },
       {
         "id": "inst-02",
@@ -9344,7 +9106,7 @@
         "dropCableTagged": true,
         "opticalSpliceTested": true,
         "physicalCompleted": true,
-        "physicalCompletedAt": "2026-12-19T11:15:00.000Z",
+        "physicalCompletedAt": "2026-12-25T11:15:00.000Z",
         "mikrotikRouter": "CCR2004-Mirpur-NAS",
         "pppoeOrStaticIp": "pppoe_nusrat_dohs",
         "vlanId": 112,
@@ -9357,7 +9119,7 @@
         "logicalCompleted": false,
         "signOffCostBdt": 1850,
         "status": "Physical Done",
-        "updatedAt": "2026-12-19T11:36:55.722Z"
+        "updatedAt": "2026-12-25T08:52:17.734Z"
       },
       {
         "id": "inst-03",
@@ -9389,7 +9151,7 @@
         "logicalCompleted": false,
         "signOffCostBdt": 4200,
         "status": "Scheduled",
-        "updatedAt": "2026-12-19T11:36:55.722Z"
+        "updatedAt": "2026-12-25T08:52:17.734Z"
       }
     ],
     "approvalRequests": [
@@ -9417,7 +9179,7 @@
             "status": "Approved",
             "approverName": "Engr. Rafiqul Islam",
             "approverRole": "System",
-            "decidedAt": "2026-12-19T09:15:00.000Z",
+            "decidedAt": "2026-12-25T09:15:00.000Z",
             "remarks": "Verified against OTDR fault ticket #INC-902 and night shift work log."
           },
           {
@@ -9427,7 +9189,7 @@
             "status": "Approved",
             "approverName": "Admin Operations Desk",
             "approverRole": "Admin",
-            "decidedAt": "2026-12-19T09:40:00.000Z",
+            "decidedAt": "2026-12-25T09:40:00.000Z",
             "remarks": "Within monthly field conveyance cap; forwarded to Account Team."
           },
           {
@@ -9446,8 +9208,8 @@
         "overallStatus": "In Review",
         "currentStepIndex": 2,
         "disbursementStatus": "Pending",
-        "createdAt": "2026-12-19T08:15:00.000Z",
-        "updatedAt": "2026-12-19T09:40:00.000Z"
+        "createdAt": "2026-12-25T08:15:00.000Z",
+        "updatedAt": "2026-12-25T09:40:00.000Z"
       },
       {
         "id": "req-cbas-1002",
@@ -9470,7 +9232,7 @@
             "status": "Approved",
             "approverName": "Engr. Rafiqul Islam",
             "approverRole": "System",
-            "decidedAt": "2026-12-18T11:10:00.000Z",
+            "decidedAt": "2026-12-24T11:10:00.000Z",
             "remarks": "Serial numbers verified and matched to Warehouse stock-in entry."
           },
           {
@@ -9480,7 +9242,7 @@
             "status": "Approved",
             "approverName": "Admin Operations Desk",
             "approverRole": "Admin",
-            "decidedAt": "2026-12-18T13:10:00.000Z",
+            "decidedAt": "2026-12-24T13:10:00.000Z",
             "remarks": "Procurement PO & vendor quotation attached."
           },
           {
@@ -9490,7 +9252,7 @@
             "status": "Approved",
             "approverName": "Sharmin Akter (ACC-01)",
             "approverRole": "Account",
-            "decidedAt": "2026-12-18T16:45:00.000Z",
+            "decidedAt": "2026-12-24T16:45:00.000Z",
             "remarks": "Adjusted ৳700 vendor cash discount per VAT Mushak 6.3 receipt.",
             "adjustedAmountBdt": 17900
           },
@@ -9504,8 +9266,8 @@
         "overallStatus": "In Review",
         "currentStepIndex": 3,
         "disbursementStatus": "Pending",
-        "createdAt": "2026-12-18T10:30:00.000Z",
-        "updatedAt": "2026-12-18T16:45:00.000Z"
+        "createdAt": "2026-12-24T10:30:00.000Z",
+        "updatedAt": "2026-12-24T16:45:00.000Z"
       },
       {
         "id": "req-cbas-1003",
@@ -9549,8 +9311,8 @@
         "overallStatus": "In Review",
         "currentStepIndex": 0,
         "disbursementStatus": "Pending",
-        "createdAt": "2026-12-19T10:05:00.000Z",
-        "updatedAt": "2026-12-19T10:05:00.000Z"
+        "createdAt": "2026-12-25T10:05:00.000Z",
+        "updatedAt": "2026-12-25T10:05:00.000Z"
       },
       {
         "id": "req-cbas-1004",
@@ -9573,7 +9335,7 @@
             "status": "Approved",
             "approverName": "Engr. Rafiqul Islam",
             "approverRole": "System",
-            "decidedAt": "2026-12-18T17:10:00.000Z",
+            "decidedAt": "2026-12-24T17:10:00.000Z",
             "remarks": "Attendance & biometric overtime logs verified."
           },
           {
@@ -9583,7 +9345,7 @@
             "status": "Approved",
             "approverName": "Admin Operations Desk",
             "approverRole": "Admin",
-            "decidedAt": "2026-12-19T09:15:00.000Z",
+            "decidedAt": "2026-12-25T09:15:00.000Z",
             "remarks": "HR policy eligible; sent to Account Team for cash/payroll check."
           },
           {
@@ -9602,8 +9364,8 @@
         "overallStatus": "In Review",
         "currentStepIndex": 2,
         "disbursementStatus": "Pending",
-        "createdAt": "2026-12-18T16:15:00.000Z",
-        "updatedAt": "2026-12-19T09:15:00.000Z"
+        "createdAt": "2026-12-24T16:15:00.000Z",
+        "updatedAt": "2026-12-25T09:15:00.000Z"
       },
       {
         "id": "req-cbas-1005",
@@ -9626,7 +9388,7 @@
             "status": "Approved",
             "approverName": "Engr. Rafiqul Islam",
             "approverRole": "System",
-            "decidedAt": "2026-12-17T10:30:00.000Z",
+            "decidedAt": "2026-12-23T10:30:00.000Z",
             "remarks": "Splitter port exhaustion confirmed in GIS Map."
           },
           {
@@ -9636,7 +9398,7 @@
             "status": "Approved",
             "approverName": "Admin Operations Desk",
             "approverRole": "Admin",
-            "decidedAt": "2026-12-17T11:30:00.000Z",
+            "decidedAt": "2026-12-23T11:30:00.000Z",
             "remarks": "Expansion zone budget confirmed."
           },
           {
@@ -9646,7 +9408,7 @@
             "status": "Approved",
             "approverName": "Sharmin Akter (ACC-01)",
             "approverRole": "Account",
-            "decidedAt": "2026-12-17T14:20:00.000Z",
+            "decidedAt": "2026-12-23T14:20:00.000Z",
             "remarks": "Approved at negotiated wholesale rate ৳14,000.",
             "adjustedAmountBdt": 14000
           },
@@ -9657,7 +9419,7 @@
             "status": "Approved",
             "approverName": "Head of Operations (HEAD-01)",
             "approverRole": "Head",
-            "decidedAt": "2026-12-18T10:00:00.000Z",
+            "decidedAt": "2026-12-24T10:00:00.000Z",
             "remarks": "Authorized for immediate payout & store release."
           }
         ],
@@ -9666,9 +9428,9 @@
         "disbursementStatus": "Disbursed",
         "disbursementChannel": "Bank",
         "disbursedBy": "Sharmin Akter (ACC-01)",
-        "disbursedAt": "2026-12-18T15:30:00.000Z",
-        "createdAt": "2026-12-17T09:10:00.000Z",
-        "updatedAt": "2026-12-18T15:30:00.000Z"
+        "disbursedAt": "2026-12-24T15:30:00.000Z",
+        "createdAt": "2026-12-23T09:10:00.000Z",
+        "updatedAt": "2026-12-24T15:30:00.000Z"
       },
       {
         "id": "req-cbas-1006",
@@ -9693,7 +9455,7 @@
             "status": "Approved",
             "approverName": "Engr. Rafiqul Islam",
             "approverRole": "System",
-            "decidedAt": "2026-12-17T14:00:00.000Z",
+            "decidedAt": "2026-12-23T14:00:00.000Z",
             "remarks": "Verified against GPS check-in trail."
           },
           {
@@ -9703,7 +9465,7 @@
             "status": "Approved",
             "approverName": "Admin Operations Desk",
             "approverRole": "Admin",
-            "decidedAt": "2026-12-17T15:00:00.000Z",
+            "decidedAt": "2026-12-23T15:00:00.000Z",
             "remarks": "Verified site visit log & distance."
           },
           {
@@ -9713,7 +9475,7 @@
             "status": "Approved",
             "approverName": "Sharmin Akter (ACC-01)",
             "approverRole": "Account",
-            "decidedAt": "2026-12-18T11:00:00.000Z",
+            "decidedAt": "2026-12-24T11:00:00.000Z",
             "remarks": "Within monthly conveyance allowance cap.",
             "adjustedAmountBdt": 1650
           },
@@ -9724,15 +9486,15 @@
             "status": "Approved",
             "approverName": "Head of Operations (HEAD-01)",
             "approverRole": "Head",
-            "decidedAt": "2026-12-18T12:15:00.000Z",
+            "decidedAt": "2026-12-24T12:15:00.000Z",
             "remarks": "Approved for bKash disbursement by Account Team."
           }
         ],
         "overallStatus": "Approved",
         "currentStepIndex": 4,
         "disbursementStatus": "Pending",
-        "createdAt": "2026-12-17T13:00:00.000Z",
-        "updatedAt": "2026-12-18T12:15:00.000Z"
+        "createdAt": "2026-12-23T13:00:00.000Z",
+        "updatedAt": "2026-12-24T12:15:00.000Z"
       },
       {
         "id": "req-cbas-1007",
@@ -9755,7 +9517,7 @@
             "status": "Approved",
             "approverName": "Engr. Rafiqul Islam",
             "approverRole": "System",
-            "decidedAt": "2026-12-19T07:50:00.000Z",
+            "decidedAt": "2026-12-25T07:50:00.000Z",
             "remarks": "Old equipment confirmed faulty."
           },
           {
@@ -9780,8 +9542,8 @@
         "overallStatus": "In Review",
         "currentStepIndex": 1,
         "disbursementStatus": "Pending",
-        "createdAt": "2026-12-19T07:10:00.000Z",
-        "updatedAt": "2026-12-19T07:50:00.000Z"
+        "createdAt": "2026-12-25T07:10:00.000Z",
+        "updatedAt": "2026-12-25T07:50:00.000Z"
       },
       {
         "id": "req-cbas-1008",
@@ -9825,8 +9587,8 @@
         "overallStatus": "In Review",
         "currentStepIndex": 0,
         "disbursementStatus": "Pending",
-        "createdAt": "2026-12-19T08:45:00.000Z",
-        "updatedAt": "2026-12-19T08:45:00.000Z"
+        "createdAt": "2026-12-25T08:45:00.000Z",
+        "updatedAt": "2026-12-25T08:45:00.000Z"
       },
       {
         "id": "req-cbas-1009",
@@ -9864,8 +9626,8 @@
         "overallStatus": "In Review",
         "currentStepIndex": 0,
         "disbursementStatus": "Pending",
-        "createdAt": "2026-12-19T09:05:00.000Z",
-        "updatedAt": "2026-12-19T09:05:00.000Z"
+        "createdAt": "2026-12-25T09:05:00.000Z",
+        "updatedAt": "2026-12-25T09:05:00.000Z"
       }
     ],
     "ledgerEntries": [
@@ -9875,7 +9637,7 @@
         "employeeName": "Md. Shakil Ahmed",
         "employeeCode": "SKL-ENG-104",
         "department": "FTTx Field & Core Operations",
-        "date": "2026-12-17",
+        "date": "2026-12-23",
         "refNo": "ADV-2026-041",
         "particulars": "Field Petty Cash Advance for FTTx Splice Materials",
         "category": "Advance Issued",
@@ -9889,7 +9651,7 @@
         "employeeName": "Md. Shakil Ahmed",
         "employeeCode": "SKL-ENG-104",
         "department": "FTTx Field & Core Operations",
-        "date": "2026-12-18",
+        "date": "2026-12-24",
         "refNo": "CBAS-2026-1005",
         "particulars": "Settled: 1:16 PLC Splitter Enclosures (Bank Transfer Disbursed)",
         "category": "Bill Settled",
@@ -9903,7 +9665,7 @@
         "employeeName": "Rakibul Islam",
         "employeeCode": "SKL-ENG-112",
         "department": "FTTx Field & Core Operations",
-        "date": "2026-12-17",
+        "date": "2026-12-23",
         "refNo": "ADV-2026-044",
         "particulars": "Field Conveyance & Hardware Emergency Float",
         "category": "Advance Issued",
@@ -9985,7 +9747,7 @@
     "cashBook": [
       {
         "id": "cb-05",
-        "date": "2026-12-19",
+        "date": "2026-12-25",
         "refNo": "CB-2026-005",
         "type": "Cash Out",
         "category": "Petty Cash / Expense",
@@ -9994,11 +9756,11 @@
         "amountBdt": 3200,
         "runningBalanceBdt": 382300,
         "recordedBy": "Sharmin Akter (ACC-01)",
-        "createdAt": "2026-12-19T10:15:00.000Z"
+        "createdAt": "2026-12-25T10:15:00.000Z"
       },
       {
         "id": "cb-04",
-        "date": "2026-12-19",
+        "date": "2026-12-25",
         "refNo": "CB-2026-004",
         "type": "Cash In",
         "category": "Corporate / Mushak",
@@ -10007,11 +9769,11 @@
         "amountBdt": 85000,
         "runningBalanceBdt": 385500,
         "recordedBy": "Sharmin Akter (ACC-01)",
-        "createdAt": "2026-12-19T09:20:00.000Z"
+        "createdAt": "2026-12-25T09:20:00.000Z"
       },
       {
         "id": "cb-03",
-        "date": "2026-12-18",
+        "date": "2026-12-24",
         "refNo": "CBAS-2026-1005",
         "type": "Cash Out",
         "category": "Requisition Payout",
@@ -10020,11 +9782,11 @@
         "amountBdt": 14000,
         "runningBalanceBdt": 300500,
         "recordedBy": "Sharmin Akter (ACC-01)",
-        "createdAt": "2026-12-18T15:30:00.000Z"
+        "createdAt": "2026-12-24T15:30:00.000Z"
       },
       {
         "id": "cb-02",
-        "date": "2026-12-18",
+        "date": "2026-12-24",
         "refNo": "CB-2026-002",
         "type": "Cash In",
         "category": "Subscriber Collection",
@@ -10033,11 +9795,11 @@
         "amountBdt": 64500,
         "runningBalanceBdt": 314500,
         "recordedBy": "Sharmin Akter (ACC-01)",
-        "createdAt": "2026-12-18T14:00:00.000Z"
+        "createdAt": "2026-12-24T14:00:00.000Z"
       },
       {
         "id": "cb-01",
-        "date": "2026-12-17",
+        "date": "2026-12-23",
         "refNo": "CB-2026-001",
         "type": "Cash In",
         "category": "Bank Transfer",
@@ -10046,8 +9808,1285 @@
         "amountBdt": 250000,
         "runningBalanceBdt": 250000,
         "recordedBy": "Sharmin Akter (ACC-01)",
-        "createdAt": "2026-12-17T09:00:00.000Z"
+        "createdAt": "2026-12-23T09:00:00.000Z"
       }
-    ]
+    ],
+    "hrmsEnterprise": {
+      "dossiers": [
+        {
+          "employeeId": "emp-01",
+          "employmentStatus": "Active",
+          "managerId": "emp-02",
+          "branchId": "pop-mirpur",
+          "branchName": "Mirpur-10 Core POP",
+          "branchLat": 23.8069,
+          "branchLng": 90.3687,
+          "geofenceRadiusMeters": 350,
+          "joiningDate": "2024-01-15",
+          "confirmationDate": "2024-04-15",
+          "workLocationType": "Field",
+          "nidNumber": "1990269400000",
+          "tinNumber": "481290410000",
+          "dateOfBirth": "1991-02-10",
+          "gender": "Male",
+          "bloodGroup": "O+",
+          "maritalStatus": "Married",
+          "presentAddress": "House 12, Road 4, Mirpur-10 Core POP, Dhaka",
+          "permanentAddress": "Village / Ward 1, Dhaka Division, Bangladesh",
+          "emergencyContactName": "Nusrat Jahan",
+          "emergencyContactPhone": "+880 1711-500210",
+          "bankName": "Dutch-Bangla Bank PLC",
+          "bankAccountNo": "115.110.20450",
+          "bankRoutingNo": "090261421",
+          "mfsWallet": "+880 1711-842910",
+          "basicPct": 55,
+          "houseRentPct": 25,
+          "medicalPct": 10,
+          "conveyanceFixedBdt": 3000,
+          "pfEligible": true,
+          "leaveBalanceAnnual": 14,
+          "leaveBalanceCasual": 10,
+          "leaveBalanceSick": 14,
+          "leaveUsedAnnual": 0,
+          "leaveUsedCasual": 1,
+          "leaveUsedSick": 0,
+          "defaultShiftCode": "G"
+        },
+        {
+          "employeeId": "emp-02",
+          "employmentStatus": "Active",
+          "managerId": "emp-04",
+          "branchId": "pop-banani",
+          "branchName": "Head Office NOC — Banani",
+          "branchLat": 23.7937,
+          "branchLng": 90.4066,
+          "geofenceRadiusMeters": 350,
+          "joiningDate": "2023-02-15",
+          "confirmationDate": "2023-05-15",
+          "workLocationType": "Head Office",
+          "nidNumber": "1991269401317",
+          "tinNumber": "481290410421",
+          "dateOfBirth": "1992-03-11",
+          "gender": "Male",
+          "bloodGroup": "A+",
+          "maritalStatus": "Single",
+          "presentAddress": "House 13, Road 5, Head Office NOC, Dhaka",
+          "permanentAddress": "Village / Ward 2, Dhaka Division, Bangladesh",
+          "emergencyContactName": "Kamrul Islam",
+          "emergencyContactPhone": "+880 1711-500211",
+          "bankName": "BRAC Bank PLC",
+          "bankAccountNo": "115.110.20769",
+          "bankRoutingNo": "060260728",
+          "mfsWallet": "+880 1819-330214",
+          "basicPct": 55,
+          "houseRentPct": 25,
+          "medicalPct": 10,
+          "conveyanceFixedBdt": 3000,
+          "pfEligible": true,
+          "leaveBalanceAnnual": 14,
+          "leaveBalanceCasual": 10,
+          "leaveBalanceSick": 14,
+          "leaveUsedAnnual": 1,
+          "leaveUsedCasual": 2,
+          "leaveUsedSick": 1,
+          "defaultShiftCode": "M"
+        },
+        {
+          "employeeId": "emp-03",
+          "employmentStatus": "Active",
+          "managerId": "emp-04",
+          "branchId": "pop-banani",
+          "branchName": "Head Office — Banani",
+          "branchLat": 23.7937,
+          "branchLng": 90.4066,
+          "geofenceRadiusMeters": 350,
+          "joiningDate": "2022-03-15",
+          "confirmationDate": "2022-06-15",
+          "workLocationType": "Head Office",
+          "nidNumber": "1992269402634",
+          "tinNumber": "481290410842",
+          "dateOfBirth": "1993-04-12",
+          "gender": "Female",
+          "bloodGroup": "B+",
+          "maritalStatus": "Married",
+          "presentAddress": "House 14, Road 6, Head Office, Dhaka",
+          "permanentAddress": "Village / Ward 3, Dhaka Division, Bangladesh",
+          "emergencyContactName": "Nusrat Jahan",
+          "emergencyContactPhone": "+880 1711-500212",
+          "bankName": "Dutch-Bangla Bank PLC",
+          "bankAccountNo": "115.110.21088",
+          "bankRoutingNo": "090261421",
+          "mfsWallet": "+880 1911-624508",
+          "basicPct": 55,
+          "houseRentPct": 25,
+          "medicalPct": 10,
+          "conveyanceFixedBdt": 3000,
+          "pfEligible": true,
+          "leaveBalanceAnnual": 14,
+          "leaveBalanceCasual": 10,
+          "leaveBalanceSick": 14,
+          "leaveUsedAnnual": 2,
+          "leaveUsedCasual": 0,
+          "leaveUsedSick": 0,
+          "defaultShiftCode": "G"
+        },
+        {
+          "employeeId": "emp-04",
+          "employmentStatus": "Active",
+          "branchId": "pop-gulshan",
+          "branchName": "Corporate HQ — Gulshan-2",
+          "branchLat": 23.7925,
+          "branchLng": 90.4152,
+          "geofenceRadiusMeters": 350,
+          "joiningDate": "2021-04-15",
+          "confirmationDate": "2021-07-15",
+          "workLocationType": "Head Office",
+          "nidNumber": "1993269403951",
+          "tinNumber": "481290411263",
+          "dateOfBirth": "1994-05-13",
+          "gender": "Male",
+          "bloodGroup": "AB+",
+          "maritalStatus": "Single",
+          "presentAddress": "House 15, Road 7, Corporate HQ, Dhaka",
+          "permanentAddress": "Village / Ward 4, Dhaka Division, Bangladesh",
+          "emergencyContactName": "Kamrul Islam",
+          "emergencyContactPhone": "+880 1711-500213",
+          "bankName": "BRAC Bank PLC",
+          "bankAccountNo": "115.110.21407",
+          "bankRoutingNo": "060260728",
+          "mfsWallet": "+880 1713-900110",
+          "basicPct": 55,
+          "houseRentPct": 25,
+          "medicalPct": 10,
+          "conveyanceFixedBdt": 3000,
+          "pfEligible": true,
+          "leaveBalanceAnnual": 14,
+          "leaveBalanceCasual": 10,
+          "leaveBalanceSick": 14,
+          "leaveUsedAnnual": 3,
+          "leaveUsedCasual": 1,
+          "leaveUsedSick": 1,
+          "defaultShiftCode": "G"
+        },
+        {
+          "employeeId": "emp-05",
+          "employmentStatus": "Probation",
+          "managerId": "emp-01",
+          "branchId": "pop-uttara",
+          "branchName": "Uttara Sector-7 POP",
+          "branchLat": 23.8717,
+          "branchLng": 90.3886,
+          "geofenceRadiusMeters": 350,
+          "joiningDate": "2020-05-15",
+          "probationEndDate": "2027-02-15",
+          "workLocationType": "Field",
+          "nidNumber": "1994269405268",
+          "tinNumber": "481290411684",
+          "dateOfBirth": "1995-06-14",
+          "gender": "Male",
+          "bloodGroup": "O-",
+          "maritalStatus": "Married",
+          "presentAddress": "House 16, Road 8, Uttara Sector-7 POP, Dhaka",
+          "permanentAddress": "Village / Ward 5, Dhaka Division, Bangladesh",
+          "emergencyContactName": "Nusrat Jahan",
+          "emergencyContactPhone": "+880 1711-500214",
+          "bankName": "Dutch-Bangla Bank PLC",
+          "bankAccountNo": "115.110.21726",
+          "bankRoutingNo": "090261421",
+          "mfsWallet": "+880 1675-219044",
+          "basicPct": 55,
+          "houseRentPct": 25,
+          "medicalPct": 10,
+          "conveyanceFixedBdt": 3000,
+          "pfEligible": false,
+          "leaveBalanceAnnual": 14,
+          "leaveBalanceCasual": 10,
+          "leaveBalanceSick": 14,
+          "leaveUsedAnnual": 0,
+          "leaveUsedCasual": 2,
+          "leaveUsedSick": 0,
+          "defaultShiftCode": "G"
+        }
+      ],
+      "documentsVault": [
+        {
+          "id": "dv-01",
+          "employeeId": "emp-01",
+          "title": "National ID Card (Smart NID)",
+          "category": "NID / Passport",
+          "fileName": "shakil_nid_verified.pdf",
+          "uploadedAt": "2024-03-10",
+          "verified": true,
+          "verifiedBy": "Admin Operations"
+        },
+        {
+          "id": "dv-02",
+          "employeeId": "emp-01",
+          "title": "Fiber Splicing & OTDR Safety Certificate",
+          "category": "BTRC / Certification",
+          "fileName": "otdr_cert_2026.pdf",
+          "uploadedAt": "2025-01-12",
+          "expiresAt": "2027-01-06",
+          "verified": true,
+          "verifiedBy": "Engr. Tanvir Hasan"
+        },
+        {
+          "id": "dv-03",
+          "employeeId": "emp-02",
+          "title": "Employment Agreement & NDA",
+          "category": "Contract",
+          "fileName": "tanvir_nda_signed.pdf",
+          "uploadedAt": "2023-02-01",
+          "verified": true,
+          "verifiedBy": "Mahfuzur Rahman"
+        },
+        {
+          "id": "dv-04",
+          "employeeId": "emp-05",
+          "title": "Bank Routing & Salary Account Proof",
+          "category": "Bank Proof",
+          "fileName": "rakibul_bank_slip.jpg",
+          "uploadedAt": "2026-09-02",
+          "expiresAt": "2027-01-22",
+          "verified": false
+        }
+      ],
+      "dependents": [
+        {
+          "id": "dep-01",
+          "employeeId": "emp-01",
+          "name": "Sadia Afrin",
+          "relation": "Spouse",
+          "dateOfBirth": "1995-07-19",
+          "phone": "+880 1711-009123",
+          "insuranceCovered": true
+        },
+        {
+          "id": "dep-02",
+          "employeeId": "emp-01",
+          "name": "Ayaan Ahmed",
+          "relation": "Child",
+          "dateOfBirth": "2022-11-03",
+          "insuranceCovered": true
+        },
+        {
+          "id": "dep-03",
+          "employeeId": "emp-03",
+          "name": "Md. Abdul Karim",
+          "relation": "Father",
+          "dateOfBirth": "1962-04-12",
+          "insuranceCovered": true
+        }
+      ],
+      "lifecycleEvents": [
+        {
+          "id": "lc-01",
+          "employeeId": "emp-01",
+          "date": "2024-02-15",
+          "type": "Joined",
+          "title": "Joined as FTTx Field Engineer",
+          "details": "Assigned to Mirpur-10 Core POP.",
+          "recordedBy": "Admin Operations"
+        },
+        {
+          "id": "lc-02",
+          "employeeId": "emp-01",
+          "date": "2024-08-15",
+          "type": "Confirmed",
+          "title": "Probation Completed & Confirmed",
+          "details": "Passed field splicing SLA evaluation.",
+          "recordedBy": "Mahfuzur Rahman"
+        },
+        {
+          "id": "lc-03",
+          "employeeId": "emp-01",
+          "date": "2025-07-01",
+          "type": "Promotion",
+          "title": "Promoted to Senior FTTx & Core Engineer",
+          "details": "Annual merit revision & expanded POP scope.",
+          "recordedBy": "Mahfuzur Rahman"
+        },
+        {
+          "id": "lc-04",
+          "employeeId": "emp-05",
+          "date": "2026-08-15",
+          "type": "Joined",
+          "title": "Joined on 6-Month Probation",
+          "details": "Assigned to Uttara Sector-7 POP.",
+          "recordedBy": "Admin Operations"
+        }
+      ],
+      "openPositions": [
+        {
+          "id": "pos-01",
+          "title": "Night Shift NOC Support Engineer",
+          "department": "System & NOC Engineering",
+          "branchName": "Head Office NOC — Banani",
+          "openings": 2,
+          "priority": "Urgent",
+          "postedAt": "2026-12-21"
+        },
+        {
+          "id": "pos-02",
+          "title": "FTTx Drop Technician",
+          "department": "FTTx Field & Core Operations",
+          "branchName": "Uttara Sector-7 POP",
+          "openings": 1,
+          "priority": "Normal",
+          "postedAt": "2026-12-21"
+        },
+        {
+          "id": "pos-03",
+          "title": "Accounts Receivable Officer",
+          "department": "Finance & CBAS Accounts",
+          "branchName": "Head Office — Banani",
+          "openings": 1,
+          "priority": "Normal",
+          "postedAt": "2026-12-25"
+        }
+      ],
+      "shifts": [
+        {
+          "code": "G",
+          "name": "General Shift",
+          "startTime": "09:00",
+          "endTime": "18:00",
+          "graceMinutes": 15,
+          "color": "#22d3ee",
+          "minHeadcount": 2
+        },
+        {
+          "code": "M",
+          "name": "Morning NOC",
+          "startTime": "07:00",
+          "endTime": "15:00",
+          "graceMinutes": 10,
+          "color": "#34d399",
+          "minHeadcount": 1
+        },
+        {
+          "code": "E",
+          "name": "Evening NOC",
+          "startTime": "15:00",
+          "endTime": "23:00",
+          "graceMinutes": 10,
+          "color": "#f59e0b",
+          "minHeadcount": 1
+        },
+        {
+          "code": "N",
+          "name": "Night Core Watch",
+          "startTime": "23:00",
+          "endTime": "07:00",
+          "graceMinutes": 10,
+          "color": "#a78bfa",
+          "minHeadcount": 1
+        }
+      ],
+      "roster": [
+        {
+          "id": "rst-2026-12-25-emp-01",
+          "date": "2026-12-25",
+          "employeeId": "emp-01",
+          "employeeName": "Md. Shakil Ahmed",
+          "department": "FTTx Field & Core Operations",
+          "shiftCode": "OFF",
+          "branchName": "Mirpur-10 Core POP",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-25-emp-02",
+          "date": "2026-12-25",
+          "employeeId": "emp-02",
+          "employeeName": "Engr. Tanvir Hasan",
+          "department": "System & NOC Engineering",
+          "shiftCode": "M",
+          "branchName": "Head Office NOC — Banani",
+          "isHolidayDuty": true
+        },
+        {
+          "id": "rst-2026-12-25-emp-03",
+          "date": "2026-12-25",
+          "employeeId": "emp-03",
+          "employeeName": "Farhana Akter, CMA",
+          "department": "Finance & CBAS Accounts",
+          "shiftCode": "OFF",
+          "branchName": "Head Office — Banani",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-25-emp-04",
+          "date": "2026-12-25",
+          "employeeId": "emp-04",
+          "employeeName": "Mahfuzur Rahman",
+          "department": "Executive Management",
+          "shiftCode": "OFF",
+          "branchName": "Corporate HQ — Gulshan-2",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-25-emp-05",
+          "date": "2026-12-25",
+          "employeeId": "emp-05",
+          "employeeName": "Rakibul Islam",
+          "department": "FTTx Field & Core Operations",
+          "shiftCode": "OFF",
+          "branchName": "Uttara Sector-7 POP",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-26-emp-01",
+          "date": "2026-12-26",
+          "employeeId": "emp-01",
+          "employeeName": "Md. Shakil Ahmed",
+          "department": "FTTx Field & Core Operations",
+          "shiftCode": "G",
+          "branchName": "Mirpur-10 Core POP",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-26-emp-02",
+          "date": "2026-12-26",
+          "employeeId": "emp-02",
+          "employeeName": "Engr. Tanvir Hasan",
+          "department": "System & NOC Engineering",
+          "shiftCode": "M",
+          "branchName": "Head Office NOC — Banani",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-26-emp-03",
+          "date": "2026-12-26",
+          "employeeId": "emp-03",
+          "employeeName": "Farhana Akter, CMA",
+          "department": "Finance & CBAS Accounts",
+          "shiftCode": "E",
+          "branchName": "Head Office — Banani",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-26-emp-04",
+          "date": "2026-12-26",
+          "employeeId": "emp-04",
+          "employeeName": "Mahfuzur Rahman",
+          "department": "Executive Management",
+          "shiftCode": "G",
+          "branchName": "Corporate HQ — Gulshan-2",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-26-emp-05",
+          "date": "2026-12-26",
+          "employeeId": "emp-05",
+          "employeeName": "Rakibul Islam",
+          "department": "FTTx Field & Core Operations",
+          "shiftCode": "M",
+          "branchName": "Uttara Sector-7 POP",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-27-emp-01",
+          "date": "2026-12-27",
+          "employeeId": "emp-01",
+          "employeeName": "Md. Shakil Ahmed",
+          "department": "FTTx Field & Core Operations",
+          "shiftCode": "M",
+          "branchName": "Mirpur-10 Core POP",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-27-emp-02",
+          "date": "2026-12-27",
+          "employeeId": "emp-02",
+          "employeeName": "Engr. Tanvir Hasan",
+          "department": "System & NOC Engineering",
+          "shiftCode": "E",
+          "branchName": "Head Office NOC — Banani",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-27-emp-03",
+          "date": "2026-12-27",
+          "employeeId": "emp-03",
+          "employeeName": "Farhana Akter, CMA",
+          "department": "Finance & CBAS Accounts",
+          "shiftCode": "G",
+          "branchName": "Head Office — Banani",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-27-emp-04",
+          "date": "2026-12-27",
+          "employeeId": "emp-04",
+          "employeeName": "Mahfuzur Rahman",
+          "department": "Executive Management",
+          "shiftCode": "M",
+          "branchName": "Corporate HQ — Gulshan-2",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-27-emp-05",
+          "date": "2026-12-27",
+          "employeeId": "emp-05",
+          "employeeName": "Rakibul Islam",
+          "department": "FTTx Field & Core Operations",
+          "shiftCode": "E",
+          "branchName": "Uttara Sector-7 POP",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-28-emp-01",
+          "date": "2026-12-28",
+          "employeeId": "emp-01",
+          "employeeName": "Md. Shakil Ahmed",
+          "department": "FTTx Field & Core Operations",
+          "shiftCode": "M",
+          "branchName": "Mirpur-10 Core POP",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-28-emp-02",
+          "date": "2026-12-28",
+          "employeeId": "emp-02",
+          "employeeName": "Engr. Tanvir Hasan",
+          "department": "System & NOC Engineering",
+          "shiftCode": "E",
+          "branchName": "Head Office NOC — Banani",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-28-emp-03",
+          "date": "2026-12-28",
+          "employeeId": "emp-03",
+          "employeeName": "Farhana Akter, CMA",
+          "department": "Finance & CBAS Accounts",
+          "shiftCode": "G",
+          "branchName": "Head Office — Banani",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-28-emp-04",
+          "date": "2026-12-28",
+          "employeeId": "emp-04",
+          "employeeName": "Mahfuzur Rahman",
+          "department": "Executive Management",
+          "shiftCode": "M",
+          "branchName": "Corporate HQ — Gulshan-2",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-28-emp-05",
+          "date": "2026-12-28",
+          "employeeId": "emp-05",
+          "employeeName": "Rakibul Islam",
+          "department": "FTTx Field & Core Operations",
+          "shiftCode": "E",
+          "branchName": "Uttara Sector-7 POP",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-29-emp-01",
+          "date": "2026-12-29",
+          "employeeId": "emp-01",
+          "employeeName": "Md. Shakil Ahmed",
+          "department": "FTTx Field & Core Operations",
+          "shiftCode": "E",
+          "branchName": "Mirpur-10 Core POP",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-29-emp-02",
+          "date": "2026-12-29",
+          "employeeId": "emp-02",
+          "employeeName": "Engr. Tanvir Hasan",
+          "department": "System & NOC Engineering",
+          "shiftCode": "G",
+          "branchName": "Head Office NOC — Banani",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-29-emp-03",
+          "date": "2026-12-29",
+          "employeeId": "emp-03",
+          "employeeName": "Farhana Akter, CMA",
+          "department": "Finance & CBAS Accounts",
+          "shiftCode": "M",
+          "branchName": "Head Office — Banani",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-29-emp-04",
+          "date": "2026-12-29",
+          "employeeId": "emp-04",
+          "employeeName": "Mahfuzur Rahman",
+          "department": "Executive Management",
+          "shiftCode": "E",
+          "branchName": "Corporate HQ — Gulshan-2",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-29-emp-05",
+          "date": "2026-12-29",
+          "employeeId": "emp-05",
+          "employeeName": "Rakibul Islam",
+          "department": "FTTx Field & Core Operations",
+          "shiftCode": "G",
+          "branchName": "Uttara Sector-7 POP",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-30-emp-01",
+          "date": "2026-12-30",
+          "employeeId": "emp-01",
+          "employeeName": "Md. Shakil Ahmed",
+          "department": "FTTx Field & Core Operations",
+          "shiftCode": "E",
+          "branchName": "Mirpur-10 Core POP",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-30-emp-02",
+          "date": "2026-12-30",
+          "employeeId": "emp-02",
+          "employeeName": "Engr. Tanvir Hasan",
+          "department": "System & NOC Engineering",
+          "shiftCode": "G",
+          "branchName": "Head Office NOC — Banani",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-30-emp-03",
+          "date": "2026-12-30",
+          "employeeId": "emp-03",
+          "employeeName": "Farhana Akter, CMA",
+          "department": "Finance & CBAS Accounts",
+          "shiftCode": "M",
+          "branchName": "Head Office — Banani",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-30-emp-04",
+          "date": "2026-12-30",
+          "employeeId": "emp-04",
+          "employeeName": "Mahfuzur Rahman",
+          "department": "Executive Management",
+          "shiftCode": "E",
+          "branchName": "Corporate HQ — Gulshan-2",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-30-emp-05",
+          "date": "2026-12-30",
+          "employeeId": "emp-05",
+          "employeeName": "Rakibul Islam",
+          "department": "FTTx Field & Core Operations",
+          "shiftCode": "G",
+          "branchName": "Uttara Sector-7 POP",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-31-emp-01",
+          "date": "2026-12-31",
+          "employeeId": "emp-01",
+          "employeeName": "Md. Shakil Ahmed",
+          "department": "FTTx Field & Core Operations",
+          "shiftCode": "G",
+          "branchName": "Mirpur-10 Core POP",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-31-emp-02",
+          "date": "2026-12-31",
+          "employeeId": "emp-02",
+          "employeeName": "Engr. Tanvir Hasan",
+          "department": "System & NOC Engineering",
+          "shiftCode": "M",
+          "branchName": "Head Office NOC — Banani",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-31-emp-03",
+          "date": "2026-12-31",
+          "employeeId": "emp-03",
+          "employeeName": "Farhana Akter, CMA",
+          "department": "Finance & CBAS Accounts",
+          "shiftCode": "E",
+          "branchName": "Head Office — Banani",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-31-emp-04",
+          "date": "2026-12-31",
+          "employeeId": "emp-04",
+          "employeeName": "Mahfuzur Rahman",
+          "department": "Executive Management",
+          "shiftCode": "G",
+          "branchName": "Corporate HQ — Gulshan-2",
+          "isHolidayDuty": false
+        },
+        {
+          "id": "rst-2026-12-31-emp-05",
+          "date": "2026-12-31",
+          "employeeId": "emp-05",
+          "employeeName": "Rakibul Islam",
+          "department": "FTTx Field & Core Operations",
+          "shiftCode": "M",
+          "branchName": "Uttara Sector-7 POP",
+          "isHolidayDuty": false
+        }
+      ],
+      "shiftSwaps": [
+        {
+          "id": "swp-01",
+          "requesterId": "emp-01",
+          "requesterName": "Md. Shakil Ahmed",
+          "targetEmployeeId": "emp-05",
+          "targetEmployeeName": "Rakibul Islam",
+          "date": "2026-12-31",
+          "fromShiftCode": "G",
+          "toShiftCode": "E",
+          "reason": "Scheduled core OLT optical power migration window.",
+          "status": "Pending",
+          "createdAt": "2026-12-25T08:52:17.734Z"
+        }
+      ],
+      "overtimeEntries": [
+        {
+          "id": "ot-01",
+          "employeeId": "emp-01",
+          "employeeName": "Md. Shakil Ahmed",
+          "date": "2026-12-21",
+          "hours": 4,
+          "multiplier": 1.5,
+          "reason": "Emergency 48-core backbone fiber cut restoration at Mirpur-10.",
+          "kind": "Emergency Fiber Cut",
+          "estimatedPayBdt": 1350,
+          "status": "Pending",
+          "createdAt": "2026-12-25T08:52:17.734Z"
+        }
+      ],
+      "geofencePunches": [
+        {
+          "id": "gfp-01",
+          "employeeId": "emp-01",
+          "employeeName": "Md. Shakil Ahmed",
+          "branchName": "Mirpur-10 Core POP",
+          "lat": 23.8072,
+          "lng": 90.3689,
+          "distanceMeters": 39,
+          "allowedRadiusMeters": 350,
+          "withinGeofence": true,
+          "punchType": "IN",
+          "timestampIso": "2026-12-25T05:52:17.735Z",
+          "exceptionFlag": false
+        },
+        {
+          "id": "gfp-02",
+          "employeeId": "emp-05",
+          "employeeName": "Rakibul Islam",
+          "branchName": "Uttara Sector-7 POP",
+          "lat": 23.8768,
+          "lng": 90.3919,
+          "distanceMeters": 659,
+          "allowedRadiusMeters": 350,
+          "withinGeofence": false,
+          "punchType": "IN",
+          "timestampIso": "2026-12-25T06:52:17.735Z",
+          "exceptionFlag": true,
+          "note": "Outside Uttara POP 350m geofence during field drop splicing."
+        }
+      ],
+      "attendanceLocks": [
+        {
+          "month": "2026-12",
+          "locked": false
+        }
+      ],
+      "salaryRevisions": [
+        {
+          "id": "rev-01",
+          "employeeId": "emp-01",
+          "employeeName": "Md. Shakil Ahmed",
+          "effectiveDate": "2025-07-01",
+          "previousBaseBdt": 36000,
+          "newBaseBdt": 42000,
+          "incrementPct": 16.7,
+          "reason": "Annual appraisal & promotion to Senior FTTx Engineer.",
+          "approvedBy": "Mahfuzur Rahman",
+          "createdAt": "2025-07-01T10:00:00.000Z"
+        }
+      ],
+      "loans": [
+        {
+          "id": "ln-01",
+          "employeeId": "emp-01",
+          "employeeName": "Md. Shakil Ahmed",
+          "kind": "Salary Advance",
+          "principalBdt": 15000,
+          "monthlyInstallmentBdt": 5000,
+          "remainingBalanceBdt": 10000,
+          "issuedDate": "2026-12-21",
+          "status": "Active",
+          "remarks": "Approved medical emergency advance (3-month deduction)."
+        }
+      ],
+      "settlements": [],
+      "taxConfig": {
+        "countryProfile": "Bangladesh",
+        "currencyCode": "BDT",
+        "currencySymbol": "৳",
+        "annualTaxFreeThresholdBdt": 350000,
+        "pfEmployeePct": 5,
+        "pfEmployerPct": 5,
+        "stampFeeBdt": 10,
+        "professionalTaxBdt": 0,
+        "slabs": [
+          {
+            "id": "bd-1",
+            "upToAnnualBdt": 350000,
+            "ratePct": 0,
+            "label": "First ৳3.5L (Exempt)"
+          },
+          {
+            "id": "bd-2",
+            "upToAnnualBdt": 450000,
+            "ratePct": 5,
+            "label": "Next ৳1L @ 5%"
+          },
+          {
+            "id": "bd-3",
+            "upToAnnualBdt": 750000,
+            "ratePct": 10,
+            "label": "Next ৳3L @ 10%"
+          },
+          {
+            "id": "bd-4",
+            "upToAnnualBdt": 1150000,
+            "ratePct": 15,
+            "label": "Next ৳4L @ 15%"
+          },
+          {
+            "id": "bd-5",
+            "upToAnnualBdt": null,
+            "ratePct": 20,
+            "label": "Balance @ 20%"
+          }
+        ],
+        "lateDaysPerDeduction": 3,
+        "overtimeMultiplier": 1.5,
+        "updatedBy": "Farhana Akter, CMA",
+        "updatedAt": "2026-12-25T08:52:17.734Z"
+      },
+      "payrollHistory": [
+        {
+          "month": "2026-07",
+          "label": "Jul 26",
+          "grossBdt": 212000,
+          "netDisbursedBdt": 224056,
+          "taxDeductedBdt": 9540,
+          "pfDeductedBdt": 8904,
+          "allowancesBdt": 24000,
+          "overtimeBdt": 6500,
+          "headcount": 4,
+          "attritionCount": 0,
+          "attendanceRatePct": 91,
+          "leaveDaysCount": 3
+        },
+        {
+          "month": "2026-08",
+          "label": "Aug 26",
+          "grossBdt": 216500,
+          "netDisbursedBdt": 231764,
+          "taxDeductedBdt": 9743,
+          "pfDeductedBdt": 9093,
+          "allowancesBdt": 24800,
+          "overtimeBdt": 9300,
+          "headcount": 4,
+          "attritionCount": 0,
+          "attendanceRatePct": 92,
+          "leaveDaysCount": 5
+        },
+        {
+          "month": "2026-09",
+          "label": "Sep 26",
+          "grossBdt": 221000,
+          "netDisbursedBdt": 239473,
+          "taxDeductedBdt": 9945,
+          "pfDeductedBdt": 9282,
+          "allowancesBdt": 25600,
+          "overtimeBdt": 12100,
+          "headcount": 5,
+          "attritionCount": 1,
+          "attendanceRatePct": 93,
+          "leaveDaysCount": 7
+        },
+        {
+          "month": "2026-10",
+          "label": "Oct 26",
+          "grossBdt": 225500,
+          "netDisbursedBdt": 238781,
+          "taxDeductedBdt": 10148,
+          "pfDeductedBdt": 9471,
+          "allowancesBdt": 26400,
+          "overtimeBdt": 6500,
+          "headcount": 5,
+          "attritionCount": 0,
+          "attendanceRatePct": 94,
+          "leaveDaysCount": 4
+        },
+        {
+          "month": "2026-11",
+          "label": "Nov 26",
+          "grossBdt": 230000,
+          "netDisbursedBdt": 246490,
+          "taxDeductedBdt": 10350,
+          "pfDeductedBdt": 9660,
+          "allowancesBdt": 27200,
+          "overtimeBdt": 9300,
+          "headcount": 5,
+          "attritionCount": 0,
+          "attendanceRatePct": 95,
+          "leaveDaysCount": 6
+        },
+        {
+          "month": "2026-12",
+          "label": "Dec 26",
+          "grossBdt": 240500,
+          "netDisbursedBdt": 259676,
+          "taxDeductedBdt": 10823,
+          "pfDeductedBdt": 10101,
+          "allowancesBdt": 28000,
+          "overtimeBdt": 12100,
+          "headcount": 5,
+          "attritionCount": 0,
+          "attendanceRatePct": 96,
+          "leaveDaysCount": 3
+        }
+      ],
+      "policyAcknowledgments": [
+        {
+          "id": "ack-doc-01-emp-01",
+          "documentId": "doc-01",
+          "documentCode": "SOP-FTTX-01",
+          "documentTitle": "FTTx Physical & Logical Installation Standard Operating Procedure",
+          "employeeId": "emp-01",
+          "employeeName": "Md. Shakil Ahmed",
+          "acknowledgedAt": "2026-12-23T08:52:17.735Z",
+          "status": "Acknowledged",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-01-emp-02",
+          "documentId": "doc-01",
+          "documentCode": "SOP-FTTX-01",
+          "documentTitle": "FTTx Physical & Logical Installation Standard Operating Procedure",
+          "employeeId": "emp-02",
+          "employeeName": "Engr. Tanvir Hasan",
+          "acknowledgedAt": "2026-12-22T08:52:17.735Z",
+          "status": "Acknowledged",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-01-emp-03",
+          "documentId": "doc-01",
+          "documentCode": "SOP-FTTX-01",
+          "documentTitle": "FTTx Physical & Logical Installation Standard Operating Procedure",
+          "employeeId": "emp-03",
+          "employeeName": "Farhana Akter, CMA",
+          "acknowledgedAt": "2026-12-21T08:52:17.735Z",
+          "status": "Acknowledged",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-01-emp-04",
+          "documentId": "doc-01",
+          "documentCode": "SOP-FTTX-01",
+          "documentTitle": "FTTx Physical & Logical Installation Standard Operating Procedure",
+          "employeeId": "emp-04",
+          "employeeName": "Mahfuzur Rahman",
+          "status": "Pending",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-01-emp-05",
+          "documentId": "doc-01",
+          "documentCode": "SOP-FTTX-01",
+          "documentTitle": "FTTx Physical & Logical Installation Standard Operating Procedure",
+          "employeeId": "emp-05",
+          "employeeName": "Rakibul Islam",
+          "status": "Pending",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-02-emp-01",
+          "documentId": "doc-02",
+          "documentCode": "CBAS-POL-04",
+          "documentTitle": "CBAS Voucher Audit & Sequential Approval Policy (4-Tier: System → Admin → Account → Head)",
+          "employeeId": "emp-01",
+          "employeeName": "Md. Shakil Ahmed",
+          "acknowledgedAt": "2026-12-23T08:52:17.735Z",
+          "status": "Acknowledged",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-02-emp-02",
+          "documentId": "doc-02",
+          "documentCode": "CBAS-POL-04",
+          "documentTitle": "CBAS Voucher Audit & Sequential Approval Policy (4-Tier: System → Admin → Account → Head)",
+          "employeeId": "emp-02",
+          "employeeName": "Engr. Tanvir Hasan",
+          "acknowledgedAt": "2026-12-22T08:52:17.735Z",
+          "status": "Acknowledged",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-02-emp-03",
+          "documentId": "doc-02",
+          "documentCode": "CBAS-POL-04",
+          "documentTitle": "CBAS Voucher Audit & Sequential Approval Policy (4-Tier: System → Admin → Account → Head)",
+          "employeeId": "emp-03",
+          "employeeName": "Farhana Akter, CMA",
+          "acknowledgedAt": "2026-12-21T08:52:17.735Z",
+          "status": "Acknowledged",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-02-emp-04",
+          "documentId": "doc-02",
+          "documentCode": "CBAS-POL-04",
+          "documentTitle": "CBAS Voucher Audit & Sequential Approval Policy (4-Tier: System → Admin → Account → Head)",
+          "employeeId": "emp-04",
+          "employeeName": "Mahfuzur Rahman",
+          "status": "Pending",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-02-emp-05",
+          "documentId": "doc-02",
+          "documentCode": "CBAS-POL-04",
+          "documentTitle": "CBAS Voucher Audit & Sequential Approval Policy (4-Tier: System → Admin → Account → Head)",
+          "employeeId": "emp-05",
+          "employeeName": "Rakibul Islam",
+          "status": "Pending",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-03-emp-01",
+          "documentId": "doc-03",
+          "documentCode": "HR-ATT-02",
+          "documentTitle": "Geo-Tagged WebAttendance & Field Conveyance Entitlement",
+          "employeeId": "emp-01",
+          "employeeName": "Md. Shakil Ahmed",
+          "acknowledgedAt": "2026-12-23T08:52:17.735Z",
+          "status": "Acknowledged",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-03-emp-02",
+          "documentId": "doc-03",
+          "documentCode": "HR-ATT-02",
+          "documentTitle": "Geo-Tagged WebAttendance & Field Conveyance Entitlement",
+          "employeeId": "emp-02",
+          "employeeName": "Engr. Tanvir Hasan",
+          "acknowledgedAt": "2026-12-22T08:52:17.735Z",
+          "status": "Acknowledged",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-03-emp-03",
+          "documentId": "doc-03",
+          "documentCode": "HR-ATT-02",
+          "documentTitle": "Geo-Tagged WebAttendance & Field Conveyance Entitlement",
+          "employeeId": "emp-03",
+          "employeeName": "Farhana Akter, CMA",
+          "acknowledgedAt": "2026-12-21T08:52:17.735Z",
+          "status": "Acknowledged",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-03-emp-04",
+          "documentId": "doc-03",
+          "documentCode": "HR-ATT-02",
+          "documentTitle": "Geo-Tagged WebAttendance & Field Conveyance Entitlement",
+          "employeeId": "emp-04",
+          "employeeName": "Mahfuzur Rahman",
+          "status": "Pending",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-03-emp-05",
+          "documentId": "doc-03",
+          "documentCode": "HR-ATT-02",
+          "documentTitle": "Geo-Tagged WebAttendance & Field Conveyance Entitlement",
+          "employeeId": "emp-05",
+          "employeeName": "Rakibul Islam",
+          "status": "Pending",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-04-emp-01",
+          "documentId": "doc-04",
+          "documentCode": "BTRC-COMP-09",
+          "documentTitle": "BTRC IPDR Logging & Mushak 6.3 VAT Invoice Retention Checklist",
+          "employeeId": "emp-01",
+          "employeeName": "Md. Shakil Ahmed",
+          "acknowledgedAt": "2026-12-23T08:52:17.735Z",
+          "status": "Acknowledged",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-04-emp-02",
+          "documentId": "doc-04",
+          "documentCode": "BTRC-COMP-09",
+          "documentTitle": "BTRC IPDR Logging & Mushak 6.3 VAT Invoice Retention Checklist",
+          "employeeId": "emp-02",
+          "employeeName": "Engr. Tanvir Hasan",
+          "acknowledgedAt": "2026-12-22T08:52:17.735Z",
+          "status": "Acknowledged",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-04-emp-03",
+          "documentId": "doc-04",
+          "documentCode": "BTRC-COMP-09",
+          "documentTitle": "BTRC IPDR Logging & Mushak 6.3 VAT Invoice Retention Checklist",
+          "employeeId": "emp-03",
+          "employeeName": "Farhana Akter, CMA",
+          "acknowledgedAt": "2026-12-21T08:52:17.735Z",
+          "status": "Acknowledged",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-04-emp-04",
+          "documentId": "doc-04",
+          "documentCode": "BTRC-COMP-09",
+          "documentTitle": "BTRC IPDR Logging & Mushak 6.3 VAT Invoice Retention Checklist",
+          "employeeId": "emp-04",
+          "employeeName": "Mahfuzur Rahman",
+          "status": "Pending",
+          "dueDate": "2027-01-06"
+        },
+        {
+          "id": "ack-doc-04-emp-05",
+          "documentId": "doc-04",
+          "documentCode": "BTRC-COMP-09",
+          "documentTitle": "BTRC IPDR Logging & Mushak 6.3 VAT Invoice Retention Checklist",
+          "employeeId": "emp-05",
+          "employeeName": "Rakibul Islam",
+          "status": "Pending",
+          "dueDate": "2027-01-06"
+        }
+      ],
+      "statutoryDeadlines": [
+        {
+          "id": "st-01",
+          "title": "Monthly TDS / Salary Withholding Deposit",
+          "authority": "NBR (Bangladesh)",
+          "category": "Tax / TDS",
+          "dueDate": "2026-12-31",
+          "status": "Due Soon",
+          "ownerRole": "Accountant"
+        },
+        {
+          "id": "st-02",
+          "title": "Mushak 9.1 Monthly VAT Return Filing",
+          "authority": "NBR VAT Online",
+          "category": "VAT / Mushak",
+          "dueDate": "2027-01-06",
+          "status": "Upcoming",
+          "ownerRole": "Accountant"
+        },
+        {
+          "id": "st-03",
+          "title": "Provident Fund Trustee Contribution",
+          "authority": "PF Board",
+          "category": "PF / Gratuity",
+          "dueDate": "2027-01-22",
+          "status": "Upcoming",
+          "ownerRole": "Accountant"
+        },
+        {
+          "id": "st-04",
+          "title": "BTRC Quarterly Staff & Safety Return",
+          "authority": "BTRC",
+          "category": "BTRC / Regulatory",
+          "dueDate": "2026-12-21",
+          "status": "Completed",
+          "ownerRole": "Admin",
+          "completedBy": "Admin Operations",
+          "completedAt": "2026-12-21"
+        }
+      ],
+      "auditTrail": [
+        {
+          "id": "aud-2-my2r59zc",
+          "seq": 2,
+          "timestampIso": "2026-12-25T08:52:17.736Z",
+          "actorName": "Farhana Akter, CMA",
+          "actorRole": "accounts",
+          "module": "Payroll",
+          "action": "TAX_PROFILE_SET",
+          "targetId": "tax-rules",
+          "summary": "Verified Bangladesh FY tax slabs (৳3.5L exempt, 5% PF match).",
+          "changes": [
+            {
+              "field": "pfEmployeePct",
+              "from": "0",
+              "to": "5"
+            },
+            {
+              "field": "annualTaxFreeThresholdBdt",
+              "from": "0",
+              "to": "350000"
+            }
+          ],
+          "ipAddress": "127.0.0.1",
+          "prevHash": "2af39d2f64a014e7b8405aea9f1def20194bb312ecf5dfcc03df70676ad1e4f1",
+          "entryHash": "c098623010beb8e68bf32098b2fe7ad363d637eb87039d4f0ae8b0473ce65987"
+        },
+        {
+          "id": "aud-1-my2r59zc",
+          "seq": 1,
+          "timestampIso": "2026-12-25T08:52:17.736Z",
+          "actorName": "System Initializer",
+          "actorRole": "system",
+          "module": "Compliance",
+          "action": "SUITE_INITIALIZED",
+          "targetId": "hrms-enterprise",
+          "summary": "Initialized Enterprise HRMS, Payroll & Immutable Audit Chain.",
+          "changes": [
+            {
+              "field": "countryProfile",
+              "from": "unset",
+              "to": "Bangladesh"
+            },
+            {
+              "field": "hashChain",
+              "from": "none",
+              "to": "SHA-256 enabled"
+            }
+          ],
+          "ipAddress": "127.0.0.1",
+          "prevHash": "GENESIS_0000000000000000",
+          "entryHash": "2af39d2f64a014e7b8405aea9f1def20194bb312ecf5dfcc03df70676ad1e4f1"
+        }
+      ],
+      "whiteLabel": {
+        "appName": "FiberCore ISP ERP",
+        "tagline": "Enterprise NOC, CBAS & HRMS Suite",
+        "logoUrl": "",
+        "faviconUrl": "",
+        "supportEmail": "ops@alobd.com",
+        "supportPhone": "+880 9612-000100",
+        "preloaderEnabled": true,
+        "preloaderText": "Initializing Enterprise Workspace…",
+        "preloaderStyle": "minimal-ring",
+        "timezone": "Asia/Dhaka",
+        "locale": "en-BD",
+        "dateFormat": "DD-MMM-YYYY",
+        "updatedBy": "System Default",
+        "updatedAt": "2026-12-25T08:52:17.734Z"
+      }
+    }
   }
 }

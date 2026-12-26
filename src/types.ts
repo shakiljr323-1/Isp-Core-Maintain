@@ -978,6 +978,13 @@ export interface StaffAttendancePayroll {
   lastCheckInLng: number;
   lastCheckInLocation: string;
   payrollStatus: 'Pending' | 'Disbursed';
+  salaryableDays?: number;
+  daysInMonth?: number;
+  attendanceDeductionBdt?: number;
+  lateCount?: number;
+  absentCount?: number;
+  lateDeductionDays?: number;
+  autoCalculatedAt?: string;
 }
 
 export interface DemoTrialLink {
@@ -2525,6 +2532,122 @@ export interface ErpEmployeeProfile {
   avatarGradient: string;
   advanceBalanceBdt: number;
   monthlyConveyanceCapBdt: number;
+  allowedIps?: string[];
+  allowedWebAttendance?: boolean;
+  dutyShift?: string;
+  assignedPopId?: string;
+  monthlyBaseSalaryBdt?: number;
+}
+
+export interface ErpWebPunchRecord {
+  id: string;
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  department: string;
+  popLocation: string;
+  assignedPopId?: string;
+  date: string;
+  punchTimeIso: string;
+  punchTimeDisplay: string;
+  fromIp: string;
+  ipAllowed: boolean;
+  ipMatchedRule: string | null;
+  vpnWarning: boolean;
+  geoLat: number;
+  geoLng: number;
+  submittedBy: string;
+  photoDataUrl: string;
+  processStatus: 'Pending' | 'Processed' | 'Flagged';
+  processedBy?: string;
+  processedAt?: string;
+  notes?: string;
+}
+
+export type ErpAttendanceRequestType =
+  | 'outstation'
+  | 'regular_adjustment'
+  | 'work_requisition'
+  | 'late_adjustment';
+
+export interface ErpAttendanceRequest {
+  id: string;
+  employeeId: string;
+  employeeCode: string;
+  employeeName: string;
+  department: string;
+  requestType: ErpAttendanceRequestType;
+  targetDate: string;
+  endDate?: string;
+  requestedInTime?: string;
+  requestedOutTime?: string;
+  location?: string;
+  reason: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  decidedBy?: string;
+  decidedAt?: string;
+  createdAt: string;
+}
+
+export interface ErpMonthlyAttendanceDayRow {
+  dayNumber: string;
+  date: string;
+  dayName: string;
+  dutyShift: string;
+  checkInTime: string;
+  checkOutTime: string;
+  lastPunch: string;
+  isLate: boolean;
+  lateAdjusted: boolean;
+  lateMinutes: number;
+  isEarlyOut: boolean;
+  finalStatus:
+    | 'Present'
+    | 'Late'
+    | 'Absent'
+    | 'Weekend'
+    | 'Holiday'
+    | 'Outstation'
+    | 'Leave (Approved)'
+    | 'Leave (Pending)'
+    | 'Leave (Rejected)'
+    | 'LWP'
+    | 'Upcoming';
+  statusLabel: string;
+  holidayName?: string;
+  canAdjustLate: boolean;
+  source?: 'web-punch' | 'gps' | 'request' | 'leave' | 'calendar';
+}
+
+export interface ErpMonthlyAttendanceSummary {
+  month: string;
+  totalDaysInMonth: number;
+  totalHolidays: number;
+  totalWeekend: number;
+  totalDayOff: number;
+  totalOutstation: number;
+  totalPresence: number;
+  totalAbsent: number;
+  totalLate: number;
+  totalEarlyOut: number;
+  approvedLeave: number;
+  rejectedLeave: number;
+  totalLwp: number;
+  lateDeductionDays: number;
+  totalSalaryableDays: number;
+}
+
+export interface ErpAutoSalaryEstimate {
+  baseSalaryBdt: number;
+  daysInMonth: number;
+  salaryableDays: number;
+  perDayRateBdt: number;
+  absentDays: number;
+  lwpDays: number;
+  lateCount: number;
+  lateDeductionDays: number;
+  attendanceDeductionBdt: number;
+  estimatedNetSalaryBdt: number;
 }
 
 export interface ErpAttendanceRecord {
@@ -2699,6 +2822,335 @@ export interface ErpDocumentItem {
   updatedAt: string;
   summary: string;
   content: string;
+}
+
+// --- ENTERPRISE HRMS, PAYROLL, COMPLIANCE & WHITE-LABEL SUITE ---
+export type ErpEmploymentStatus = 'Active' | 'Probation' | 'Notice' | 'On Leave' | 'Separated';
+
+export interface ErpDocumentVaultItem {
+  id: string;
+  employeeId: string;
+  title: string;
+  category: 'NID / Passport' | 'Contract' | 'Academic' | 'Bank Proof' | 'BTRC / Certification' | 'Policy Signed';
+  fileName: string;
+  uploadedAt: string;
+  expiresAt?: string;
+  verified: boolean;
+  verifiedBy?: string;
+}
+
+export interface ErpDependentRecord {
+  id: string;
+  employeeId: string;
+  name: string;
+  relation: 'Spouse' | 'Child' | 'Father' | 'Mother' | 'Sibling';
+  dateOfBirth: string;
+  phone?: string;
+  insuranceCovered: boolean;
+}
+
+export interface ErpLifecycleEvent {
+  id: string;
+  employeeId: string;
+  date: string;
+  type: 'Joined' | 'Probation Review' | 'Confirmed' | 'Promotion' | 'Transfer' | 'Salary Revision' | 'Warning' | 'Separation';
+  title: string;
+  details: string;
+  recordedBy: string;
+}
+
+export interface ErpEmployeeDossier {
+  employeeId: string;
+  employmentStatus: ErpEmploymentStatus;
+  managerId?: string;
+  branchId: string;
+  branchName: string;
+  branchLat: number;
+  branchLng: number;
+  geofenceRadiusMeters: number;
+  joiningDate: string;
+  confirmationDate?: string;
+  probationEndDate?: string;
+  workLocationType: 'On-Site POP' | 'Head Office' | 'Field' | 'Hybrid';
+  nidNumber: string;
+  tinNumber?: string;
+  dateOfBirth: string;
+  gender: 'Male' | 'Female' | 'Other';
+  bloodGroup: string;
+  maritalStatus: 'Single' | 'Married';
+  presentAddress: string;
+  permanentAddress: string;
+  emergencyContactName: string;
+  emergencyContactPhone: string;
+  bankName: string;
+  bankAccountNo: string;
+  bankRoutingNo: string;
+  mfsWallet?: string;
+  basicPct: number;
+  houseRentPct: number;
+  medicalPct: number;
+  conveyanceFixedBdt: number;
+  pfEligible: boolean;
+  leaveBalanceAnnual: number;
+  leaveBalanceCasual: number;
+  leaveBalanceSick: number;
+  leaveUsedAnnual: number;
+  leaveUsedCasual: number;
+  leaveUsedSick: number;
+  defaultShiftCode: string;
+}
+
+export interface ErpShiftDefinition {
+  code: string;
+  name: string;
+  startTime: string;
+  endTime: string;
+  graceMinutes: number;
+  color: string;
+  minHeadcount: number;
+}
+
+export interface ErpShiftRosterEntry {
+  id: string;
+  date: string;
+  employeeId: string;
+  employeeName: string;
+  department: string;
+  shiftCode: string;
+  branchName: string;
+  isOvertime?: boolean;
+  isHolidayDuty?: boolean;
+}
+
+export interface ErpShiftSwapRequest {
+  id: string;
+  requesterId: string;
+  requesterName: string;
+  targetEmployeeId: string;
+  targetEmployeeName: string;
+  date: string;
+  fromShiftCode: string;
+  toShiftCode: string;
+  reason: string;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  decidedBy?: string;
+  decidedAt?: string;
+  createdAt: string;
+}
+
+export interface ErpOvertimeEntry {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  date: string;
+  hours: number;
+  multiplier: number;
+  reason: string;
+  kind: 'Regular OT' | 'Holiday Duty' | 'Emergency Fiber Cut';
+  estimatedPayBdt: number;
+  status: 'Pending' | 'Approved' | 'Rejected';
+  createdAt: string;
+}
+
+export interface ErpGeofencePunchLog {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  branchName: string;
+  lat: number;
+  lng: number;
+  distanceMeters: number;
+  allowedRadiusMeters: number;
+  withinGeofence: boolean;
+  punchType: 'IN' | 'OUT';
+  timestampIso: string;
+  exceptionFlag: boolean;
+  note?: string;
+}
+
+export interface ErpAttendanceLockState {
+  month: string;
+  locked: boolean;
+  lockedBy?: string;
+  lockedAt?: string;
+}
+
+export interface ErpSalaryRevision {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  effectiveDate: string;
+  previousBaseBdt: number;
+  newBaseBdt: number;
+  incrementPct: number;
+  reason: string;
+  approvedBy: string;
+  createdAt: string;
+}
+
+export interface ErpEmployeeLoan {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  kind: 'Salary Advance' | 'Festival Loan' | 'Emergency Loan' | 'Arrear Adjustment';
+  principalBdt: number;
+  monthlyInstallmentBdt: number;
+  remainingBalanceBdt: number;
+  issuedDate: string;
+  status: 'Active' | 'Settled' | 'Pending';
+  remarks: string;
+}
+
+export interface ErpFnfSettlement {
+  id: string;
+  employeeId: string;
+  employeeName: string;
+  employeeCode: string;
+  lastWorkingDate: string;
+  noticeShortfallDays: number;
+  unpaidSalaryBdt: number;
+  leaveEncashmentDays: number;
+  leaveEncashmentBdt: number;
+  gratuityBdt: number;
+  pfRefundBdt: number;
+  loanRecoveryBdt: number;
+  noticeRecoveryBdt: number;
+  netSettlementBdt: number;
+  status: 'Draft' | 'Approved' | 'Paid';
+  createdBy: string;
+  createdAt: string;
+}
+
+export interface ErpTaxSlabRule {
+  id: string;
+  upToAnnualBdt: number | null;
+  ratePct: number;
+  label: string;
+}
+
+export interface ErpTaxStatutoryConfig {
+  countryProfile: 'Bangladesh' | 'Global Standard' | 'India' | 'UAE (Tax-Free)';
+  currencyCode: 'BDT' | 'USD' | 'INR' | 'AED';
+  currencySymbol: string;
+  annualTaxFreeThresholdBdt: number;
+  pfEmployeePct: number;
+  pfEmployerPct: number;
+  stampFeeBdt: number;
+  professionalTaxBdt: number;
+  lateDaysPerDeduction: number;
+  overtimeMultiplier: number;
+  slabs: ErpTaxSlabRule[];
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface ErpPayrollHistoryPoint {
+  month: string;
+  label: string;
+  grossBdt: number;
+  netDisbursedBdt: number;
+  taxDeductedBdt: number;
+  pfDeductedBdt: number;
+  allowancesBdt: number;
+  overtimeBdt: number;
+  headcount: number;
+  attritionCount: number;
+  attendanceRatePct: number;
+  leaveDaysCount: number;
+}
+
+export interface ErpPolicyAckRecord {
+  id: string;
+  documentId: string;
+  documentCode: string;
+  documentTitle: string;
+  employeeId: string;
+  employeeName: string;
+  acknowledgedAt?: string;
+  status: 'Acknowledged' | 'Pending';
+  dueDate: string;
+}
+
+export interface ErpStatutoryDeadline {
+  id: string;
+  title: string;
+  authority: string;
+  category: 'Tax / TDS' | 'PF / Gratuity' | 'VAT / Mushak' | 'BTRC / Regulatory' | 'Labor Audit';
+  dueDate: string;
+  status: 'Completed' | 'Due Soon' | 'Upcoming' | 'Overdue';
+  ownerRole: 'Admin' | 'Accountant' | 'Head';
+  completedBy?: string;
+  completedAt?: string;
+}
+
+export interface ErpAuditFieldDiff {
+  field: string;
+  from: string;
+  to: string;
+}
+
+export interface ErpImmutableAuditEntry {
+  id: string;
+  seq: number;
+  timestampIso: string;
+  actorName: string;
+  actorRole: string;
+  module: 'HR' | 'Attendance' | 'Roster' | 'Payroll' | 'Compliance' | 'White-Label';
+  action: string;
+  targetId: string;
+  summary: string;
+  changes: ErpAuditFieldDiff[];
+  ipAddress: string;
+  prevHash: string;
+  entryHash: string;
+}
+
+export interface ErpWhiteLabelConfig {
+  appName: string;
+  tagline: string;
+  logoUrl: string;
+  faviconUrl: string;
+  supportEmail: string;
+  supportPhone: string;
+  preloaderEnabled: boolean;
+  preloaderText: string;
+  preloaderStyle: 'spinner' | 'pulse-bar' | 'minimal-ring';
+  timezone: string;
+  locale: string;
+  dateFormat: 'YYYY-MM-DD' | 'DD-MMM-YYYY' | 'DD/MM/YYYY';
+  updatedBy: string;
+  updatedAt: string;
+}
+
+export interface ErpOpenPosition {
+  id: string;
+  title: string;
+  department: string;
+  branchName: string;
+  openings: number;
+  priority: 'Urgent' | 'Normal';
+  postedAt: string;
+}
+
+export interface ErpGeofencePunchResult {
+  log: ErpGeofencePunchLog;
+  withinGeofence: boolean;
+  distanceMeters: number;
+  allowedRadiusMeters: number;
+  message: string;
+}
+
+export interface ErpPayrollPreRunReport {
+  month: string;
+  attendanceLocked: boolean;
+  pendingLeavesCount: number;
+  pendingShiftSwapsCount: number;
+  pendingOvertimeCount: number;
+  pendingWebPunchesCount: number;
+  missingBankAccountsCount: number;
+  readyToRun: boolean;
+  blockers: string[];
+  warnings: string[];
 }
 
 export interface ErpDepartmentBudget {

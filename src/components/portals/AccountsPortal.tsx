@@ -3,6 +3,7 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   Banknote,
+  Calculator,
   CheckCircle2,
   ClipboardCheck,
   Clock,
@@ -21,7 +22,13 @@ import {
   Wallet,
   X,
 } from 'lucide-react';
-import { accountsApi, AccountsOverviewPayload, ispApi, staffErpApi } from '../../api/client';
+import {
+  accountsApi,
+  AccountsOverviewPayload,
+  ispApi,
+  smartAttendanceApi,
+  staffErpApi,
+} from '../../api/client';
 import type {
   ErpApprovalRequest,
   ErpCashBookEntry,
@@ -33,6 +40,9 @@ import type {
   Subscriber,
   UpstreamBandwidthCost,
 } from '../../types';
+import { AccountantPayrollControlView } from '../hrms/HrmsCommandDashboards';
+import { PayrollStudioSuite } from '../hrms/PayrollStudioSuite';
+import { ComplianceAuditSuite } from '../hrms/ComplianceAuditSuite';
 
 interface AccountsPortalProps {
   token: string;
@@ -49,7 +59,7 @@ interface AccountsPortalProps {
   onNotify: (msg: string) => void;
 }
 
-type AccountsTab = 'overview' | 'approvals' | 'billing' | 'salary' | 'cashbook';
+type AccountsTab = 'overview' | 'approvals' | 'billing' | 'salary' | 'payroll-studio' | 'compliance' | 'cashbook';
 type ApprovalFilter = 'awaiting-account' | 'ready-disburse' | 'in-review' | 'disbursed' | 'returned' | 'all';
 
 const CHAIN_BADGE_LABELS: Record<string, string> = {
@@ -118,6 +128,37 @@ export const AccountsPortal: React.FC<AccountsPortalProps> = ({
   // Payroll disbursement channel
   const [salaryChannelMap, setSalaryChannelMap] = useState<Record<string, 'Cash' | 'bKash' | 'Nagad' | 'Bank'>>({});
   const [salaryEditMap, setSalaryEditMap] = useState<Record<string, { allow: string; ot: string; ded: string }>>({});
+  const [payrollMonth, setPayrollMonth] = useState<string>(() => {
+    const n = new Date();
+    return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}`;
+  });
+  const [autoPayrollRows, setAutoPayrollRows] = useState<StaffAttendancePayroll[] | null>(null);
+  const [runningAutoPayroll, setRunningAutoPayroll] = useState(false);
+
+  const displayedPayroll = autoPayrollRows || staffPayroll;
+
+  const handleRunAutoPayroll = async () => {
+    setRunningAutoPayroll(true);
+    try {
+      const res = await smartAttendanceApi.runAutoPayroll(token, payrollMonth);
+      setAutoPayrollRows(res.staffPayroll);
+      const nextEdits: Record<string, { allow: string; ot: string; ded: string }> = {};
+      for (const p of res.staffPayroll) {
+        nextEdits[p.id] = {
+          allow: String(p.fieldAllowanceBdt || 0),
+          ot: String(p.overtimeBdt || 0),
+          ded: String(p.attendanceDeductionBdt ?? p.deductionsBdt ?? 0),
+        };
+      }
+      setSalaryEditMap(nextEdits);
+      onNotify(res.message);
+      await loadOverview();
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : 'Auto-salary calculation failed.');
+    } finally {
+      setRunningAutoPayroll(false);
+    }
+  };
 
   const brand = companyName || 'ALOBD Ltd';
 
@@ -590,6 +631,8 @@ export const AccountsPortal: React.FC<AccountsPortalProps> = ({
       icon: Users,
       badge: staffPayroll.filter((p) => p.payrollStatus !== 'Disbursed').length,
     },
+    { key: 'payroll-studio', label: 'Payroll Studio & Tax', icon: Calculator },
+    { key: 'compliance', label: 'Compliance & Audit', icon: ShieldCheck },
     { key: 'cashbook', label: 'Cash Book & Ledger', icon: Wallet },
   ];
 
@@ -727,6 +770,16 @@ export const AccountsPortal: React.FC<AccountsPortalProps> = ({
       {/* TAB 1: OVERVIEW */}
       {tab === 'overview' && (
         <div className="space-y-4">
+          <AccountantPayrollControlView
+            token={token}
+            month={payrollMonth}
+            onNotify={onNotify}
+            onTriggerPayrollRun={() => {
+              setTab('salary');
+              void handleRunAutoPayroll();
+            }}
+            onOpenPayrollStudio={() => setTab('payroll-studio')}
+          />
           <div className="noc-card rounded-xl p-5 space-y-3">
             <div className="flex items-center justify-between">
               <div>
@@ -1047,27 +1100,45 @@ export const AccountsPortal: React.FC<AccountsPortalProps> = ({
             <div>
               <h3 className="text-sm font-bold text-white">Staff Salary &amp; Payroll Disbursement</h3>
               <p className="text-xs text-slate-400">
-                Adjust allowances, overtime &amp; deductions, disburse salaries directly to Cash Book, or submit a Salary Requisition through System → Admin → Account → Head.
+                Auto-calculate monthly salaries from attendance Salaryable days (3 Late = 1 day deduction, Absent/LWP), adjust allowances, or disburse directly to Cash Book.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => {
-                setReqType('Salary Requisition');
-                setShowNewReqModal(true);
-              }}
-              className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-300"
-            >
-              <Plus className="h-3.5 w-3.5" />
-              <span>New Salary Requisition</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              <input
+                type="month"
+                value={payrollMonth}
+                onChange={(e) => setPayrollMonth(e.target.value)}
+                className="rounded-lg border border-slate-700 bg-[#080d18] px-2.5 py-1.5 font-mono text-xs text-cyan-200 outline-none"
+              />
+              <button
+                type="button"
+                disabled={runningAutoPayroll}
+                onClick={() => void handleRunAutoPayroll()}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-cyan-400/40 bg-cyan-500/15 px-3 py-1.5 text-xs font-bold text-cyan-200 hover:bg-cyan-500/25 disabled:opacity-50"
+              >
+                <Calculator className="h-3.5 w-3.5" />
+                <span>{runningAutoPayroll ? 'Calculating…' : 'Auto-Calculate Attendance'}</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setReqType('Salary Requisition');
+                  setShowNewReqModal(true);
+                }}
+                className="inline-flex items-center gap-1.5 rounded-lg bg-amber-400 px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-amber-300"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                <span>New Salary Requisition</span>
+              </button>
+            </div>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full min-w-[780px] text-left text-xs">
+            <table className="w-full min-w-[960px] text-left text-xs">
               <thead className="border-b border-slate-800 text-[10px] uppercase tracking-wider text-slate-400">
                 <tr>
                   <th className="py-2 pr-3">Employee</th>
-                  <th className="py-2 pr-3">Attendance</th>
+                  <th className="py-2 pr-3">Salaryable</th>
+                  <th className="py-2 pr-3 text-right">Att. Ded.</th>
                   <th className="py-2 pr-3 text-right">Base Salary</th>
                   <th className="py-2 pr-3 text-right">Allowance</th>
                   <th className="py-2 pr-3 text-right">Overtime</th>
@@ -1077,7 +1148,7 @@ export const AccountsPortal: React.FC<AccountsPortalProps> = ({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-800/70">
-                {staffPayroll.map((p) => {
+                {displayedPayroll.map((p) => {
                   const edits = salaryEditMap[p.id] || {
                     allow: String(p.fieldAllowanceBdt || 0),
                     ot: String(p.overtimeBdt || 0),
@@ -1095,8 +1166,18 @@ export const AccountsPortal: React.FC<AccountsPortalProps> = ({
                           {p.staffId} · {p.role} · {p.zone}
                         </div>
                       </td>
-                      <td className="py-3 pr-3 font-mono text-slate-300">
-                        {p.daysPresent}/{p.daysTotal || 26} d
+                      <td className="py-3 pr-3 font-mono tabular-nums">
+                        <div className="font-semibold text-emerald-300">
+                          {p.salaryableDays ?? p.daysPresent}/{p.daysInMonth ?? p.daysTotal ?? 30} d
+                        </div>
+                        {(p.lateCount !== undefined || p.absentCount !== undefined) && (
+                          <div className="text-[10px] text-slate-400">
+                            {p.lateCount ?? 0}L · {p.absentCount ?? 0}A
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3 pr-3 text-right font-mono tabular-nums text-rose-300">
+                        {p.attendanceDeductionBdt ? `-${fmtBdt(p.attendanceDeductionBdt)}` : '—'}
                       </td>
                       <td className="py-3 pr-3 text-right font-mono text-slate-200">{fmtBdt(p.baseSalaryBdt)}</td>
                       <td className="py-3 pr-3 text-right">
@@ -1184,6 +1265,22 @@ export const AccountsPortal: React.FC<AccountsPortalProps> = ({
             </table>
           </div>
         </div>
+      )}
+
+      {/* TAB 4B: ENTERPRISE PAYROLL STUDIO & TAX RULES */}
+      {tab === 'payroll-studio' && (
+        <PayrollStudioSuite
+          token={token}
+          month={payrollMonth}
+          onMonthChange={setPayrollMonth}
+          onRunAutoPayroll={() => void handleRunAutoPayroll()}
+          onNotify={onNotify}
+        />
+      )}
+
+      {/* TAB 4C: COMPLIANCE & IMMUTABLE AUDIT TRAIL */}
+      {tab === 'compliance' && (
+        <ComplianceAuditSuite token={token} onNotify={onNotify} />
       )}
 
       {/* TAB 5: CASH BOOK & EMPLOYEE LEDGER */}

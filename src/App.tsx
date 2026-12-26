@@ -738,6 +738,32 @@ export default function App() {
     }
   }, [activeTenantBrand?.primaryColor]);
 
+  // Apply persisted White-Label Studio branding (title & favicon) on page reload
+  useEffect(() => {
+    if (typeof document === 'undefined') return;
+    let cancelled = false;
+    fetch('/api/hrms/white-label')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        if (cancelled || !data?.whiteLabel) return;
+        const wl = data.whiteLabel as { appName?: string; faviconUrl?: string };
+        if (wl.appName) document.title = wl.appName;
+        if (wl.faviconUrl) {
+          let link = document.querySelector<HTMLLinkElement>('link[rel="icon"]');
+          if (!link) {
+            link = document.createElement('link');
+            link.rel = 'icon';
+            document.head.appendChild(link);
+          }
+          link.href = wl.faviconUrl;
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
   const isSpecializedAdminSubTier =
     session?.staffTier === 'accounts-officer' || session?.staffTier === 'hr-payroll-admin';
   const isSuperAdmin = Boolean(

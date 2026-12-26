@@ -9,11 +9,13 @@ import {
   Copy,
   GitBranch,
   Layers,
+  Plus,
   Radio,
   RotateCcw,
   Ruler,
   ShieldAlert,
   Sparkles,
+  Trash2,
   Waypoints,
   Zap,
 } from 'lucide-react';
@@ -65,7 +67,67 @@ interface ScenarioPreset {
   transceiverId: string;
 }
 
+interface CustomWavelengthPreset {
+  id: string;
+  name: string;
+  wavelength: WavelengthNm;
+  attenuationDbKm: number;
+}
+
+const CUSTOM_WL_STORAGE_KEY = 'optical_link_budget_custom_wl_presets_v1';
+
 const WAVELENGTHS: WavelengthNm[] = [1310, 1490, 1550, 1625];
+
+const WAVELENGTH_PRESETS: Record<
+  WavelengthNm,
+  { band: string; shortRole: string; description: string; badgeClass: string }
+> = {
+  1310: {
+    band: 'O-Band',
+    shortRole: 'US / 10G LR',
+    description: 'GPON/EPON upstream (ONU → OLT) & 10GBASE-LR short metro links',
+    badgeClass: 'text-sky-300',
+  },
+  1490: {
+    band: 'S-Band',
+    shortRole: 'GPON DS',
+    description: 'FTTH downstream data channel (OLT → ONU) standard wavelength',
+    badgeClass: 'text-cyan-300',
+  },
+  1550: {
+    band: 'C-Band',
+    shortRole: 'DWDM / Long',
+    description: 'CATV/RF overlay, XGS-PON, ER/ZR metro & long-haul DWDM spans',
+    badgeClass: 'text-emerald-300',
+  },
+  1625: {
+    band: 'L-Band',
+    shortRole: 'OTDR / Test',
+    description: 'Out-of-band live fiber monitoring, OTDR testing & macro-bend checks',
+    badgeClass: 'text-violet-300',
+  },
+};
+
+function loadCustomWavelengthPresets(): CustomWavelengthPreset[] {
+  if (typeof window === 'undefined') return [];
+  try {
+    const raw = window.localStorage.getItem(CUSTOM_WL_STORAGE_KEY);
+    if (!raw) return [];
+    const parsed = JSON.parse(raw);
+    if (!Array.isArray(parsed)) return [];
+    return parsed.filter(
+      (item): item is CustomWavelengthPreset =>
+        item &&
+        typeof item.id === 'string' &&
+        typeof item.name === 'string' &&
+        WAVELENGTHS.includes(item.wavelength) &&
+        typeof item.attenuationDbKm === 'number' &&
+        Number.isFinite(item.attenuationDbKm)
+    );
+  } catch {
+    return [];
+  }
+}
 
 const FIBER_STANDARDS: FiberStandard[] = [
   {
@@ -299,6 +361,71 @@ export const OpticalLinkBudgetCalculator: React.FC<OpticalLinkBudgetCalculatorPr
   const [txPowerDbm, setTxPowerDbm] = useState<number>(DEFAULT_STATE.txPowerDbm);
   const [rxSensitivityDbm, setRxSensitivityDbm] = useState<number>(DEFAULT_STATE.rxSensitivityDbm);
   const [copied, setCopied] = useState<boolean>(false);
+  const [customPresets, setCustomPresets] = useState<CustomWavelengthPreset[]>(() =>
+    loadCustomWavelengthPresets()
+  );
+  const [activeCustomPresetId, setActiveCustomPresetId] = useState<string | null>(null);
+  const [showAddCustomPreset, setShowAddCustomPreset] = useState<boolean>(false);
+  const [newPresetName, setNewPresetName] = useState<string>('');
+  const [newPresetWl, setNewPresetWl] = useState<WavelengthNm>(1490);
+  const [newPresetAttn, setNewPresetAttn] = useState<number>(0.28);
+
+  const persistCustomPresets = (next: CustomWavelengthPreset[]) => {
+    setCustomPresets(next);
+    try {
+      window.localStorage.setItem(CUSTOM_WL_STORAGE_KEY, JSON.stringify(next));
+    } catch {
+      // Ignore storage quota errors
+    }
+  };
+
+  const handleSelectStandardWavelength = (wl: WavelengthNm) => {
+    setWavelength(wl);
+    setActiveCustomPresetId(null);
+    if (fiberType === 'custom') {
+      const refStd = FIBER_STANDARDS[0];
+      setCustomAttenuationDbKm(refStd.attenuation[wl]);
+    }
+  };
+
+  const handleApplyCustomPreset = (preset: CustomWavelengthPreset) => {
+    setWavelength(preset.wavelength);
+    setFiberType('custom');
+    setCustomAttenuationDbKm(preset.attenuationDbKm);
+    setActiveCustomPresetId(preset.id);
+    onNotify?.(
+      `Applied preset "${preset.name}" (${preset.wavelength}nm @ ${preset.attenuationDbKm.toFixed(2)} dB/km)`
+    );
+  };
+
+  const handleSaveCustomPreset = () => {
+    const cleanName = newPresetName.trim() || `${newPresetWl}nm Custom`;
+    const cleanAttn = clamp(Number.isFinite(newPresetAttn) ? newPresetAttn : 0.25, 0.01, 10);
+    const created: CustomWavelengthPreset = {
+      id: `wl-${Date.now()}`,
+      name: cleanName,
+      wavelength: newPresetWl,
+      attenuationDbKm: round(cleanAttn, 2),
+    };
+    const next = [created, ...customPresets].slice(0, 12);
+    persistCustomPresets(next);
+    setWavelength(created.wavelength);
+    setFiberType('custom');
+    setCustomAttenuationDbKm(created.attenuationDbKm);
+    setActiveCustomPresetId(created.id);
+    setNewPresetName('');
+    setShowAddCustomPreset(false);
+    onNotify?.(`Saved wavelength preset "${created.name}".`);
+  };
+
+  const handleDeleteCustomPreset = (id: string) => {
+    const next = customPresets.filter((p) => p.id !== id);
+    persistCustomPresets(next);
+    if (activeCustomPresetId === id) {
+      setActiveCustomPresetId(null);
+    }
+    onNotify?.('Removed custom wavelength preset.');
+  };
 
   const selectedFiber = useMemo(
     () => FIBER_STANDARDS.find((f) => f.id === fiberType) || FIBER_STANDARDS[0],
@@ -318,6 +445,7 @@ export const OpticalLinkBudgetCalculator: React.FC<OpticalLinkBudgetCalculatorPr
   const applyScenario = (scenario: ScenarioPreset) => {
     setFiberType(scenario.fiberType);
     setWavelength(scenario.wavelength);
+    setActiveCustomPresetId(null);
     setDistanceKm(scenario.distanceKm);
     setStage1Splitter(scenario.stage1Splitter);
     setStage2Splitter(scenario.stage2Splitter);
@@ -341,6 +469,7 @@ export const OpticalLinkBudgetCalculator: React.FC<OpticalLinkBudgetCalculatorPr
     setFiberType(DEFAULT_STATE.fiberType);
     setCustomAttenuationDbKm(DEFAULT_STATE.customAttenuationDbKm);
     setWavelength(DEFAULT_STATE.wavelength);
+    setActiveCustomPresetId(null);
     setDistanceKm(DEFAULT_STATE.distanceKm);
     setStage1Splitter(DEFAULT_STATE.stage1Splitter);
     setStage2Splitter(DEFAULT_STATE.stage2Splitter);
@@ -774,34 +903,179 @@ export const OpticalLinkBudgetCalculator: React.FC<OpticalLinkBudgetCalculatorPr
                   <p className="mt-1 text-[11px] text-slate-400">{selectedFiber.note}</p>
                 </div>
 
-                {/* Wavelength Selector */}
+                {/* Wavelength Selector Presets (1310nm, 1490nm, 1550nm, 1625nm + Custom Saved Presets) */}
                 <div>
-                  <div className="mb-1.5 flex items-center justify-between">
-                    <label className="text-xs font-medium text-slate-300">Operating Wavelength</label>
-                    <span className="font-mono text-[11px] tabular-nums text-cyan-300">
-                      {calc.attnPerKm.toFixed(2)} dB/km
-                    </span>
+                  <div className="mb-1.5 flex items-center justify-between gap-2">
+                    <label className="text-xs font-medium text-slate-300">
+                      Wavelength Presets
+                    </label>
+                    <div className="flex items-center gap-2">
+                      <span className="font-mono text-[11px] tabular-nums text-cyan-300">
+                        {calc.attnPerKm.toFixed(2)} dB/km
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setNewPresetWl(wavelength);
+                          setNewPresetAttn(round(calc.attnPerKm, 2));
+                          setShowAddCustomPreset((prev) => !prev);
+                        }}
+                        className="inline-flex items-center gap-1 rounded-md border border-cyan-400/35 bg-cyan-500/10 px-2 py-0.5 text-[10px] font-semibold text-cyan-200 transition hover:bg-cyan-500/20"
+                      >
+                        <Plus className="h-3 w-3" />
+                        Custom Preset
+                      </button>
+                    </div>
                   </div>
-                  <div className="grid grid-cols-4 gap-1.5">
+                  <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-4">
                     {WAVELENGTHS.map((wl) => {
-                      const active = wavelength === wl;
+                      const active = wavelength === wl && !activeCustomPresetId;
+                      const meta = WAVELENGTH_PRESETS[wl];
+                      const wlAttn =
+                        fiberType === 'custom'
+                          ? selectedFiber.attenuation[wl]
+                          : getAttenuation(fiberType, wl, customAttenuationDbKm);
                       return (
                         <button
                           key={wl}
                           type="button"
-                          onClick={() => setWavelength(wl)}
-                          className={`rounded-lg border px-2 py-2 text-center font-mono text-xs tabular-nums transition ${
+                          onClick={() => handleSelectStandardWavelength(wl)}
+                          title={meta.description}
+                          className={`rounded-lg border px-2 py-2 text-left transition ${
                             active
-                              ? 'border-cyan-400/60 bg-cyan-500/20 font-semibold text-cyan-100 shadow-[0_0_12px_rgba(34,211,238,0.18)]'
+                              ? 'border-cyan-400/60 bg-cyan-500/20 text-cyan-100 shadow-[0_0_12px_rgba(34,211,238,0.18)]'
                               : 'border-white/10 bg-[#060911] text-slate-400 hover:border-white/25 hover:text-slate-200'
                           }`}
                         >
-                          {wl}
-                          <span className="ml-0.5 text-[10px] opacity-75">nm</span>
+                          <div className="flex items-baseline justify-between gap-1">
+                            <span className="font-mono text-xs font-semibold tabular-nums">
+                              {wl}
+                              <span className="ml-0.5 text-[10px] font-normal opacity-75">nm</span>
+                            </span>
+                            <span className={`text-[9px] font-semibold uppercase ${meta.badgeClass}`}>
+                              {meta.band}
+                            </span>
+                          </div>
+                          <div className="mt-0.5 flex items-center justify-between gap-1 font-mono text-[10px] tabular-nums opacity-80">
+                            <span className="truncate font-sans">{meta.shortRole}</span>
+                            <span>{wlAttn.toFixed(2)}</span>
+                          </div>
                         </button>
                       );
                     })}
                   </div>
+                  <p className="mt-1 text-[11px] text-slate-400">
+                    {WAVELENGTH_PRESETS[wavelength].description}
+                  </p>
+
+                  {/* Saved Custom Wavelength Presets */}
+                  {customPresets.length > 0 && (
+                    <div className="mt-2 flex flex-wrap gap-1.5">
+                      {customPresets.map((preset) => {
+                        const isSelected = activeCustomPresetId === preset.id;
+                        return (
+                          <div
+                            key={preset.id}
+                            className={`inline-flex items-center overflow-hidden rounded-md border text-[10px] transition ${
+                              isSelected
+                                ? 'border-emerald-400/50 bg-emerald-500/15 text-emerald-200'
+                                : 'border-white/10 bg-white/5 text-slate-300 hover:border-cyan-400/35'
+                            }`}
+                          >
+                            <button
+                              type="button"
+                              onClick={() => handleApplyCustomPreset(preset)}
+                              className="inline-flex items-center gap-1.5 px-2 py-1 font-mono tabular-nums"
+                              title={`Apply ${preset.name} (${preset.wavelength}nm @ ${preset.attenuationDbKm.toFixed(2)} dB/km)`}
+                            >
+                              <span className="font-sans font-medium">{preset.name}</span>
+                              <span className="opacity-70">
+                                {preset.wavelength}nm • {preset.attenuationDbKm.toFixed(2)} dB/km
+                              </span>
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleDeleteCustomPreset(preset.id)}
+                              className="border-l border-white/10 px-1.5 py-1 text-slate-500 transition hover:bg-rose-500/20 hover:text-rose-300"
+                              aria-label={`Delete preset ${preset.name}`}
+                            >
+                              <Trash2 className="h-2.5 w-2.5" />
+                            </button>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
+
+                  {/* Inline Custom Preset Creator */}
+                  {showAddCustomPreset && (
+                    <div className="mt-2 rounded-lg border border-cyan-400/30 bg-[#060911]/90 p-2.5 space-y-2">
+                      <div className="grid grid-cols-12 gap-2">
+                        <div className="col-span-5">
+                          <label className="mb-0.5 block text-[10px] text-slate-400">
+                            Preset Label
+                          </label>
+                          <input
+                            type="text"
+                            placeholder="e.g. Field OTDR"
+                            value={newPresetName}
+                            onChange={(e) => setNewPresetName(e.target.value)}
+                            className="w-full rounded-md border border-white/10 bg-[#0b1120] px-2 py-1 text-xs text-white outline-none focus:border-cyan-400/60"
+                          />
+                        </div>
+                        <div className="col-span-4">
+                          <label className="mb-0.5 block text-[10px] text-slate-400">
+                            Wavelength
+                          </label>
+                          <select
+                            value={newPresetWl}
+                            onChange={(e) => {
+                              const wl = Number(e.target.value) as WavelengthNm;
+                              setNewPresetWl(wl);
+                              setNewPresetAttn(FIBER_STANDARDS[0].attenuation[wl]);
+                            }}
+                            className="w-full rounded-md border border-white/10 bg-[#0b1120] px-2 py-1 font-mono text-xs text-white outline-none focus:border-cyan-400/60"
+                          >
+                            {WAVELENGTHS.map((wl) => (
+                              <option key={wl} value={wl}>
+                                {wl} nm ({WAVELENGTH_PRESETS[wl].band})
+                              </option>
+                            ))}
+                          </select>
+                        </div>
+                        <div className="col-span-3">
+                          <label className="mb-0.5 block text-[10px] text-slate-400">
+                            dB/km
+                          </label>
+                          <input
+                            type="number"
+                            min={0.01}
+                            max={10}
+                            step={0.01}
+                            value={newPresetAttn}
+                            onChange={(e) => setNewPresetAttn(parseFloat(e.target.value) || 0)}
+                            className="w-full rounded-md border border-white/10 bg-[#0b1120] px-2 py-1 font-mono text-xs tabular-nums text-white outline-none focus:border-cyan-400/60"
+                          />
+                        </div>
+                      </div>
+                      <div className="flex justify-end gap-1.5">
+                        <button
+                          type="button"
+                          onClick={() => setShowAddCustomPreset(false)}
+                          className="rounded-md border border-white/10 px-2.5 py-1 text-[11px] text-slate-400 hover:text-white"
+                        >
+                          Cancel
+                        </button>
+                        <button
+                          type="button"
+                          onClick={handleSaveCustomPreset}
+                          className="rounded-md border border-cyan-400/50 bg-cyan-500/20 px-2.5 py-1 text-[11px] font-semibold text-cyan-100 hover:bg-cyan-500/30"
+                        >
+                          Save &amp; Apply
+                        </button>
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 {fiberType === 'custom' && (
@@ -815,7 +1089,10 @@ export const OpticalLinkBudgetCalculator: React.FC<OpticalLinkBudgetCalculatorPr
                       max={10}
                       step={0.01}
                       value={customAttenuationDbKm}
-                      onChange={(e) => setCustomAttenuationDbKm(parseFloat(e.target.value) || 0)}
+                      onChange={(e) => {
+                        setActiveCustomPresetId(null);
+                        setCustomAttenuationDbKm(parseFloat(e.target.value) || 0);
+                      }}
                       className="w-full rounded-lg border border-white/10 bg-[#060911] px-3 py-2 font-mono text-xs tabular-nums text-white outline-none focus:border-cyan-400/60"
                     />
                   </div>
@@ -1334,7 +1611,7 @@ export const OpticalLinkBudgetCalculator: React.FC<OpticalLinkBudgetCalculatorPr
                       return (
                         <tr
                           key={row.wl}
-                          onClick={() => setWavelength(row.wl)}
+                          onClick={() => handleSelectStandardWavelength(row.wl)}
                           className={`cursor-pointer transition ${
                             active
                               ? 'bg-cyan-500/12 text-white'

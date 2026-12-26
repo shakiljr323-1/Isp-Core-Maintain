@@ -179,6 +179,9 @@ import {
   ApprovalChainStepConfig,
   ErpApprovalRequest,
   ErpAttendanceRecord,
+  ErpAttendanceRequest,
+  ErpAttendanceRequestType,
+  ErpAutoSalaryEstimate,
   ErpCashBookEntry,
   ErpDailyWorkLog,
   ErpDepartmentBudget,
@@ -187,7 +190,10 @@ import {
   ErpEmployeeProfile,
   ErpInstallationTask,
   ErpLeaveRequest,
+  ErpMonthlyAttendanceDayRow,
+  ErpMonthlyAttendanceSummary,
   ErpVoucherType,
+  ErpWebPunchRecord,
   ExpressMigrationState,
   MigrationDeltaLogEntry,
   MigrationRollbackEvent,
@@ -4957,6 +4963,161 @@ export const staffErpApi = {
     ),
 };
 
+export interface SmartAttendanceContextPayload {
+  clientIp: string;
+  serverTimeIso: string;
+  serverTimeDisplay: string;
+  vpnWarning: boolean;
+  ipCheck: {
+    allowed: boolean;
+    clientIp: string;
+    matchedRule: string | null;
+    vpnWarning: boolean;
+    reason: string;
+  };
+  employees: Array<{
+    id: string;
+    employeeCode: string;
+    fullName: string;
+    designation: string;
+    department: string;
+    email: string;
+    popLocation: string;
+    assignedPopId?: string;
+    dutyShift?: string;
+    allowedIps: string[];
+    allowedWebAttendance: boolean;
+    monthlyBaseSalaryBdt: number;
+  }>;
+  punches: ErpWebPunchRecord[];
+}
+
+export interface MonthlyAttendancePayload {
+  employee: {
+    id: string;
+    employeeCode: string;
+    fullName: string;
+    designation: string;
+    department: string;
+    popLocation: string;
+    dutyShift?: string;
+    monthlyBaseSalaryBdt: number;
+  };
+  month: string;
+  rows: ErpMonthlyAttendanceDayRow[];
+  summary: ErpMonthlyAttendanceSummary;
+  autoSalary: ErpAutoSalaryEstimate;
+  requests: ErpAttendanceRequest[];
+  canApprove: boolean;
+}
+
+export interface PopAttendancePayload {
+  popId: string;
+  popName: string;
+  month: string;
+  fallbackApplied: boolean;
+  staffCount: number;
+  totalEstimatedSalaryBdt: number;
+  staffSummaries: Array<{
+    employeeId: string;
+    employeeCode: string;
+    fullName: string;
+    designation: string;
+    popLocation: string;
+    summary: ErpMonthlyAttendanceSummary;
+    autoSalary: ErpAutoSalaryEstimate;
+    recentPunches: ErpWebPunchRecord[];
+  }>;
+  punchFeed: ErpWebPunchRecord[];
+}
+
+export const smartAttendanceApi = {
+  getContext: (token: string, employeeId?: string, filterEmployeeId?: string) => {
+    const qs = new URLSearchParams();
+    if (employeeId) qs.set('employeeId', employeeId);
+    if (filterEmployeeId) qs.set('filterEmployeeId', filterEmployeeId);
+    const suffix = qs.toString() ? `?${qs.toString()}` : '';
+    return apiFetch<SmartAttendanceContextPayload>(`/api/abx/attendance/context${suffix}`, {}, token);
+  },
+
+  submitPunch: (
+    token: string,
+    payload: {
+      employeeId: string;
+      photoDataUrl: string;
+      geoLat: number;
+      geoLng: number;
+      locationLabel?: string;
+    }
+  ) =>
+    apiFetch<{ punch: ErpWebPunchRecord; message: string }>(
+      '/api/abx/attendance/punch',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  processPunch: (
+    token: string,
+    id: string,
+    payload: { status: 'Processed' | 'Flagged'; notes?: string }
+  ) =>
+    apiFetch<{ punch: ErpWebPunchRecord; message: string }>(
+      `/api/abx/attendance/punches/${encodeURIComponent(id)}/process`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+
+  getMonthlySheet: (token: string, employeeId: string, month: string) =>
+    apiFetch<MonthlyAttendancePayload>(
+      `/api/abx/attendance/monthly?employeeId=${encodeURIComponent(employeeId)}&month=${encodeURIComponent(month)}`,
+      {},
+      token
+    ),
+
+  createRequest: (
+    token: string,
+    payload: {
+      employeeId: string;
+      requestType: ErpAttendanceRequestType;
+      targetDate: string;
+      endDate?: string;
+      requestedInTime?: string;
+      requestedOutTime?: string;
+      location?: string;
+      reason: string;
+    }
+  ) =>
+    apiFetch<{ request: ErpAttendanceRequest; message: string }>(
+      '/api/abx/attendance/requests',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  decideRequest: (token: string, id: string, status: 'Approved' | 'Rejected') =>
+    apiFetch<{ request: ErpAttendanceRequest; message: string }>(
+      `/api/abx/attendance/requests/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify({ status }) },
+      token
+    ),
+
+  getPopAttendance: (token: string, popId: string, month: string) =>
+    apiFetch<PopAttendancePayload>(
+      `/api/pop/${encodeURIComponent(popId)}/attendance?month=${encodeURIComponent(month)}`,
+      {},
+      token
+    ),
+
+  runAutoPayroll: (token: string, month: string) =>
+    apiFetch<{
+      month: string;
+      processedCount: number;
+      totalNetPayableBdt: number;
+      totalAttendanceDeductionBdt: number;
+      staffPayroll: StaffAttendancePayroll[];
+      message: string;
+    }>('/api/hrms/payroll/run', { method: 'POST', body: JSON.stringify({ month }) }, token),
+};
+
 export interface AccountsOverviewPayload {
   approvalChain: ApprovalChainStepConfig[];
   kpis: {
@@ -9045,6 +9206,348 @@ export const pop360Api = {
     apiFetch<{ point: import('../types').PopDailyTrackPoint; message: string }>(
       `/api/pops/${encodeURIComponent(popId)}/fiber-map/daily-track`,
       { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+};
+
+// --- ENTERPRISE HRMS, PAYROLL, COMPLIANCE & WHITE-LABEL API CLIENT ---
+export interface HrmsAdminDashboardPayload {
+  kpis: {
+    totalWorkforce: number;
+    presentToday: number;
+    pendingApprovals: number;
+    pendingBreakdown: { leaves: number; swaps: number; overtime: number; cbas: number };
+    openPositions: number;
+    policyCompliancePct: number;
+    expiringDocsCount: number;
+    exceptionsCount: number;
+  };
+  openPositions: import('../types').ErpOpenPosition[];
+  expiringDocs: import('../types').ErpDocumentVaultItem[];
+  history: import('../types').ErpPayrollHistoryPoint[];
+  departmentBreakdown: Array<{ department: string; count: number }>;
+}
+
+export interface HrmsAccountantDashboardPayload {
+  kpis: {
+    grossPayrollMtd: number;
+    netDisbursed: number;
+    statutoryDeducted: number;
+    taxDeducted: number;
+    pfDeducted: number;
+    pendingSettlementsBdt: number;
+    pendingSettlementsCount: number;
+    activeLoansBalanceBdt: number;
+  };
+  history: import('../types').ErpPayrollHistoryPoint[];
+  costDistribution: Array<{ label: string; amountBdt: number }>;
+  currencySymbol: string;
+}
+
+export type HrmsEnrichedEmployee = import('../types').ErpEmployeeProfile & {
+  dossier: import('../types').ErpEmployeeDossier;
+  documents: import('../types').ErpDocumentVaultItem[];
+  dependents: import('../types').ErpDependentRecord[];
+  lifecycle: import('../types').ErpLifecycleEvent[];
+  revisions: import('../types').ErpSalaryRevision[];
+  loans: import('../types').ErpEmployeeLoan[];
+  expiringDocsCount: number;
+};
+
+export interface HrmsOrgNode {
+  id: string;
+  employeeCode: string;
+  fullName: string;
+  designation: string;
+  department: string;
+  branchName: string;
+  employmentStatus: import('../types').ErpEmploymentStatus;
+  managerId: string | null;
+  avatarInitials: string;
+  avatarGradient: string;
+}
+
+export interface HrmsPayrollStudioPayload {
+  month: string;
+  preRun: import('../types').ErpPayrollPreRunReport;
+  statutoryPreview: Array<{
+    employeeId: string;
+    employeeCode: string;
+    fullName: string;
+    department: string;
+    branchName: string;
+    bankName: string;
+    bankAccountNo: string;
+    bankRoutingNo: string;
+    mfsWallet: string;
+    baseSalaryBdt: number;
+    allowanceBdt: number;
+    overtimeBdt: number;
+    attendanceDeductionBdt: number;
+    salaryableDays: number;
+    daysInMonth: number;
+    loanDeductionBdt: number;
+    annualGrossBdt: number;
+    annualTaxBdt: number;
+    monthlyTaxBdt: number;
+    monthlyPfEmployeeBdt: number;
+    monthlyPfEmployerBdt: number;
+    stampFeeBdt: number;
+    professionalTaxBdt: number;
+    totalStatutoryEmployeeDeductionBdt: number;
+    netTakeHomeBdt: number;
+    payrollStatus: string;
+  }>;
+  revisions: import('../types').ErpSalaryRevision[];
+  loans: import('../types').ErpEmployeeLoan[];
+  settlements: import('../types').ErpFnfSettlement[];
+  taxConfig: import('../types').ErpTaxStatutoryConfig;
+  presets: Record<string, Partial<import('../types').ErpTaxStatutoryConfig>>;
+  history: import('../types').ErpPayrollHistoryPoint[];
+  whiteLabel: import('../types').ErpWhiteLabelConfig;
+}
+
+export const hrmsEnterpriseApi = {
+  getAdminDashboard: (token: string) =>
+    apiFetch<HrmsAdminDashboardPayload>('/api/hrms/dashboard/admin', {}, token),
+
+  getAccountantDashboard: (token: string) =>
+    apiFetch<HrmsAccountantDashboardPayload>('/api/hrms/dashboard/accountant', {}, token),
+
+  listEmployees: (token: string) =>
+    apiFetch<{ employees: HrmsEnrichedEmployee[]; openPositions: import('../types').ErpOpenPosition[] }>(
+      '/api/hrms/employees',
+      {},
+      token
+    ),
+
+  createEmployee: (token: string, payload: Record<string, unknown>) =>
+    apiFetch<{ employee: import('../types').ErpEmployeeProfile; message: string }>(
+      '/api/hrms/employees',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateEmployee: (token: string, id: string, payload: Record<string, unknown>) =>
+    apiFetch<{ employee: import('../types').ErpEmployeeProfile; message: string }>(
+      `/api/hrms/employees/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+
+  bulkImportCsv: (token: string, rows: Array<Record<string, unknown>>) =>
+    apiFetch<{ createdCount: number; skipped: string[]; message: string }>(
+      '/api/hrms/employees/bulk-csv',
+      { method: 'POST', body: JSON.stringify({ rows }) },
+      token
+    ),
+
+  getOrgChart: (token: string) =>
+    apiFetch<{ nodes: HrmsOrgNode[] }>('/api/hrms/org-chart', {}, token),
+
+  addDocument: (token: string, empId: string, payload: Record<string, unknown>) =>
+    apiFetch<{ document: import('../types').ErpDocumentVaultItem; message: string }>(
+      `/api/hrms/employees/${encodeURIComponent(empId)}/documents`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  addDependent: (token: string, empId: string, payload: Record<string, unknown>) =>
+    apiFetch<{ dependent: import('../types').ErpDependentRecord; message: string }>(
+      `/api/hrms/employees/${encodeURIComponent(empId)}/dependents`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  addLifecycleEvent: (token: string, empId: string, payload: Record<string, unknown>) =>
+    apiFetch<{ event: import('../types').ErpLifecycleEvent; message: string }>(
+      `/api/hrms/employees/${encodeURIComponent(empId)}/lifecycle`,
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  geofencePunch: (
+    token: string,
+    payload: { employeeId: string; lat: number; lng: number; punchType: 'IN' | 'OUT'; note?: string }
+  ) =>
+    apiFetch<import('../types').ErpGeofencePunchResult>(
+      '/api/hrms/attendance/geofence-punch',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  getExceptions: (token: string) =>
+    apiFetch<{
+      geofencePunches: import('../types').ErpGeofencePunchLog[];
+      geofenceExceptions: import('../types').ErpGeofencePunchLog[];
+      pendingIpPunches: import('../types').ErpWebPunchRecord[];
+      attendanceLocks: import('../types').ErpAttendanceLockState[];
+    }>('/api/hrms/attendance/exceptions', {}, token),
+
+  setAttendanceLock: (token: string, month: string, locked: boolean) =>
+    apiFetch<{ lock: import('../types').ErpAttendanceLockState; message: string }>(
+      '/api/hrms/attendance/lock',
+      { method: 'PATCH', body: JSON.stringify({ month, locked }) },
+      token
+    ),
+
+  getRoster: (token: string) =>
+    apiFetch<{
+      shifts: import('../types').ErpShiftDefinition[];
+      roster: import('../types').ErpShiftRosterEntry[];
+      shiftSwaps: import('../types').ErpShiftSwapRequest[];
+      overtimeEntries: import('../types').ErpOvertimeEntry[];
+      leaves: import('../types').ErpLeaveRequest[];
+      geofencePunches: import('../types').ErpGeofencePunchLog[];
+      attendanceLocks: import('../types').ErpAttendanceLockState[];
+      employees: Array<{
+        id: string;
+        fullName: string;
+        employeeCode: string;
+        department: string;
+        branchName: string;
+        branchLat: number;
+        branchLng: number;
+        geofenceRadiusMeters: number;
+      }>;
+    }>('/api/hrms/roster', {}, token),
+
+  autoGenerateRoster: (token: string, payload: { startDate: string; days: number; shiftCodes?: string[] }) =>
+    apiFetch<{ roster: import('../types').ErpShiftRosterEntry[]; message: string }>(
+      '/api/hrms/roster/auto-generate',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  createShiftSwap: (token: string, payload: Record<string, unknown>) =>
+    apiFetch<{ swap: import('../types').ErpShiftSwapRequest; message: string }>(
+      '/api/hrms/roster/swaps',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  decideShiftSwap: (token: string, id: string, status: 'Approved' | 'Rejected') =>
+    apiFetch<{ swap: import('../types').ErpShiftSwapRequest; message: string }>(
+      `/api/hrms/roster/swaps/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify({ status }) },
+      token
+    ),
+
+  logOvertime: (token: string, payload: Record<string, unknown>) =>
+    apiFetch<{ entry: import('../types').ErpOvertimeEntry; message: string }>(
+      '/api/hrms/roster/overtime',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  getPayrollStudio: (token: string, month: string) =>
+    apiFetch<HrmsPayrollStudioPayload>(
+      `/api/hrms/payroll/studio?month=${encodeURIComponent(month)}`,
+      {},
+      token
+    ),
+
+  createSalaryRevision: (token: string, payload: Record<string, unknown>) =>
+    apiFetch<{ revision: import('../types').ErpSalaryRevision; message: string }>(
+      '/api/hrms/payroll/revisions',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  createLoan: (token: string, payload: Record<string, unknown>) =>
+    apiFetch<{ loan: import('../types').ErpEmployeeLoan; message: string }>(
+      '/api/hrms/payroll/loans',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateLoan: (token: string, id: string, payload: { repayAmountBdt?: number; status?: 'Settled' }) =>
+    apiFetch<{ loan: import('../types').ErpEmployeeLoan; message: string }>(
+      `/api/hrms/payroll/loans/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) },
+      token
+    ),
+
+  createFnfSettlement: (token: string, payload: Record<string, unknown>) =>
+    apiFetch<{ settlement: import('../types').ErpFnfSettlement; message: string }>(
+      '/api/hrms/payroll/settlements',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  saveTaxRules: (token: string, payload: Record<string, unknown>) =>
+    apiFetch<{ taxConfig: import('../types').ErpTaxStatutoryConfig; message: string }>(
+      '/api/hrms/payroll/tax-rules',
+      { method: 'PUT', body: JSON.stringify(payload) },
+      token
+    ),
+
+  downloadBankExportCsv: async (token: string, month: string) => {
+    const res = await fetch(`/api/hrms/payroll/bank-export?month=${encodeURIComponent(month)}`, {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    if (!res.ok) throw new Error('Unable to export bank transfer sheet.');
+    const blob = await res.blob();
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `bank-transfer-${month}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  },
+
+  getCompliance: (token: string) =>
+    apiFetch<{
+      compliancePct: number;
+      policyAcknowledgments: import('../types').ErpPolicyAckRecord[];
+      statutoryDeadlines: import('../types').ErpStatutoryDeadline[];
+    }>('/api/hrms/compliance', {}, token),
+
+  acknowledgePolicy: (token: string, id: string) =>
+    apiFetch<{ acknowledgment: import('../types').ErpPolicyAckRecord; message: string }>(
+      '/api/hrms/compliance/acknowledge',
+      { method: 'POST', body: JSON.stringify({ id }) },
+      token
+    ),
+
+  addStatutoryDeadline: (token: string, payload: Record<string, unknown>) =>
+    apiFetch<{ deadline: import('../types').ErpStatutoryDeadline; message: string }>(
+      '/api/hrms/compliance/deadlines',
+      { method: 'POST', body: JSON.stringify(payload) },
+      token
+    ),
+
+  updateStatutoryDeadline: (token: string, id: string, status: string) =>
+    apiFetch<{ deadline: import('../types').ErpStatutoryDeadline; message: string }>(
+      `/api/hrms/compliance/deadlines/${encodeURIComponent(id)}`,
+      { method: 'PATCH', body: JSON.stringify({ status }) },
+      token
+    ),
+
+  getAuditTrail: (token: string, moduleFilter = 'ALL', q = '') =>
+    apiFetch<{
+      entries: import('../types').ErpImmutableAuditEntry[];
+      chainStatus: { valid: boolean; checkedCount: number; brokenAtSeq?: number };
+    }>(
+      `/api/hrms/audit-trail?module=${encodeURIComponent(moduleFilter)}&q=${encodeURIComponent(q)}`,
+      {},
+      token
+    ),
+
+  verifyAuditChain: (token: string) =>
+    apiFetch<{ valid: boolean; checkedCount: number; brokenAtSeq?: number }>(
+      '/api/hrms/audit-trail/verify',
+      {},
+      token
+    ),
+
+  getWhiteLabel: () =>
+    apiFetch<{ whiteLabel: import('../types').ErpWhiteLabelConfig }>('/api/hrms/white-label'),
+
+  saveWhiteLabel: (token: string, payload: Partial<import('../types').ErpWhiteLabelConfig>) =>
+    apiFetch<{ whiteLabel: import('../types').ErpWhiteLabelConfig; message: string }>(
+      '/api/hrms/white-label',
+      { method: 'PUT', body: JSON.stringify(payload) },
       token
     ),
 };

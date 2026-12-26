@@ -60,7 +60,15 @@ import {
   SequentialApprovalStepper,
 } from './StaffErpWidgets';
 import { StaffAbxBiometricGpsSuite } from './StaffAbxBiometricGpsSuite';
+import { SmartWebAttendancePanel } from './SmartWebAttendancePanel';
+import { MyAttendanceSheetPanel } from './MyAttendanceSheetPanel';
 import { ThemeTogglePill } from './ThemeTogglePill';
+import { AdminHrCommandCenter } from './hrms/HrmsCommandDashboards';
+import { EmployeeDossierSuite } from './hrms/EmployeeDossierSuite';
+import { ShiftRosterCalendarSuite } from './hrms/ShiftRosterCalendarSuite';
+import { PayrollStudioSuite } from './hrms/PayrollStudioSuite';
+import { ComplianceAuditSuite } from './hrms/ComplianceAuditSuite';
+import { WhiteLabelStudioPanel } from './hrms/WhiteLabelStudioPanel';
 
 export type ErpNavKey =
   | 'my-dashboard'
@@ -69,6 +77,7 @@ export type ErpNavKey =
   | 'physical-installation'
   | 'logical-installation'
   | 'web-attendance'
+  | 'my-attendance'
   | 'abx-biometric'
   | 'employee-gps-map'
   | 'daily-work-log'
@@ -84,7 +93,13 @@ export type ErpNavKey =
   | 'extra-system-admin'
   | 'extra-admin'
   | 'extra-accounts'
-  | 'extra-dgm';
+  | 'extra-dgm'
+  | 'hrms-admin-center'
+  | 'hrms-directory'
+  | 'hrms-roster'
+  | 'hrms-payroll-studio'
+  | 'hrms-compliance'
+  | 'hrms-white-label';
 
 interface StaffErpPortalProps {
   token?: string | null;
@@ -117,7 +132,8 @@ const ERP_SIDEBAR_GROUPS: Array<{
   {
     title: 'HR ADMIN & WEBATTENDANCE',
     items: [
-      { key: 'web-attendance', label: 'WebAttendance (GPS)', icon: Fingerprint },
+      { key: 'web-attendance', label: 'WebAttendance (Selfie & GPS)', icon: Fingerprint },
+      { key: 'my-attendance', label: 'My Attendance & Requests', icon: CalendarDays },
       { key: 'abx-biometric', label: 'ABX Biometric (ZKTeco / ADMS)', icon: Cpu },
       { key: 'employee-gps-map', label: 'Live Employee GPS Map', icon: MapPin },
       { key: 'daily-work-log', label: 'Daily Work Log', icon: ClipboardList },
@@ -144,6 +160,17 @@ const ERP_SIDEBAR_GROUPS: Array<{
       { key: 'extra-admin', label: 'Admin Queue (Step 2)', icon: UserCheck },
       { key: 'extra-accounts', label: 'Account Audit (Step 3)', icon: DollarSign },
       { key: 'extra-dgm', label: 'Head Final (Step 4)', icon: ShieldCheck },
+    ],
+  },
+  {
+    title: 'ENTERPRISE HRMS & COMPLIANCE',
+    items: [
+      { key: 'hrms-admin-center', label: 'HR Command Center', icon: Activity },
+      { key: 'hrms-directory', label: '360° Employee Dossier', icon: Users },
+      { key: 'hrms-roster', label: 'Geofence & Shift Roster', icon: CalendarDays },
+      { key: 'hrms-payroll-studio', label: 'Payroll & Payslip Studio', icon: FileSpreadsheet },
+      { key: 'hrms-compliance', label: 'Compliance & Audit Trail', icon: ShieldCheck },
+      { key: 'hrms-white-label', label: 'White-Label Studio', icon: KeyRound },
     ],
   },
 ];
@@ -317,9 +344,18 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
         });
         return { ...grp, items };
       }
+      if (grp.title === 'ENTERPRISE HRMS & COMPLIANCE') {
+        const items = grp.items.filter((item) => {
+          if (item.key === 'hrms-payroll-studio' || item.key === 'hrms-compliance') {
+            return isHead || isAdmin || isAccounts;
+          }
+          return isHead || isAdmin;
+        });
+        return { ...grp, items };
+      }
       return grp;
     }).filter((grp) => grp.items.length > 0);
-  }, [allowedExtraTabs, isHead, isSystem, isAdmin, viewerRole]);
+  }, [allowedExtraTabs, isHead, isSystem, isAdmin, isAccounts, viewerRole]);
 
   // Redirect away from any extra role dashboard the signed-in user cannot access
   useEffect(() => {
@@ -331,7 +367,20 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
     if (isExtraTab && !allowedExtraTabs.includes(activeNav)) {
       setActiveNav('my-dashboard');
     }
-  }, [activeNav, allowedExtraTabs]);
+    const isAdminOnlyHrms =
+      activeNav === 'hrms-admin-center' ||
+      activeNav === 'hrms-directory' ||
+      activeNav === 'hrms-roster' ||
+      activeNav === 'hrms-white-label';
+    const isSharedHrms =
+      activeNav === 'hrms-payroll-studio' || activeNav === 'hrms-compliance';
+    if (isAdminOnlyHrms && !(isHead || isAdmin)) {
+      setActiveNav('my-dashboard');
+    }
+    if (isSharedHrms && !(isHead || isAdmin || isAccounts)) {
+      setActiveNav('my-dashboard');
+    }
+  }, [activeNav, allowedExtraTabs, isHead, isAdmin, isAccounts]);
 
   // Lock non-Head users to their own matching employee profile
   const activeEmployee: ErpEmployeeProfile | null = useMemo(() => {
@@ -1884,14 +1933,26 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
             />
           )}
 
-          {/* 6. WEBATTENDANCE (GPS) */}
+          {/* 6. WEBATTENDANCE (SELFIE + IP CIDR + PRESERVED GPS/PIN GUARD) */}
           {activeNav === 'web-attendance' && (
-            <div className="grid gap-5 lg:grid-cols-12">
-              <div className="lg:col-span-5 rounded-xl border border-slate-800 bg-[#0d1424] p-5 space-y-4">
-                <h3 className="flex items-center gap-2 text-sm font-bold text-white">
-                  <Fingerprint className="h-4 w-4 text-emerald-400" />
-                  <span>Geo-Tagged WebAttendance Punch</span>
-                </h3>
+            <div className="space-y-6">
+              {activeToken && (
+                <SmartWebAttendancePanel
+                  token={activeToken}
+                  selectedEmployeeId={selectedEmployeeId}
+                  onNotify={notify}
+                  onPunchSuccess={() => {
+                    void loadErpWorkspace(activeToken);
+                  }}
+                />
+              )}
+
+              <div className="grid gap-5 lg:grid-cols-12">
+                <div className="lg:col-span-5 rounded-xl border border-slate-800 bg-[#0d1424] p-5 space-y-4">
+                  <h3 className="flex items-center gap-2 text-sm font-bold text-white">
+                    <Fingerprint className="h-4 w-4 text-emerald-400" />
+                    <span>Geo-Tagged WebAttendance Punch</span>
+                  </h3>
                 <div className="space-y-3">
                   <div className="grid grid-cols-2 gap-2">
                     {(['Office POP', 'Field Site'] as const).map((m) => (
@@ -2102,7 +2163,18 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
                   </table>
                 </div>
               </div>
+              </div>
             </div>
+          )}
+
+          {/* 6b. MY ATTENDANCE MONTHLY SHEET & REQUESTS */}
+          {activeNav === 'my-attendance' && activeToken && (
+            <MyAttendanceSheetPanel
+              token={activeToken}
+              selectedEmployeeId={selectedEmployeeId}
+              employees={workspace.employees}
+              onNotify={notify}
+            />
           )}
 
           {/* 7. DAILY WORK LOG */}
@@ -2470,15 +2542,29 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
           )}
 
           {activeNav === 'extra-admin' && (isHead || isAdmin) && (
-            <AdminExtraDashboard
-              workspace={workspace}
-              busyId={busyId}
-              onDecideRequest={handleDecideRequest}
-              onVerifyWorkLog={handleVerifyWorkLog}
-              onBulkApproveDgm={handleBulkApproveDgm}
-              onDisburseRequest={handleDisburseRequest}
-              onDecideLeave={handleDecideLeave}
-            />
+            <div className="space-y-6">
+              {activeToken && (
+                <AdminHrCommandCenter
+                  token={activeToken}
+                  onNotify={notify}
+                  onQuickNavigate={(t) => {
+                    if (t === 'directory' || t === 'org-chart') setActiveNav('hrms-directory');
+                    else if (t === 'payroll') setActiveNav('hrms-payroll-studio');
+                    else if (t === 'compliance') setActiveNav('hrms-compliance');
+                    else if (t === 'roster') setActiveNav('hrms-roster');
+                  }}
+                />
+              )}
+              <AdminExtraDashboard
+                workspace={workspace}
+                busyId={busyId}
+                onDecideRequest={handleDecideRequest}
+                onVerifyWorkLog={handleVerifyWorkLog}
+                onBulkApproveDgm={handleBulkApproveDgm}
+                onDisburseRequest={handleDisburseRequest}
+                onDecideLeave={handleDecideLeave}
+              />
+            </div>
           )}
 
           {activeNav === 'extra-accounts' && (isHead || isAccounts) && (
@@ -2503,6 +2589,44 @@ export const StaffErpPortal: React.FC<StaffErpPortalProps> = ({
               onDisburseRequest={handleDisburseRequest}
               onDecideLeave={handleDecideLeave}
             />
+          )}
+
+          {/* 21-26. ENTERPRISE HRMS, PAYROLL STUDIO, COMPLIANCE & WHITE-LABEL */}
+          {activeNav === 'hrms-admin-center' && (isHead || isAdmin) && activeToken && (
+            <AdminHrCommandCenter
+              token={activeToken}
+              onNotify={notify}
+              onQuickNavigate={(t) => {
+                if (t === 'directory' || t === 'org-chart') setActiveNav('hrms-directory');
+                else if (t === 'payroll') setActiveNav('hrms-payroll-studio');
+                else if (t === 'compliance') setActiveNav('hrms-compliance');
+                else if (t === 'roster') setActiveNav('hrms-roster');
+              }}
+            />
+          )}
+
+          {activeNav === 'hrms-directory' && (isHead || isAdmin) && activeToken && (
+            <EmployeeDossierSuite token={activeToken} canEdit onNotify={notify} />
+          )}
+
+          {activeNav === 'hrms-roster' && (isHead || isAdmin) && activeToken && (
+            <ShiftRosterCalendarSuite token={activeToken} canManage onNotify={notify} />
+          )}
+
+          {activeNav === 'hrms-payroll-studio' && (isHead || isAdmin || isAccounts) && activeToken && (
+            <PayrollStudioSuite
+              token={activeToken}
+              month={new Date().toISOString().slice(0, 7)}
+              onNotify={notify}
+            />
+          )}
+
+          {activeNav === 'hrms-compliance' && (isHead || isAdmin || isAccounts) && activeToken && (
+            <ComplianceAuditSuite token={activeToken} onNotify={notify} />
+          )}
+
+          {activeNav === 'hrms-white-label' && (isHead || isAdmin) && activeToken && (
+            <WhiteLabelStudioPanel token={activeToken} onNotify={notify} />
           )}
         </main>
       </div>

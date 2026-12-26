@@ -275,7 +275,7 @@ export const FiberSplicingDiagramOverlay: React.FC<FiberSplicingDiagramOverlayPr
   const [calcAlignmentMode, setCalcAlignmentMode] = useState<'core' | 'cladding'>('core');
   const [calcMechConnectors, setCalcMechConnectors] = useState<number>(analysis.connectorCount);
   const [calcConnectorGrade, setCalcConnectorGrade] = useState<'sc-apc' | 'sc-upc' | 'fast-mech'>('sc-apc');
-  const [calcWavelengthNm, setCalcWavelengthNm] = useState<1310 | 1490 | 1550>(1490);
+  const [calcWavelengthNm, setCalcWavelengthNm] = useState<1310 | 1490 | 1550 | 1625>(1490);
 
   const resetCalculator = () => {
     setCalcFusionSplices(analysis.fusionSpliceCount);
@@ -319,8 +319,10 @@ export const FiberSplicingDiagramOverlay: React.FC<FiberSplicingDiagramOverlayPr
     const totalConnectorLossDb = Number((lossPerConnectorDb * calcMechConnectors).toFixed(2));
 
     // Fiber attenuation by wavelength (dB/km)
-    const trunkRateDbPerKm = calcWavelengthNm === 1310 ? 0.38 : calcWavelengthNm === 1550 ? 0.22 : 0.35;
-    const dropRateDbPerKm = calcWavelengthNm === 1310 ? 0.45 : calcWavelengthNm === 1550 ? 0.25 : 0.4;
+    const trunkRateDbPerKm =
+      calcWavelengthNm === 1310 ? 0.38 : calcWavelengthNm === 1550 ? 0.22 : calcWavelengthNm === 1625 ? 0.24 : 0.35;
+    const dropRateDbPerKm =
+      calcWavelengthNm === 1310 ? 0.45 : calcWavelengthNm === 1550 ? 0.25 : calcWavelengthNm === 1625 ? 0.28 : 0.4;
     const trunkFiberLossDb = Number(((analysis.trunkMeters / 1000) * trunkRateDbPerKm).toFixed(2));
     const dropFiberLossDb = Number(((analysis.dropMeters / 1000) * dropRateDbPerKm).toFixed(2));
 
@@ -949,12 +951,13 @@ export const FiberSplicingDiagramOverlay: React.FC<FiberSplicingDiagramOverlayPr
                   <select
                     id="calc-wavelength"
                     value={calcWavelengthNm}
-                    onChange={(e) => setCalcWavelengthNm(Number(e.target.value) as 1310 | 1490 | 1550)}
+                    onChange={(e) => setCalcWavelengthNm(Number(e.target.value) as 1310 | 1490 | 1550 | 1625)}
                     className="w-full rounded-md border border-slate-700 bg-[#080f1f] px-2.5 py-1.5 font-mono text-[11.5px] text-slate-100 focus:border-cyan-400 focus:outline-none"
                   >
-                    <option value={1490}>1490 nm (GPON Down)</option>
-                    <option value={1310}>1310 nm (GPON Up)</option>
-                    <option value={1550}>1550 nm (RF / XGS)</option>
+                    <option value={1310}>1310 nm (GPON Up / O-Band)</option>
+                    <option value={1490}>1490 nm (GPON Down / S-Band)</option>
+                    <option value={1550}>1550 nm (RF / XGS / C-Band)</option>
+                    <option value={1625}>1625 nm (OTDR / L-Band)</option>
                   </select>
                 </div>
               </div>
